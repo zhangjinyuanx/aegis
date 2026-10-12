@@ -1,0 +1,508 @@
+Meeting Recording: R&D Project for Cycle13 - 23H_0928
+
+Petteri Kaskenpalo  00:00:00
+Five page document for your sorry. So, yeah, so the supervisors have given you the two to five page document. For you to read. This one gives you some idea, but you do need to have an interview.
+
+Petteri Kaskenpalo  00:00:19
+ You need to have a discussion with the with the client to explain that document further. It is hard to sometimes read those proposal documents and understand all the aspects of the project.
+
+Petteri Kaskenpalo  00:00:33
+ So you need to have those meetings before your proposal. Presentation, you probably need more than one. Meeting.
+
+Petteri Kaskenpalo  00:00:43
+ The first meeting is typically something where you get an overall idea and clarification of the terminology and the vocabulary from the proposal. Will give you something to think about.
+
+Petteri Kaskenpalo  00:00:57
+ You will need to create more questions and then take it from there for the next meeting. Some supervisors are very clear. 
+
+Petteri Kaskenpalo  00:01:07
+They know exactly which language, which libraries, which tools, and exactly what kind of programming stack. They want you to use.
+
+Petteri Kaskenpalo  00:01:23
+ And some of them will not know, and they will not give you any choices. They say, okay, you pick the best you think. Or the best you think is the best for the project, then you need to go away and. 
+
+Petteri Kaskenpalo  00:01:39
+Do some comparison and research and decide what could be a good choice and then present those choices to your supervisor in the next meeting or ask more questions. in the meeting. Okay。
+
+Petteri Kaskenpalo  00:01:55
+So good questions and good topics for the first meeting to discuss are the background information. You need to understand what are the goals. Of the project, what is the objective?
+
+Petteri Kaskenpalo  00:02:08
+ Why does this project exist? Why do why does this project. need to be done. Okay, are there some existing. 
+
+Petteri Kaskenpalo  00:02:20
+Operations, some existing existing components, existing clients, customers and so on that this project relates to. Are they, are you building on existing software or some other existing tools? 
+
+Petteri Kaskenpalo  00:02:37
+Now, sometimes we need to have knowledge about the existing customer infrastructure, what kind of cloud servers they have, what kind of. Infrastructure your component needs to fit in. 
+
+Petteri Kaskenpalo  00:02:55
+Current challenges and issues or maybe, but most of your projects are technical implementation projects.
+
+Petteri Kaskenpalo  00:03:03
+ These kind of questions, you know, the current issues and challenges in the business operations. 
+
+Petteri Kaskenpalo  00:03:08
+Are mainly for projects where the students are going into the client organization to do some it support type of projects or. Or, or, or, or, um. 
+
+Petteri Kaskenpalo  00:03:23
+Kind of kind of evaluation and analysis of what needs to be done and what needs to be changed. Yours are typically a little bit different. Okay。
+
+Petteri Kaskenpalo  00:03:36
+OK, so ask your client or supervisor why they want this client, this project to be implemented. Taking from technical point of view, why is it interesting? Why is it challenging? What will you learn? 
+
+Petteri Kaskenpalo  00:03:53
+While you do this project. Okay。They will help you also to think about the next point which is the. Scope.
+
+Petteri Kaskenpalo  00:04:04
+ Okay, so the scope is about what's included, what should you deliver at the end of the project? What should you give? Your supervisor or client at the end of the project.
+
+Petteri Kaskenpalo  00:04:17
+ So we are talking about high level requirements, roughly understanding and most of the proposal documents actually. 
+
+Petteri Kaskenpalo  00:04:26
+I describe them already, but you need to check if they do, and then document any extras if something comes up. While you are talking with your supervisor. 
+
+Petteri Kaskenpalo  00:04:42
+Uh，Success criteria，always good to talk about what does success look like，uh，for your uh supervisor，you know，what do they consider. 
+
+Petteri Kaskenpalo  00:04:54
+As a successful project, the last item here on this slide is work breakdown structure. So work breakdown structure. From the supervisor's point of view. 
+
+Petteri Kaskenpalo  00:05:09
+When you are doing fact finding and you are interviewing them, you should ask them. Now we, you know, you say we are, we are, we are going to plan and prepare for our. 
+
+Petteri Kaskenpalo  00:05:23
+Project plan and we need to do some kind of work breakdown structure breaking down the project into smaller components. What do they suggest? That's a good point to start.
+
+Petteri Kaskenpalo  00:05:36
+ They probably have some ideas on how the project should be broken down into different components. 
+
+Petteri Kaskenpalo  00:05:47
+So that's, uh, that's about, uh, what you might want to find out about about the background of the project. Now, have you already booked an appointment with your client? Have you done it?
+
+Petteri Kaskenpalo  00:06:00
+ You should all have already set a time on when to meet your client. You are going for a holiday this week, so. Don't delay this initial meeting. 
+
+Petteri Kaskenpalo  00:06:15
+Do it before your holiday. Why? Because by doing it now. Even if you don't do much work on the project proposal during your holiday, 
+
+Petteri Kaskenpalo  00:06:29
+If you do the meeting, then the topic at least becomes active in your minds. You will do some unconscious processing and thinking about the project. 
+
+Petteri Kaskenpalo  00:06:41
+If you have the meeting now, and you can already perhaps do some small background research to understand the project better after you have had that meeting. 
+
+Petteri Kaskenpalo  00:06:53
+Now, some practical, practical meeting guiding rules here. If you're meeting your. Your your supervisor in in person. 
+
+Petteri Kaskenpalo  00:07:10
+Make sure that you have a focus on your client, so don't spend time looking at your phone and take notes. Make sure you're making notes. 
+
+Petteri Kaskenpalo  00:07:22
+You don't remember everything after the meeting, so write things down. If you want to record your meetings, you need to always be asking for a permission now and try to. 
+
+Petteri Kaskenpalo  00:07:37
+Act professionally, and one important thing for acting professionally is that you are prepared. 
+
+Petteri Kaskenpalo  00:07:44
+Right, so come prepared, and one re- one way of coming prepared is to make sure that you have all read and understood as much as you can from your project proposal document. Read it. 
+
+Petteri Kaskenpalo  00:08:00
+Check the words that you don't understand, try to find their meaning from the internet, and anything that you are not clear, make sure that you have in your list of questions. 
+
+Petteri Kaskenpalo  00:08:13
+So that you are prepared to ask your client in the meeting. about those things. Listen and ask questions during the meeting. 啊。
+
+Petteri Kaskenpalo  00:08:27
+Sometimes you are in a situation where your supervisor or client is talking to you about something that you don't understand. Now you need to ask questions.
+
+Petteri Kaskenpalo  00:08:38
+ Don't just tell them, okay, okay, nice, nice, I understand if you don't, right? That would create a lot of confusion.
+
+Petteri Kaskenpalo  00:08:51
+ And then try to set a fixed time every in the beginning of the project, perhaps you will meet every week. 
+
+Petteri Kaskenpalo  00:09:00
+And especially while you are preparing for your project proposal, and maybe later on you can meet every two weeks while you are working and creating. 
+
+Petteri Kaskenpalo  00:09:11
+Creating things and busy, busy creating your project. For example, programming, so. Maybe later on you don't need to meet that often.
+
+Petteri Kaskenpalo  00:09:25
+ Okay, now writing your project proposal here is the suggested outline, some headings. For your project, and. You will they you will need to. 
+
+Petteri Kaskenpalo  00:09:42
+Figure these things out in order to show that the project is necessary. Feasible and manageable.
+
+Petteri Kaskenpalo  00:09:50
+ Now, terms of reference provide background information. What is terms of reference? Terms of reference talk about. THE GENERAL. Topic area.
+
+Petteri Kaskenpalo  00:10:03
+ So for example, if let's say that the project is about creating a. AI based tourist guidance system for Hangzhou. So the terms of reference would talk about. 
+
+Petteri Kaskenpalo  00:10:25
+What are tourist guidance systems in general? What kind of systems exist? What kind of problems they solve? What kind of problems they haven't solved? 
+
+Petteri Kaskenpalo  00:10:38
+So this is kind of stepping back from your project and looking at that subject from a little bit higher level, and so that we understand the overall. 
+
+Petteri Kaskenpalo  00:10:52
+Situation, the background information or the overall situation for that project. It could also be background information for the client.
+
+Petteri Kaskenpalo  00:11:03
+ It could also include back. So I mean, you know, for example, the organization. 
+
+Petteri Kaskenpalo  00:11:08
+And the and the company, if that's important for the project, it could also include things like previous work already completed. What is your project building on and so on? 
+
+Petteri Kaskenpalo  00:11:22
+Rational for the project, this is very important. Why we need this project? What is the purpose of this project? 
+
+Petteri Kaskenpalo  00:11:34
+Now, project objective and scope starts to talk about uh you know what are we actually uh going to make? What is the objective? Of this project, so what kind of object is do we have?
+
+Petteri Kaskenpalo  00:11:49
+ We could have a kind of scientific project that is trying to, for example, use machine learning to. improve the detection of. Of of of some errors in a factory production line.
+
+Petteri Kaskenpalo  00:12:11
+ You know, we did a project some years ago where the students. ANALYZED IMAGES THAT WERE TAKEN FROM THE PRODUCTION LINE, AND FROM THE IMAGES USING UM COMPUTER VISION, THE TEAM WAS ABLE TO IDENTIFY. 
+
+Petteri Kaskenpalo  00:12:29
+Over 20 different production errors and then alert the factory that hey, this kind of errors have happened and you need to. Remove those items from the production line.
+
+Petteri Kaskenpalo  00:12:46
+ So, you know, the state could be the the project objective could be the the the stated project objective objective could be. 
+
+Petteri Kaskenpalo  00:12:55
+That we need to improve the detection of these errors so that it can be done real time, for example.
+
+Petteri Kaskenpalo  00:13:06
+ Perhaps the detection currently is too slow, so there is some background information already for this project. 
+
+Petteri Kaskenpalo  00:13:13
+Maybe something already exists, and then the objective is to improve the performance and accuracy could be. There it the uh it could be also to help the client organization to do something. 
+
+Petteri Kaskenpalo  00:13:31
+So the state, uh, to to to state the project objective for them in that kind of situation would be to say that as a result of this project. The client is able to improve their business process.
+
+Petteri Kaskenpalo  00:13:47
+ They are going to, they are able to do something differently. And there is a new way of combining some. Components that hasn't been done previously, and so so that that kind of. 
+
+Petteri Kaskenpalo  00:14:04
+Achieving those results is the objective. So we are able to show that something can be done in a different way. That could be an objective performance, could be an objective and so on. 
+
+Petteri Kaskenpalo  00:14:21
+Okay，the high level requirements，so there it says functional and non functional requirements，so there are typically functional requirements，let's say. 
+
+Petteri Kaskenpalo  00:14:33
+We are able to process X number of images and detect errors in those images, and that's a really a function. And then then something happens, you know, you detect error. 
+
+Petteri Kaskenpalo  00:14:47
+And then the system will classify them and they will send an alert to the right person and blah blah blah. So those are kind of functional. 好m. requirements for the project. 
+
+Petteri Kaskenpalo  00:15:01
+Non-functional requirements could relate to quality, how you are testing the results, security. How we are. 
+
+Petteri Kaskenpalo  00:15:15
+Creating a web application, for example, that has a sufficient level of security implementation, so that only correct users are able to do. Correct functions and things like that, so. 
+
+Petteri Kaskenpalo  00:15:33
+List as many functional and non-functional requirements as you can. 
+
+Petteri Kaskenpalo  00:15:40
+Our stakeholders from the client organization sometimes, um, but we only have one stakeholder that's your supervisor or your, your client. 
+
+Petteri Kaskenpalo  00:15:53
+Some, but you know you could be making a applic an application that um is for. Many users. So, um, for example, uh, one of, uh, one of the project that I'm supervising is, uh, for a. 
+
+Petteri Kaskenpalo  00:16:15
+Colleague of mine who is using the platform for teaching. And. This the stakeholders, of course, is him, the owner of the system, but he's also the administrator. 
+
+Petteri Kaskenpalo  00:16:33
+So he has the role of making sure everybody else is. Accounts are okay and things like that. So he's not just the owner. He's also a teacher.
+
+Petteri Kaskenpalo  00:16:46
+ So he's using the platform to teach. He is also supervising multiple teaching assistants. So he needs to be not just teach, but he needs to be able to manage his teaching assistance.
+
+Petteri Kaskenpalo  00:17:01
+ So his role is also as a coordinator of those teaching assistance. And then we of course have the teaching assistants, and we have students. So we could say that all of these, all of these are. 
+
+Petteri Kaskenpalo  00:17:19
+Kind of stakeholders in your project, because some of them will want to tell you functional requirements, and you should interview them for functional requirements analysis. 
+
+Petteri Kaskenpalo  00:17:33
+And some of them are users, and they should participate in the product testing, or maybe even before that, the design of the system to see whether it has all of the. 
+
+Petteri Kaskenpalo  00:17:47
+features that they would like to have. Now list and explain two uh scope related, two scope related risks and mitigation strategies. So two scope related risks. So. What could they be?
+
+Petteri Kaskenpalo  00:18:07
+ It could be, for example, that your understanding of the project is. Of. 
+
+Petteri Kaskenpalo  00:18:14
+Is wrong, and you don't document everything, and then you say yes, this project can be done, but actually you didn't understand all the components that needs to be implemented. 
+
+Petteri Kaskenpalo  00:18:28
+And therefore, the specification of the project scope is too small, and that would be a big risk. Okay, how do we how do we mitigate that?
+
+Petteri Kaskenpalo  00:18:40
+ Is of course breaking down the functionality into smaller pieces reviewing them. With your stakeholders and calculating how many features do we have? Is it possible to implement all of them?
+
+Petteri Kaskenpalo  00:18:56
+ How many can we actually do? Of course, it's an estimation. We cannot know everything in advance. So that leads to another strategy to mitigate. which is an incremental development. 
+
+Petteri Kaskenpalo  00:19:11
+So we start working on the minimal viable product features, the items that we need to work and see how long does it take for us to make them, and then we can extrapolate. 
+
+Petteri Kaskenpalo  00:19:24
+To see if it's possible to complete the entire project. So your project scope might. It's kind of hard. Let's say update itself or you might update it during the project as you learn that things are. 
+
+Petteri Kaskenpalo  00:19:47
+not going as fast as you imagined. Okay, now continuing on the on the scope, then the requirements in after the requirements is what do we actually need to build? 
+
+Petteri Kaskenpalo  00:20:03
+Build this, and this part has the infrastructure and the human resources requirements. So infrastructure, as I mentioned, might be cloud, divide resources, might be other resources. 
+
+Petteri Kaskenpalo  00:20:17
+Might be hardware, and then of course the human skill side of things. That's you guys, but. 
+
+Petteri Kaskenpalo  00:20:26
+If we say that the project requires a security analyst, so maybe no one feels that in the team that you are a. 啊。
+
+Petteri Kaskenpalo  00:20:40
+A security analyst, so then how do, what do you need to do to upskill yourself to learn those skills that is needed for the project? That's also part of the proposal. 
+
+Petteri Kaskenpalo  00:20:52
+Now the fourth item in the project proposal is the project management methodology. So how will you build your project? What is the what is the approach? 
+
+Petteri Kaskenpalo  00:21:06
+I will let you think about that and talk about that with your supervisors. Just a word of word of warning, in the past years I have seen. 
+
+Petteri Kaskenpalo  00:21:22
+Project proposals that say that they are agile, sprint-based projects, but when we look at the project plan, it actually turns out to be a waterfall project. 
+
+Petteri Kaskenpalo  00:21:37
+And then we have had project proposals where the team has said that they are doing a waterfall project, but when we look at the project plan, it's actually a. Agile project. So. 
+
+Petteri Kaskenpalo  00:21:53
+Pay attention, again discuss with your supervisor, be clear on what you are proposing. Typically the waterfall project plans are bit risky because. 
+
+Petteri Kaskenpalo  00:22:10
+In them, the integration happens at the end, and only at the end we can know if the whole thing works. And it also is difficult, more difficult for you to communicate with your. with your supervisor.
+
+Petteri Kaskenpalo  00:22:23
+ So the overall recommendation is that you should consider an agile project management. 
+
+Petteri Kaskenpalo  00:22:31
+Technique which allows you to continuously and incrementally improve your product and every time show something as a result. 
+
+Petteri Kaskenpalo  00:22:43
+And that will maintain easy communication or easier communication with your supervisor, but it will also keep a motivation going for your team. It's much more fun to. 
+
+Petteri Kaskenpalo  00:22:57
+Work on a project that has small increments that actually achieve something, rather than work for a long time to wait for that one breakthrough. Moment at the end. Okay. 
+
+Petteri Kaskenpalo  00:23:14
+So we need to have the justification for the project methodology, and then have as detailed as possible a work breakdown structure, but. 
+
+Petteri Kaskenpalo  00:23:27
+Again, you can only really have a detailed work breakdown structure for a few weeks ahead, and then after that, it's a higher level. Higher level project plan.
+
+Petteri Kaskenpalo  00:23:42
+ Team roles and expected work behavior and practices. So what team roles exist is going to. 
+
+Petteri Kaskenpalo  00:23:50
+Take what role it could be that one person wants to be a UI, UX, front end developer, and another person wants to be a backend developer or something like that. Or there might be an AI engineer, there might be an. 
+
+Petteri Kaskenpalo  00:24:07
+Security engineer and so on. So consider those roles what you need for your project and then try to try to allocate. Roles do you have to allocate?
+
+Petteri Kaskenpalo  00:24:22
+ Well, you can say that you will rotate roles as well. That's okay for team leader. I recommend that everybody is a team leader for some time. But that's also. Not a mandatory thing to do. 
+
+Petteri Kaskenpalo  00:24:42
+Then think about your team schedule. And I'm not thinking only about your weekly meetings and supervisor meetings, but also in the long term. 
+
+Petteri Kaskenpalo  00:24:56
+When you have, this is for number six, when you provide the schedule and the milestones for your project. So this is part of the project proposal, having milestone schedule. 
+
+Petteri Kaskenpalo  00:25:11
+Consider your other commitments. If you are studying for an entrance exam, then you need to tell other team members that you are doing that and plan your project accordingly. 
+
+Petteri Kaskenpalo  00:25:24
+When is, when are you working and when you are not working so that your supervisor also knows when the project is making progress and when it's not making project progress. Okay, let's move on.
+
+Petteri Kaskenpalo  00:25:38
+ Item seven: risks and issues register. As you are working on your project. There are continuously something. typically something new that is uncertain. We don't know. 
+
+Petteri Kaskenpalo  00:25:56
+Uh, we don't know how to uh integrate some library into our code. We don't know uh whether something we run fast enough. We don't know. A lot of things, so those are all risks.
+
+Petteri Kaskenpalo  00:26:12
+ So you should keep a list and it's a live record. It's not one time only. Risk and issue register, it's something that you enter items as you are worried about them.
+
+Petteri Kaskenpalo  00:26:25
+ You discuss them in your team, you discuss with them your supervisor, you try to solve them, and as they are solved, you cross them out. And you note down how the problem was solved. You can also. 
+
+Petteri Kaskenpalo  00:26:39
+And and as new ones appear, you should record record them there. You should have a similar issue register or well you know let's say one risk register and another issue register but. 
+
+Petteri Kaskenpalo  00:26:53
+Or it could be one for issues and risks, but there should be another register which is about log of decisions. And when the team is trying to decide something, 
+
+Petteri Kaskenpalo  00:27:05
+You know, significant, you should put it in your decision log, and you should record your decision options there, and say should we do this? Should we do that? And then. 
+
+Petteri Kaskenpalo  00:27:17
+You explore that, and then you record in your decision log what the team decided and why. Uh, identify project success factors and estimate all costs.
+
+Petteri Kaskenpalo  00:27:32
+ So number nine is for the sake of doing a complete project proposal. When you are working in a company and you propose a project, it definitely needs to have a budget.
+
+Petteri Kaskenpalo  00:27:44
+ So the same for this project, all the human costs, all the hardware costs, all the software costs, all the hosting costs. And so on should be estimated in your project proposal. 
+
+Petteri Kaskenpalo  00:27:58
+Then if you are working, especially if you are working for an outside client, you need to attach a disclaimer and that is available on canvas. 
+
+Petteri Kaskenpalo  00:28:10
+The disclaimer says that this is a student project and CGLU and AUT. Take no responsibility of the results of the project. Client carries all. Responsibility and risk. 
+
+Petteri Kaskenpalo  00:28:34
+And then anything else that we need to add, you can, you can of course add now other things that immediately come to my mind. 
+
+Petteri Kaskenpalo  00:28:43
+That I'm thinking about what you should include that was not listed. One is your architecture. う。
+
+Petteri Kaskenpalo  00:28:54
+I know it's not final, but at this point, when you are designing your project proposal, you already have some idea about your system architecture. What are the components? What are the modules? 
+
+Petteri Kaskenpalo  00:29:08
+There might be different modules running on multiple machines, or there might be multiple modules running on one PC and so on. What are they? How are they connected? How do they interact? 
+
+Petteri Kaskenpalo  00:29:21
+I'm not saying that you should have the final version, but you should present your current understanding on how these modules will. Interact and what should be build. 
+
+Petteri Kaskenpalo  00:29:37
+This is something that is very good for supporting your project plan already, and you should present them together. 
+
+Petteri Kaskenpalo  00:29:46
+The modules first, and then say, okay, this is our architecture that we imagine, and followed by this is how we are thinking we could build it. 
+
+Petteri Kaskenpalo  00:30:06
+Okay, so you you you you keep your proposal uh kind of uh uh short. Okay, um, so can the, ah, will the proposal. 
+
+Petteri Kaskenpalo  00:30:22
+Have enough information so that we can answer this question. Should we proceed with this project? Is it doable? Okay, and is it doable following the plan that you have presented? Is it clear enough?
+
+Petteri Kaskenpalo  00:30:38
+ Do you have, have you done enough background study to understand what the project is about? In the previous years, there has always been some project proposals that has been rejected by the panel. 
+
+Petteri Kaskenpalo  00:30:51
+And typically, they have been rejected is because the team did not understand the project uh well enough, and their presentation on what they are going to build, how the final product is going to look like. 
+
+Petteri Kaskenpalo  00:31:05
+And how it can be done was not complete. They were presenting something that maybe they thought is complete, but actually we're missing a lot of details. 
+
+Petteri Kaskenpalo  00:31:17
+And we ask the students to go back and spend another week or two to redo it and then present again. Yeah. 
+
+Petteri Kaskenpalo  00:31:34
+And if you are thinking about the fact finding, we have different supervisors and different clients and they work in different ways. 
+
+Petteri Kaskenpalo  00:31:45
+Some like to give you problems, and some give you their solution to a problem. And that might be the best solution. 
+
+Petteri Kaskenpalo  00:31:56
+Or might not be a good one, and you need to think about it, and some don't know what they want, and you should help them. To to to to learn about what they want.
+
+Petteri Kaskenpalo  00:32:12
+ Some clients know what they want, but they cannot really explain carefully what the requirements are. So. Your question is then, how do you. How do you collect the requirements from them? 
+
+Petteri Kaskenpalo  00:32:28
+Some clients. Have technical understanding on how the project could be done. Some don't. So for some clients, technical. Decisions can be discussed and you can have a great influence on them.
+
+Petteri Kaskenpalo  00:32:48
+ And for some clients, they are very clear on how they want things done. So you are, you can uncover in your first meeting what kind of client you have and. Start thinking about whether you agree. 
+
+Petteri Kaskenpalo  00:33:06
+With everything the client says, or should you ask questions to. Perhaps explore alternative ways of doing things.
+
+Petteri Kaskenpalo  00:33:16
+ Now, the last topic for today is team portfolio, and I mentioned that in the beginning. So basically, team portfolio is a collection of files in a well-structured directory structure. And. 
+
+Petteri Kaskenpalo  00:33:36
+In addition to that. At the top of the directory structure, there should be an index.html file which is. one document. 
+
+Petteri Kaskenpalo  00:33:50
+That helps anyone to navigate the content of your portfolio. So basically the index should have headings. That map to the assessment structure. 
+
+Petteri Kaskenpalo  00:34:08
+Give final portfolio, so it has topics around research and upskilling, planning and control, communication and teamwork, and so on, and the index. 
+
+Petteri Kaskenpalo  00:34:21
+Should have links to files that let us see those things. So when I'm marking your portfolio, I should not need to. 
+
+Petteri Kaskenpalo  00:34:34
+Browse around your directory structure and try to find the relevant files because they could actually be in multiple different directories. 
+
+Petteri Kaskenpalo  00:34:44
+I should be able to go to the index document and use it as a standard document to browse. 
+
+Petteri Kaskenpalo  00:34:54
+And and see and uh follow the links to the documents and files that you want me to look for the different elements in your portfolio. So start building this now. 
+
+Petteri Kaskenpalo  00:35:06
+The success structure may be one folder for research and upskilling, another folder, folder for planning and control of your project. So project plans. 
+
+Petteri Kaskenpalo  00:35:19
+Versions of project plans, the rationale for your project, records of your project decisions and things like that. Communication and teamwork, this can be your meeting minutes. 
+
+Petteri Kaskenpalo  00:35:31
+Uh, you are, uh, uh, uh, reviewed, uh, your, your, your, uh, versions of, uh, project proposal documents that has comments from your, uh, supervisor and so on. 
+
+Petteri Kaskenpalo  00:35:44
+And then we have another big folder, which is the development and development activities and quality assurance. So development activities are, of course, all your. 
+
+Petteri Kaskenpalo  00:35:55
+Source code and items relating to that, as well as maybe testing, so test cases and test runs and things like that. I saw basically all of the. kind of. 
+
+Petteri Kaskenpalo  00:36:11
+Heavy work of the project and of course any other folders. So for example if you are doing an ai project which requires you to. Create a lot of training data.
+
+Petteri Kaskenpalo  00:36:27
+ You probably will have a training folder in the development activities folder and so on. So, in the structure and the inner content depends on your project.
+
+Petteri Kaskenpalo  00:36:42
+ Now, for this week, hopefully, you'll have the meeting. I keep talking about client or client or a supervisor in CGLU projects. They are most of the time. One person taking those two roles.
+
+Petteri Kaskenpalo  00:36:57
+ For some teams, we do have a separate client and a separate supervisor, but that's an exception rather than a rule. So create that meeting and have the meeting, prepare the meeting and. 
+
+Petteri Kaskenpalo  00:37:14
+And then have meeting and record your meeting. Notes and share them with your supervisor and start thinking about what to do to complete all of the items in your project proposal.
+
+Petteri Kaskenpalo  00:37:29
+ Another thing for this week to do is to download the. 
+
+Petteri Kaskenpalo  00:37:33
+Project proposal assessment guide from Canvas, and that one has a little bit more written instruction and description for the different components that goes to the. Project proposal.
+
+Petteri Kaskenpalo  00:37:47
+ Now, I'm sure you have some questions, but before we go that, I just mentioned that for the proposal presentation, 
+
+Petteri Kaskenpalo  00:37:57
+You should aim to present around 20 minutes, and I know it's difficult to cover all of the topics in 20 minutes, but you will have more information in the. In the in the um. ああ。
+
+Petteri Kaskenpalo  00:38:15
+In the proposal document as compared to the presentation. so. 
+
+Petteri Kaskenpalo  00:38:25
+When you are presenting in the presentation meeting, you should print copies of your proposal document, two or three copies, so that we can. Browse your copies.
+
+Petteri Kaskenpalo  00:38:38
+ I will be able to browse the digital copy that you have submitted, but other panel members in the presentation session. 
+
+Petteri Kaskenpalo  00:38:46
+Don't have access to your digital copy, so it's nice for them to be able to see that. Digital copy, I'm sorry printed copy. So let me see. 嗯，那那都。Stop sharing. 

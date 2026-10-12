@@ -1,0 +1,19 @@
+{
+  "name": "aegis-demo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "demo:server": "node scripts/demo-server.js",
+    "demo": "node scripts/run-demo.js",
+    "demo:sdk": "node scripts/run-sdk-demo.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "0.87.1",
+    "undici": "8.10.2"
+  }
+}

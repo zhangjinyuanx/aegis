@@ -1,0 +1,18 @@
+﻿{
+    "width":  960,
+    "height":  540,
+    "slides":  14,
+    "fittedText":  [
+                       {
+                           "original":  20,
+                           "fitted":  19.5,
+                           "text":  "Three initial local labs\n\nFlag or objective evidence\nExecution record",
+                           "slide":  2
+                       }
+                   ],
+    "textOverflows":  0,
+    "nativePowerPoint":  "16.0",
+    "pdf":  "\\\\wsl.localhost\\Ubuntu-22.04\\home\\jinyuan\\aegis\\文档\\演示\\Aegis-Proposal-English.pdf",
+    "pptx":  "\\\\wsl.localhost\\Ubuntu-22.04\\home\\jinyuan\\aegis\\文档\\演示\\Aegis-Proposal-English.pptx",
+    "mainSlides":  12
+}
