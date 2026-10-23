@@ -12,7 +12,7 @@
 
 这里指参加百度 Agent+ 比赛的 ARTEX 项目，不能把其实现称为百度官方知识库方案。原仓库 `Autumn-27/ARTEX` 本次访问仍返回 404，因此核验对象是本地已保存的公开备份，而非不可访问的当前原仓库。
 
-- 来源：`dikoweii/AR-TEX`，本地目录 [ARTEX](ARTEX)。
+- 来源：`dikoweii/AR-TEX`，本地目录 [ARTEX](https://github.com/dikoweii/AR-TEX/tree/f66ac54fd6c6b0777faab217aa6083f83cfe29a8)。
 - 固定提交：`f66ac54fd6c6b0777faab217aa6083f83cfe29a8`，对应 0.3.7 发布提交。
 - 核验范围：主项目的 Agent、服务装配、数据库查询、Skills、依赖声明；外部 `norma v0.3.3` 内部实现及用户额外配置的 MCP 服务未独立审计。
 
@@ -26,11 +26,11 @@
 
 主要代码位置：
 
-- [Skill 加载、可见性与注册](ARTEX/server/assembly.go)：`wireAgentAugment`，第 33、125 行附近。
-- [Skill 文件与数据库绑定的说明](ARTEX/db/db.go)：`builtinSkillVisibility`，第 267 行附近。
-- [跨 Worker 搜索工具](ARTEX/agent/tools.go)：`searchAllWorkerTraces`，第 1835 行附近。
-- [关键词查询实现](ARTEX/db/exploration.go)：`ActivityTraceSearchExcluding`，第 1565 行附近。
-- [Prompt 模板加载](ARTEX/agent/prompt.go)：`PromptOverride`、`renderSystem`。
+- [Skill 加载、可见性与注册](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/server/assembly.go)：`wireAgentAugment`，第 33、125 行附近。
+- [Skill 文件与数据库绑定的说明](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/db/db.go)：`builtinSkillVisibility`，第 267 行附近。
+- [跨 Worker 搜索工具](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/agent/tools.go)：`searchAllWorkerTraces`，第 1835 行附近。
+- [关键词查询实现](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/db/exploration.go)：`ActivityTraceSearchExcluding`，第 1565 行附近。
+- [Prompt 模板加载](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/agent/prompt.go)：`PromptOverride`、`renderSystem`。
 - [固定提交的在线源码](https://github.com/dikoweii/AR-TEX/tree/f66ac54fd6c6b0777faab217aa6083f83cfe29a8)。
 
 在上述主项目路径和依赖声明中，没有找到专门的 embedding、BM25 或向量知识库流水线。因此，能确认的是**本地 Skills、角色 Prompt、结构化任务数据及过程记录关键词查询**；不能声称它用了向量 RAG，也不能断言所有外部组件和后续版本都没有 RAG。过程记录保存“这次做过什么”，知识资料提供“通常可以怎样做”，两者不能混为一谈。

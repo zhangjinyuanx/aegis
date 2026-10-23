@@ -33,7 +33,7 @@ LangGraph 在状态编排与恢复方面更值得直接复用；Deep Agents 和 
 
 ### Pi：直接嵌入方便，但团队调度并非现成完备能力
 
-[Pi SDK 文档](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/sdk.md)提供会话创建、事件订阅、取消、自定义工具和资源配置。项目中的 [pi-session.js](../../sdk/pi-session.js)已经把 SDK 接入与普通任务代码分开。
+[Pi SDK 文档](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/sdk.md)提供会话创建、事件订阅、取消、自定义工具和资源配置。项目中的 `pi-session.js`（旧 Pi 演示代码，已移除）已经把 SDK 接入与普通任务代码分开。
 
 Pi 的会话持久化不能直接当作 Aegis 多 Agent 任务恢复。官方子 Agent 示例支持独立进程与并行，但本地 0.87.1 示例的并行调用通过 `Promise.all` 收集结果，不能据此认定已经满足“一个子任务完成即可推进相关工作”的完整调度要求。依据：[子 Agent 示例](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/examples/extensions/subagent)及本地示例 `index.ts` 第 219、235、645 行附近。
 

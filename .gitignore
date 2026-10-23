@@ -22,3 +22,7 @@ credentials.json
 Thumbs.db
 __pycache__/
 *.pyc
+
+# Project-local Harness runtime, profiles, credentials and logs
+.runtime/
+.dsh/

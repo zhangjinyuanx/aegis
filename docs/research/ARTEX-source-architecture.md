@@ -1,6 +1,6 @@
 # ARTEX 源码架构核验与 Aegis 借鉴建议
 
-> 2026-10-12 更新：本文源码核验结论保留；末尾针对 Aegis 的阶段建议属于此前讨论，当前异步多 Agent 方案见[架构设计](../architecture.md)。
+> 2026-10-12 更新：本文源码核验结论保留；末尾针对 Aegis 的阶段建议属于此前讨论，当前异步多 Agent 方案见[当前 PPT 方案](../../文档/演示/Aegis-Agent-DeepSeek-Harness-PPT-草稿.md)。
 
 分析日期：2026-10-11。结论先说：值得借鉴的是把任务状态、工具执行、证据和模型会话分开，以及数据库原子领取与按需读取证据。不能直接接受文章关于“真值不受模型污染”“严格 DAG”“硬依赖调度”“永久禁止模型宣布完成”和“零依赖”的强保证。
 
@@ -8,7 +8,7 @@
 
 文章见 [文章架构梳理](ARTEX-article-architecture.md)。原仓库 `https://github.com/Autumn-27/ARTEX` 本次 GitHub 页面与 REST API 均返回 404，git clone 也未成功；这只证明本次无法公开访问，不据此推断删除或转私有的原因。
 
-下载来源为公开备份 [dikoweii/AR-TEX](https://github.com/dikoweii/AR-TEX)。本地源码在 [docs/research/ARTEX](ARTEX)，已加入项目 .gitignore，避免把整份第三方项目混进 Aegis 的代码提交。保留了 Git 历史。
+下载来源为公开备份 [dikoweii/AR-TEX](https://github.com/dikoweii/AR-TEX)。本地源码在 [docs/research/ARTEX](https://github.com/dikoweii/AR-TEX/tree/f66ac54fd6c6b0777faab217aa6083f83cfe29a8)，已加入项目 .gitignore，避免把整份第三方项目混进 Aegis 的代码提交。保留了 Git 历史。
 
 | 项目 | 实际值 |
 | --- | --- |
@@ -50,19 +50,19 @@ flowchart TD
 
 | 文件 | 主要职责 |
 | --- | --- |
-| [cmd/artex/main.go](ARTEX/cmd/artex/main.go) | 启动 Manager、服务、信号与关闭流程 |
-| [server/manager.go](ARTEX/server/manager.go) | 管理任务、数据库及运行配置 |
-| [server/engine.go](ARTEX/server/engine.go) | Planner / Worker 调度、暂停、截止时间与收尾 |
-| [agent/planner.go](ARTEX/agent/planner.go) | 每轮规划会话、态势输入、共享 Todo |
-| [agent/worker.go](ARTEX/agent/worker.go) | 单意图执行、工具配置与历史会话恢复 |
-| [agent/tools.go](ARTEX/agent/tools.go) | 探索图查询、意图、事实、发现、目标证明 |
-| [agent/tools_insert.go](ARTEX/agent/tools_insert.go) | 批量资产提交与范围相关工具 |
-| [agent/toolcatalog.go](ARTEX/agent/toolcatalog.go) | 工具目录、Agent 绑定和配置覆盖 |
-| [db/schema.sql](ARTEX/db/schema.sql) | 数据结构、唯一约束、索引及幂等迁移 |
-| [db/assets.go](ARTEX/db/assets.go) | 资产规范化与 upsert |
-| [db/exploration.go](ARTEX/db/exploration.go) | 节点、边、领取、过程日志和重开 |
-| [guard/guard.go](ARTEX/guard/guard.go)、[intercept/intercept.go](ARTEX/intercept/intercept.go) | 工具钩子、allow / deny / ask、审批等待 |
-| [traffic/traffic.go](ARTEX/traffic/traffic.go) | 代理留痕、SQLite 索引、响应正文存储 |
+| [cmd/artex/main.go](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/cmd/artex/main.go) | 启动 Manager、服务、信号与关闭流程 |
+| [server/manager.go](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/server/manager.go) | 管理任务、数据库及运行配置 |
+| [server/engine.go](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/server/engine.go) | Planner / Worker 调度、暂停、截止时间与收尾 |
+| [agent/planner.go](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/agent/planner.go) | 每轮规划会话、态势输入、共享 Todo |
+| [agent/worker.go](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/agent/worker.go) | 单意图执行、工具配置与历史会话恢复 |
+| [agent/tools.go](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/agent/tools.go) | 探索图查询、意图、事实、发现、目标证明 |
+| [agent/tools_insert.go](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/agent/tools_insert.go) | 批量资产提交与范围相关工具 |
+| [agent/toolcatalog.go](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/agent/toolcatalog.go) | 工具目录、Agent 绑定和配置覆盖 |
+| [db/schema.sql](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/db/schema.sql) | 数据结构、唯一约束、索引及幂等迁移 |
+| [db/assets.go](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/db/assets.go) | 资产规范化与 upsert |
+| [db/exploration.go](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/db/exploration.go) | 节点、边、领取、过程日志和重开 |
+| [guard/guard.go](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/guard/guard.go)、[intercept/intercept.go](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/intercept/intercept.go) | 工具钩子、allow / deny / ask、审批等待 |
+| [traffic/traffic.go](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/traffic/traffic.go) | 代理留痕、SQLite 索引、响应正文存储 |
 
 入口文件中仍有“dual SQLite graph stores”的旧注释，但 db/db.go 实际使用 pgx PostgreSQL 驱动。阅读时应优先依据实现，不把旧注释当成当前数据库方案。
 
@@ -179,7 +179,7 @@ guard.go 还明确说明旧 RoE 授权范围机制已移除。任务范围工具
 
 ## 9. Aegis 现在应该借鉴什么
 
-结合 [当前 SDK 架构](../sdk-minimal-architecture.md)，建议按下面顺序推进。这里是后续建议，没有在本次分析中修改 Aegis 的运行代码。
+结合 [当前 PPT 方案](../../文档/演示/Aegis-Agent-DeepSeek-Harness-PPT-草稿.md)，建议按下面顺序推进。这里是后续建议，没有在本次分析中修改 Aegis 的运行代码。
 
 | 机制 | 对 Aegis 的建议 | 优先级 |
 | --- | --- | --- |
@@ -226,3 +226,16 @@ git -C docs/research/ARTEX checkout --detach f66ac54fd6c6b0777faab217aa6083f83cf
 建议阅读顺序：schema.sql → db/exploration.go 的 Frontier / ClaimIntent / Link → engine.go 的 Run / plannerLoop → planner.go 的 todoFor / renderPlannerTodos / Plan → tools.go 的 addOneIntent / proveGoal / searchAllWorkerTraces → guard.go → server.go 的重启恢复。
 
 这条路线先建立数据与控制的理解，再看模型提示词。不要把 README 的架构概述、旧代码注释或本分析中的推断当作完整运行验证。
+
+
+## 11. 报告生成与独立 Verifier 的补充核验（2026-10-17）
+
+本次重新下载并静态核验相同固定提交 `f66ac54fd6c6b0777faab217aa6083f83cfe29a8`，源码位于 `/tmp/aegis-artex-full/AR-TEX-f66ac54fd6c6b0777faab217aa6083f83cfe29a8`。以下结论限定于该版本的默认工作流，未做 ARTEX 运行实验。
+
+- **ARTEX 会生成报告。** `server/orchestration.go` 的 `seedReporterAgent` 预置可编辑、可删除的 Reporter，自 `report_finding` 调用事件触发，读取漏洞证据与执行记录，再通过 `update_finding_report` 写回详细 Markdown 报告。`agent/promptcatalog.go` 的 `ReporterDefaultPrompt` 要求包含概述、影响、复现、证据、PoC、根因与修复建议。`report/report.go` 和 `server/server.go` 的 `getReport` 还提供任务级报告；`report/findings.go` 提供漏洞汇总与单条导出。
+- **没有发现与 Aegis 设计相同的默认专职 Verifier。** 这不等于没有验证机制：Worker 的指导要求实际触发与可复现证据；Planner 可以派复核意图，并通过 `prove_goal` 判断目标；`intercept` 与 `server/intercept.go` 有工具调用级别的规则与 LLM judge；Reporter 也要求依据真实证据撰写。它们与统一承担任务准入、子任务准出及最终报告审查的专职角色有所不同。ARTEX 支持自定义 Agent 与触发器，不能宣称其无法扩展这种角色。
+- **发现记录不经过独立 Verifier 才被标为 confirmed。** `agent/tools.go` 的 `addFinding` 路径会写入 `confirmed` finding 并唤醒 Planner；报告触发发生于登记发现之后。Reporter 的读取和写作过程不等于 Aegis 所设计的独立结果验收关口。
+
+对 Proposal 的可用差异表述：Aegis 计划将执行与审查职责明确分开，在任务开始、子任务完成与最终报告输出前组织审查。报告生成、证据保存与多 Agent 本身都不应声称为相对 ARTEX 独有的功能；降低误报或提高成功率是评测问题。
+
+核验入口：[Reporter 预置与触发](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/server/orchestration.go#L638)、[Reporter 指导与默认角色](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/agent/promptcatalog.go#L70)、[任务报告](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/report/report.go)、[Planner 检查](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/agent/planner.go#L263)、[工具调用 judge](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/server/intercept.go#L22)。

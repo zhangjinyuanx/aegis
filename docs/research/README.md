@@ -4,7 +4,7 @@
 
 - 原地址：https://github.com/Autumn-27/ARTEX，本次返回 404。
 - 实际下载：https://github.com/dikoweii/AR-TEX。
-- 本地位置：`docs/research/ARTEX`，忽略提交整个第三方目录。
+- 本地源码目录未随仓库保留；源码引用指向下述固定提交的公开仓库。
 - 固定阅读提交：`f66ac54fd6c6b0777faab217aa6083f83cfe29a8`。
 - 版本依据：提交信息和 CHANGELOG 对应 0.3.7，无可验证的原 v0.3.7 标签。
 
