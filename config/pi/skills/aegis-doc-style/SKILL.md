@@ -17,3 +17,4 @@ When drafting, editing, or summarizing any documentation, reports, or explanatio
    - Every confirmed finding must cite disk evidence [E#] with relative path and SHA-256 hash.
    - If an issue is not confirmed or reproducible, keep it in the hypothesis section honestly.
 4. **Refer to the full team standard**: See `文档/Aegis-文档写作与沟通风格规范.md`.
+

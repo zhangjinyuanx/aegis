@@ -90,3 +90,4 @@ export DEEPSEEK_API_KEY="sk-73d8675fa0094c979b1ae6a73865878c"
 ./scripts/npm.sh start -- "Check http://127.0.0.1:8080"
 ```
 终端将自动弹出三区域看板，在 10~30 秒内全自动跑完漏洞探测、日志分析与独立复核，并在 `runs/` 目录下生成带有该次调用 Token 用量与成本记录的 `report.md`。
+
