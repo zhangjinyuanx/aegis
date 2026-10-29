@@ -23,6 +23,6 @@ Thumbs.db
 __pycache__/
 *.pyc
 
-# Project-local Harness runtime, profiles, credentials and logs
+# Project-local Pi/Harness runtimes, profiles, credentials and logs
 .runtime/
 .dsh/

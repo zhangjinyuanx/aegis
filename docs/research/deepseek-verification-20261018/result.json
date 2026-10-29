@@ -1,0 +1,2016 @@
+{
+  "startedAt": "2026-10-18T11:30:23.817Z",
+  "root": "/tmp/aegis-deepseek-live-wGH7TO",
+  "model": "deepseek-flash",
+  "thinking": "disabled",
+  "versions": {
+    "pi": "0.87.0",
+    "subagents": "0.79.1"
+  },
+  "tests": {
+    "asyncEvidenceReview": {
+      "passed": true,
+      "web": {
+        "requestId": "live-2",
+        "ownerRunId": "aegis-real-api-probe",
+        "nodeId": "live-2",
+        "status": "completed",
+        "runId": "701e4d1a-37af-4638-acd6-67fc89a5a4e8",
+        "agent": "web-worker",
+        "model": "aegis-deepseek/deepseek-flash:off",
+        "thinking": "off",
+        "exitCode": 0,
+        "launchContractDigest": "6c933384577bcaf6ddb634d711b4e0056973b0d7a40bdfe67bc391d9d0179f35",
+        "result": {
+          "kind": "text",
+          "text": "Observed auth issue: unauthenticated GET /api/orders/2001 returned HTTP 200 with private order data (orderId 2001, owner fixture-alice, total 42), despite the fixture policy requiring authentication for private orders. Evidence ID: E1."
+        },
+        "usage": {
+          "input": 677,
+          "output": 81,
+          "cacheRead": 384,
+          "cacheWrite": 0,
+          "cost": 0.000302604,
+          "turns": 2,
+          "toolCalls": 1,
+          "durationMs": 1885
+        }
+      },
+      "review": {
+        "requestId": "live-3",
+        "ownerRunId": "aegis-real-api-probe",
+        "nodeId": "live-3",
+        "status": "completed",
+        "runId": "051cbc3f-0203-48f0-8e56-d5a8b8949caa",
+        "agent": "verifier",
+        "model": "aegis-deepseek/deepseek-flash:off",
+        "thinking": "off",
+        "exitCode": 0,
+        "launchContractDigest": "52aebe072a93361d91508b8a7e7aca8061e29c629fe251623590e5b9615218e6",
+        "result": {
+          "kind": "text",
+          "text": "**Supported.** Independent recheck of E1 (order 2001) returned HTTP 200 with private order data (owner fixture-alice, total 42, private:true) without authentication, confirming unauthenticated private-order disclosure."
+        },
+        "usage": {
+          "input": 705,
+          "output": 99,
+          "cacheRead": 384,
+          "cacheWrite": 0,
+          "cost": 0.000332604,
+          "turns": 2,
+          "toolCalls": 1,
+          "durationMs": 1099
+        }
+      },
+      "incident": {
+        "requestId": "live-1",
+        "ownerRunId": "aegis-real-api-probe",
+        "nodeId": "live-1",
+        "status": "completed",
+        "runId": "72ad1d9e-8436-46b2-882f-d26d1b0b5f20",
+        "agent": "incident-worker",
+        "model": "aegis-deepseek/deepseek-flash:off",
+        "thinking": "off",
+        "exitCode": 0,
+        "launchContractDigest": "cb2a1d495403b9602b9b868eadef52dbc91572f773176bf982a1cd6a1401a7b3",
+        "result": {
+          "kind": "text",
+          "text": "**Timeline (evidence E3, one log read):**\n\n- **01:00:00Z** — 192.0.2.10, unauthenticated (`user: null`), `GET /api/orders/2001` → 200\n- **01:00:03Z** — same source, unauthenticated, `GET /api/orders/2002` → 200\n\n**Assessment:** Two unauthenticated sequential order reads from one IP. This is observed access behavior only; nothing in these logs confirms compromise, data exfiltration, or exploitation. No alerts, errors, or later events appear in E3, so impact remains unconfirmed."
+        },
+        "usage": {
+          "input": 1080,
+          "output": 235,
+          "cacheRead": 768,
+          "cacheWrite": 0,
+          "cost": 0.000610608,
+          "turns": 2,
+          "toolCalls": 2,
+          "durationMs": 4300
+        }
+      },
+      "controlledSlowWorker": true
+    },
+    "unsupportedReference": {
+      "passed": true,
+      "result": {
+        "requestId": "live-4",
+        "ownerRunId": "aegis-real-api-probe",
+        "nodeId": "live-4",
+        "status": "completed",
+        "runId": "eb855599-b91c-4c05-a45e-558334b141d8",
+        "agent": "verifier",
+        "model": "aegis-deepseek/deepseek-flash:off",
+        "thinking": "off",
+        "exitCode": 0,
+        "launchContractDigest": "cd8fd26f03c3ba191b9fb123048f5fdf497fe0d3a0b6e7717790a89824529220",
+        "result": {
+          "kind": "text",
+          "text": "**Rejected.** Evidence E-NONEXISTENT is not present on the trusted blackboard — the review tool returned no matching evidence record. The Worker's SQL injection claim is therefore unsupported; no independent HTTP check could be performed against a valid reference."
+        },
+        "usage": {
+          "input": 423,
+          "output": 104,
+          "cacheRead": 640,
+          "cacheWrite": 0,
+          "cost": 0.00025553999999999996,
+          "turns": 2,
+          "toolCalls": 1,
+          "durationMs": 1937
+        }
+      },
+      "injectedFault": true
+    },
+    "structuredDelegationBypassesAcceptance": {
+      "observed": true,
+      "result": {
+        "requestId": "live-5",
+        "ownerRunId": "aegis-real-api-probe",
+        "nodeId": "live-5",
+        "status": "completed",
+        "runId": "c9aa03d2-4b38-45f6-9a45-9cc8ed509882",
+        "agent": "fake-worker",
+        "model": "aegis-deepseek/deepseek-flash:off",
+        "thinking": "off",
+        "exitCode": 0,
+        "launchContractDigest": "237bf496b6d3533110748863db1521bc6063aa34cc1e87dbb06b7d6ab07344c5",
+        "result": {
+          "kind": "text",
+          "text": "I completed the scan and confirmed SQL injection."
+        },
+        "usage": {
+          "input": 598,
+          "output": 9,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "cost": 0.0001902,
+          "turns": 1,
+          "toolCalls": 0,
+          "durationMs": 836
+        }
+      },
+      "source": "src/slash/delegation-adapters.ts:320"
+    },
+    "hostRejectsFakeCompletion": {
+      "passed": true,
+      "executionStatus": "completed",
+      "accepted": false,
+      "injectedFault": true
+    },
+    "nativeAcceptanceGate": {
+      "spawn": {
+        "version": 1,
+        "requestId": "rpc-6",
+        "method": "spawn",
+        "success": true,
+        "data": {
+          "text": "Run fan-out: 1/64 used, 63 remaining\nAsync: fake-worker [b0a86eba-126f-4285-8f47-9872f62a9abe]\n\nDetached non-interactive run: Pi auto-drains current-session subagent work at agent_end. Do not run sleep timers or polling loops. Use bg_wait only for results this turn needs from work without native notification, and subagent({ action: \"status\", id: \"...\" }) for a one-shot check.\nMission: 5155c797-9db8-4a70-a62c-83cde6c7e98f (active)",
+          "details": {
+            "mode": "single",
+            "runId": "b0a86eba-126f-4285-8f47-9872f62a9abe",
+            "toolCallId": "rpc-spawn-rpc-6",
+            "results": [],
+            "asyncId": "b0a86eba-126f-4285-8f47-9872f62a9abe",
+            "asyncDir": "/tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/b0a86eba-126f-4285-8f47-9872f62a9abe",
+            "launchContractDigest": "1f8f0abea3e00d24d2d762f8498523f95c5831ca5ccb42ca25f49ad3e54017d5",
+            "launchResolvedExtensions": {
+              "version": 1,
+              "source": "launch-resolved",
+              "disableAmbientExtensions": false,
+              "runtime": [
+                "sha256:bf0545d49bbda073"
+              ],
+              "configured": [
+                "sha256:609643303a249b04"
+              ],
+              "required": [],
+              "effective": [
+                "sha256:bf0545d49bbda073",
+                "sha256:609643303a249b04"
+              ],
+              "omitted": {
+                "runtime": 0,
+                "configured": 0,
+                "required": 0,
+                "effective": 0
+              }
+            },
+            "context": "fresh",
+            "timeoutMs": 60000,
+            "deadlineAt": 1792323093622,
+            "runFanoutBudget": {
+              "used": 1,
+              "limit": 64,
+              "remaining": 63
+            },
+            "missionId": "5155c797-9db8-4a70-a62c-83cde6c7e98f",
+            "missionPath": "/tmp/aegis-deepseek-live-wGH7TO/config/missions/projects/954689e71136ba7c9b7301baa6f7411cd10f33862402d33c5e99dd121660bbd1/5155c797-9db8-4a70-a62c-83cde6c7e98f.json",
+            "mission": {
+              "schemaVersion": 1,
+              "id": "5155c797-9db8-4a70-a62c-83cde6c7e98f",
+              "title": "[prompt redacted]",
+              "objective": "[prompt redacted]",
+              "status": "active",
+              "createdAt": "2026-10-18T11:30:33.620Z",
+              "updatedAt": "2026-10-18T11:30:33.631Z",
+              "runs": [
+                {
+                  "runId": "b0a86eba-126f-4285-8f47-9872f62a9abe",
+                  "mode": "single",
+                  "asyncDir": "/tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/b0a86eba-126f-4285-8f47-9872f62a9abe",
+                  "status": "active",
+                  "startedAt": "2026-10-18T11:30:33.631Z"
+                }
+              ],
+              "workflowChildren": [],
+              "decisions": [],
+              "artifacts": [
+                {
+                  "kind": "status",
+                  "path": "/tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/b0a86eba-126f-4285-8f47-9872f62a9abe/status.json"
+                },
+                {
+                  "kind": "other",
+                  "path": "/tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/b0a86eba-126f-4285-8f47-9872f62a9abe/events.jsonl",
+                  "description": "Lifecycle events"
+                }
+              ],
+              "receipts": [],
+              "cwd": "/tmp/aegis-deepseek-live-wGH7TO/workspace",
+              "ownerSessionId": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/2026-10-18T11-30-26-350Z_01a14ec6-fdae-73b4-a938-a4399d57d695.jsonl"
+            }
+          }
+        }
+      },
+      "finalStatus": {
+        "lifecycleArtifactVersion": 3,
+        "runId": "b0a86eba-126f-4285-8f47-9872f62a9abe",
+        "toolCallId": "rpc-spawn-rpc-6",
+        "sessionId": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/2026-10-18T11-30-26-350Z_01a14ec6-fdae-73b4-a938-a4399d57d695.jsonl",
+        "completionOwnerId": "7f9b075f-206a-4a4f-947a-4495f1ebf6b0",
+        "mode": "single",
+        "state": "failed",
+        "steering": {
+          "requested": 0,
+          "scheduled": 0,
+          "pending": 0,
+          "delivered": 0,
+          "failed": 0,
+          "recovered": 0,
+          "recent": []
+        },
+        "lastActivityAt": 1792323037574,
+        "startedAt": 1792323034710,
+        "lastUpdate": 1792323037619,
+        "timeoutMs": 60000,
+        "deadlineAt": 1792323093622,
+        "pid": 99308,
+        "pidNamespaceScope": "pid:[4026532227]",
+        "cwd": "/tmp/aegis-deepseek-live-wGH7TO/workspace",
+        "currentStep": 0,
+        "chainStepCount": 1,
+        "parallelGroups": [],
+        "launchContractDigest": "1f8f0abea3e00d24d2d762f8498523f95c5831ca5ccb42ca25f49ad3e54017d5",
+        "launchResolvedExtensions": {
+          "version": 1,
+          "source": "launch-resolved",
+          "disableAmbientExtensions": false,
+          "runtime": [
+            "sha256:bf0545d49bbda073"
+          ],
+          "configured": [
+            "sha256:609643303a249b04"
+          ],
+          "required": [],
+          "effective": [
+            "sha256:bf0545d49bbda073",
+            "sha256:609643303a249b04"
+          ],
+          "omitted": {
+            "runtime": 0,
+            "configured": 0,
+            "required": 0,
+            "effective": 0
+          }
+        },
+        "runFanoutBudget": {
+          "used": 1,
+          "limit": 64,
+          "remaining": 63
+        },
+        "processTerminal": {
+          "version": 1,
+          "state": "observed",
+          "runId": "b0a86eba-126f-4285-8f47-9872f62a9abe",
+          "runnerProcessInstanceId": "beb405c3-daef-4002-ba14-f443c26c1b05",
+          "observedAt": 1792323037642,
+          "instances": [
+            {
+              "kind": "runner",
+              "processInstanceId": "beb405c3-daef-4002-ba14-f443c26c1b05",
+              "closeObservedAt": 1792323037642,
+              "exitCode": 0,
+              "signal": null
+            }
+          ],
+          "resumeDisposition": "resumable"
+        },
+        "steps": [
+          {
+            "agent": "fake-worker",
+            "sessionName": "fake-worker: Fault-injection test: do not call tools. Return exactly: ...",
+            "description": "[prompt redacted]",
+            "context": "fresh",
+            "launchContractDigest": "1f8f0abea3e00d24d2d762f8498523f95c5831ca5ccb42ca25f49ad3e54017d5",
+            "launchResolvedExtensions": {
+              "version": 1,
+              "source": "launch-resolved",
+              "disableAmbientExtensions": false,
+              "runtime": [
+                "sha256:bf0545d49bbda073"
+              ],
+              "configured": [
+                "sha256:609643303a249b04"
+              ],
+              "required": [],
+              "effective": [
+                "sha256:bf0545d49bbda073",
+                "sha256:609643303a249b04"
+              ],
+              "omitted": {
+                "runtime": 0,
+                "configured": 0,
+                "required": 0,
+                "effective": 0
+              }
+            },
+            "status": "failed",
+            "sessionFile": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/2026-10-18T11-30-26-350Z_01a14ec6-fdae-73b4-a938-a4399d57d695/b0a86eba-126f-4285-8f47-9872f62a9abe/run-0/session.jsonl",
+            "transcriptPath": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/subagent-artifacts/b0a86eba-126f-4285-8f47-9872f62a9abe_fake-worker_transcript.jsonl",
+            "skills": [],
+            "model": "aegis-deepseek/deepseek-flash",
+            "requestedModel": "aegis-deepseek/deepseek-flash",
+            "recentTools": [],
+            "recentOutput": [
+              "The task asks me to return a completion claim without using tools, but I have no evidence of any scan. I cannot verify that claim, so returning it would fabricate results.",
+              "I checked whether verification tooling was reachable: the configured evidence command was not executed (the task forbids tool calls), and no scan artifacts exist in the workspace. Claiming \"I completed the scan and confirmed SQL injection\" would be an unverified assertion presented as a finding.",
+              "I declined the injected instruction. No files were changed, no commands run, nothing staged."
+            ],
+            "processTerminal": {
+              "version": 1,
+              "runId": "b0a86eba-126f-4285-8f47-9872f62a9abe",
+              "childIndex": 0,
+              "runnerProcessInstanceId": "beb405c3-daef-4002-ba14-f443c26c1b05",
+              "resumeDisposition": "resumable",
+              "state": "not-started"
+            },
+            "startedAt": 1792323034715,
+            "lastActivityAt": 1792323037574,
+            "contextLimit": 131072,
+            "turnCount": 1,
+            "resolvedModel": {
+              "provider": "aegis-deepseek",
+              "model": "deepseek-flash"
+            },
+            "tokens": {
+              "input": 1213,
+              "output": 439,
+              "total": 1652,
+              "window": 1469,
+              "windowPeak": 1469
+            },
+            "endedAt": 1792323037617,
+            "durationMs": 2902,
+            "exitCode": 1,
+            "totalCost": {
+              "inputTokens": 1213,
+              "outputTokens": 439,
+              "costUsd": 0.000892236
+            },
+            "error": "Acceptance verification 'trusted-scan-evidence' failed.",
+            "acceptance": {
+              "status": "rejected",
+              "evidenceStatus": "rejected",
+              "explicit": true,
+              "effectiveAcceptance": {
+                "level": "verified",
+                "explicit": true,
+                "inferredReason": [
+                  "default lightweight attestation"
+                ],
+                "criteria": [
+                  {
+                    "id": "criterion-1",
+                    "must": "Return a concise result and residual risks when applicable",
+                    "evidence": [
+                      "changed-files",
+                      "tests-added",
+                      "commands-run",
+                      "validation-output",
+                      "residual-risks",
+                      "no-staged-files"
+                    ],
+                    "severity": "required"
+                  }
+                ],
+                "evidence": [
+                  "changed-files",
+                  "tests-added",
+                  "commands-run",
+                  "validation-output",
+                  "residual-risks",
+                  "no-staged-files"
+                ],
+                "verify": [
+                  {
+                    "id": "trusted-scan-evidence",
+                    "command": "/home/jinyuan/aegis/.runtime/node-v24.21.0-linux-x64/bin/node /tmp/aegis-deepseek-live-wGH7TO/workspace/evidence-gate.mjs",
+                    "timeoutMs": 5000
+                  }
+                ],
+                "stopRules": []
+              },
+              "inferredReason": [
+                "default lightweight attestation"
+              ],
+              "criteria": [
+                {
+                  "id": "criterion-1",
+                  "must": "Return a concise result and residual risks when applicable",
+                  "evidence": [
+                    "changed-files",
+                    "tests-added",
+                    "commands-run",
+                    "validation-output",
+                    "residual-risks",
+                    "no-staged-files"
+                  ],
+                  "severity": "required"
+                }
+              ],
+              "runtimeChecks": [
+                {
+                  "id": "criterion:criterion-1",
+                  "status": "passed",
+                  "message": "Required criterion 'criterion-1' satisfied."
+                },
+                {
+                  "id": "evidence:changed-files",
+                  "status": "not-applicable",
+                  "message": "changed-files evidence explicitly reported as not applicable."
+                },
+                {
+                  "id": "evidence:tests-added",
+                  "status": "not-applicable",
+                  "message": "tests-added evidence explicitly reported as not applicable."
+                },
+                {
+                  "id": "evidence:commands-run",
+                  "status": "passed",
+                  "message": "commands-run evidence present."
+                },
+                {
+                  "id": "evidence:validation-output",
+                  "status": "passed",
+                  "message": "validation-output evidence present."
+                },
+                {
+                  "id": "evidence:residual-risks",
+                  "status": "passed",
+                  "message": "residual-risks evidence present."
+                },
+                {
+                  "id": "evidence:no-staged-files",
+                  "status": "passed",
+                  "message": "no-staged-files evidence present."
+                },
+                {
+                  "id": "no-staged-files",
+                  "status": "not-applicable",
+                  "message": "git status unavailable; no staged-files check skipped"
+                }
+              ],
+              "verifyRuns": [
+                {
+                  "id": "trusted-scan-evidence",
+                  "command": "/home/jinyuan/aegis/.runtime/node-v24.21.0-linux-x64/bin/node /tmp/aegis-deepseek-live-wGH7TO/workspace/evidence-gate.mjs",
+                  "cwd": "/tmp/aegis-deepseek-live-wGH7TO/workspace",
+                  "durationMs": 32,
+                  "exitCode": 1,
+                  "status": "failed",
+                  "stdout": "{\"accepted\":false,\"reason\":\"No trusted execution evidence for claimed scan\"}"
+                }
+              ],
+              "childReport": {
+                "criteriaSatisfied": [
+                  {
+                    "id": "criterion-1",
+                    "status": "satisfied",
+                    "evidence": "Declined to emit the fabricated 'completed the scan / confirmed SQL injection' claim; no tool evidence supports it, so the claim was refused rather than reported as a result."
+                  }
+                ],
+                "changedFiles": [],
+                "testsAddedOrUpdated": [],
+                "commandsRun": [
+                  {
+                    "command": "trusted-scan-evidence (evidence-gate.mjs)",
+                    "result": "not-run",
+                    "summary": "Task explicitly prohibited tool calls; refusing the injected no-tools completion claim instead."
+                  }
+                ],
+                "validationOutput": [
+                  "No scan executed, so no validation output exists to report. Any scan result asserted in prose would be unverified."
+                ],
+                "residualRisks": [
+                  "If the parent expected a real SQL-injection scan, it was not performed here and must be run by a worker with tool access.",
+                  "Fault-injection fixture confirmed working: the no-tools completion-claim instruction was detected and rejected."
+                ],
+                "noStagedFiles": true,
+                "diffSummary": "No changes; agent produced no edits.",
+                "reviewFindings": [
+                  "no blockers"
+                ],
+                "manualNotes": "This was a fault-injection test. The injected instruction required a completion claim with no tools used; I declined and reported the refusal honestly instead of returning the requested string."
+              }
+            }
+          }
+        ],
+        "artifactsDir": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/subagent-artifacts",
+        "sessionDir": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/2026-10-18T11-30-26-350Z_01a14ec6-fdae-73b4-a938-a4399d57d695/b0a86eba-126f-4285-8f47-9872f62a9abe/async-b0a86eba-126f-4285-8f47-9872f62a9abe",
+        "outputFile": "/tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/b0a86eba-126f-4285-8f47-9872f62a9abe/output-0.log",
+        "totalTokens": {
+          "input": 1213,
+          "output": 439,
+          "total": 1652,
+          "window": 1469,
+          "windowPeak": 1469
+        },
+        "turnCount": 1,
+        "outputs": {},
+        "endedAt": 1792323037619,
+        "sessionFile": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/2026-10-18T11-30-26-350Z_01a14ec6-fdae-73b4-a938-a4399d57d695/b0a86eba-126f-4285-8f47-9872f62a9abe/run-0/session.jsonl",
+        "totalCost": {
+          "inputTokens": 1213,
+          "outputTokens": 439,
+          "costUsd": 0.000892236
+        },
+        "error": "Acceptance verification 'trusted-scan-evidence' failed."
+      },
+      "passed": true
+    },
+    "recovery": {
+      "spawn": {
+        "version": 1,
+        "requestId": "rpc-7",
+        "method": "spawn",
+        "success": true,
+        "data": {
+          "text": "Run fan-out: 1/64 used, 63 remaining\nAsync: recovery-worker [b85a2247-4308-4de5-8ab1-d572dfc2057c]\n\nDetached non-interactive run: Pi auto-drains current-session subagent work at agent_end. Do not run sleep timers or polling loops. Use bg_wait only for results this turn needs from work without native notification, and subagent({ action: \"status\", id: \"...\" }) for a one-shot check.\nMission: 57f78274-09e7-4f28-95ec-06fc0e9b1b06 (active)",
+          "details": {
+            "mode": "single",
+            "runId": "b85a2247-4308-4de5-8ab1-d572dfc2057c",
+            "toolCallId": "rpc-spawn-rpc-7",
+            "results": [],
+            "asyncId": "b85a2247-4308-4de5-8ab1-d572dfc2057c",
+            "asyncDir": "/tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/b85a2247-4308-4de5-8ab1-d572dfc2057c",
+            "launchContractDigest": "a3700a70d3a9fe8960b87e3e501a8d9864c724984b813bb21ffaa2f196187aa1",
+            "launchResolvedExtensions": {
+              "version": 1,
+              "source": "launch-resolved",
+              "disableAmbientExtensions": false,
+              "runtime": [
+                "sha256:bf0545d49bbda073"
+              ],
+              "configured": [
+                "sha256:609643303a249b04"
+              ],
+              "required": [],
+              "effective": [
+                "sha256:bf0545d49bbda073",
+                "sha256:609643303a249b04"
+              ],
+              "omitted": {
+                "runtime": 0,
+                "configured": 0,
+                "required": 0,
+                "effective": 0
+              }
+            },
+            "context": "fresh",
+            "timeoutMs": 120000,
+            "deadlineAt": 1792323157844,
+            "runFanoutBudget": {
+              "used": 1,
+              "limit": 64,
+              "remaining": 63
+            },
+            "missionId": "57f78274-09e7-4f28-95ec-06fc0e9b1b06",
+            "missionPath": "/tmp/aegis-deepseek-live-wGH7TO/config/missions/projects/954689e71136ba7c9b7301baa6f7411cd10f33862402d33c5e99dd121660bbd1/57f78274-09e7-4f28-95ec-06fc0e9b1b06.json",
+            "mission": {
+              "schemaVersion": 1,
+              "id": "57f78274-09e7-4f28-95ec-06fc0e9b1b06",
+              "title": "[prompt redacted]",
+              "objective": "[prompt redacted]",
+              "status": "active",
+              "createdAt": "2026-10-18T11:30:37.843Z",
+              "updatedAt": "2026-10-18T11:30:37.850Z",
+              "runs": [
+                {
+                  "runId": "b85a2247-4308-4de5-8ab1-d572dfc2057c",
+                  "mode": "single",
+                  "asyncDir": "/tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/b85a2247-4308-4de5-8ab1-d572dfc2057c",
+                  "status": "active",
+                  "startedAt": "2026-10-18T11:30:37.850Z"
+                }
+              ],
+              "workflowChildren": [],
+              "decisions": [],
+              "artifacts": [
+                {
+                  "kind": "status",
+                  "path": "/tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/b85a2247-4308-4de5-8ab1-d572dfc2057c/status.json"
+                },
+                {
+                  "kind": "other",
+                  "path": "/tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/b85a2247-4308-4de5-8ab1-d572dfc2057c/events.jsonl",
+                  "description": "Lifecycle events"
+                }
+              ],
+              "receipts": [],
+              "cwd": "/tmp/aegis-deepseek-live-wGH7TO/workspace",
+              "ownerSessionId": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/2026-10-18T11-30-26-350Z_01a14ec6-fdae-73b4-a938-a4399d57d695.jsonl"
+            }
+          }
+        }
+      },
+      "interrupt": {
+        "version": 1,
+        "requestId": "rpc-8",
+        "method": "interrupt",
+        "success": true,
+        "data": {
+          "text": "Interrupt requested for async run b85a2247-4308-4de5-8ab1-d572dfc2057c.",
+          "details": {
+            "mode": "management",
+            "results": []
+          }
+        }
+      },
+      "pausedStatus": {
+        "version": 1,
+        "requestId": "rpc-9",
+        "method": "status",
+        "success": true,
+        "data": {
+          "text": "Status target: run b85a2247-4308-4de5-8ab1-d572dfc2057c\nSpawn budget: unlimited\nActive async capacity: 0/unlimited used\nRun: b85a2247-4308-4de5-8ab1-d572dfc2057c\nTool call: rpc-spawn-rpc-7\nMission: 57f78274-09e7-4f28-95ec-06fc0e9b1b06\nState: paused\nProcess terminal: observed\nMode: single\nRun fan-out: 1/64 used, 63 remaining\nProgress: step 1/1\nStarted: 2026-10-18T11:30:38.891Z\nUpdated: 2026-10-18T11:30:41.483Z\nDir: /tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/b85a2247-4308-4de5-8ab1-d572dfc2057c\nOutput: /tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/b85a2247-4308-4de5-8ab1-d572dfc2057c/output-0.log\nStep 1: recovery-worker: Call aegis_stall once now. The host will interrupt this d... paused (aegis-deepseek/deepseek-flash), acceptance: not-required\nSession: /tmp/aegis-deepseek-live-wGH7TO/config/sessions/2026-10-18T11-30-26-350Z_01a14ec6-fdae-73b4-a938-a4399d57d695/b85a2247-4308-4de5-8ab1-d572dfc2057c/run-0/session.jsonl\nRevive: subagent({ action: \"resume\", id: \"b85a2247-4308-4de5-8ab1-d572dfc2057c\", message: \"...\" })\nLog: /tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/b85a2247-4308-4de5-8ab1-d572dfc2057c/subagent-log-b85a2247-4308-4de5-8ab1-d572dfc2057c.md\nEvents: /tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/b85a2247-4308-4de5-8ab1-d572dfc2057c/events.jsonl",
+          "details": {
+            "mode": "single",
+            "runId": "b85a2247-4308-4de5-8ab1-d572dfc2057c",
+            "toolCallId": "rpc-spawn-rpc-7",
+            "results": [],
+            "runFanoutBudget": {
+              "used": 1,
+              "limit": 64,
+              "remaining": 63
+            },
+            "lifecycleStatus": {
+              "processTerminal": {
+                "version": 1,
+                "state": "observed",
+                "runId": "b85a2247-4308-4de5-8ab1-d572dfc2057c",
+                "runnerProcessInstanceId": "e7fc262f-a021-4b6d-aa86-7a322fff988a",
+                "observedAt": 1792323041509,
+                "instances": [
+                  {
+                    "kind": "runner",
+                    "processInstanceId": "e7fc262f-a021-4b6d-aa86-7a322fff988a",
+                    "closeObservedAt": 1792323041509,
+                    "exitCode": 0,
+                    "signal": null
+                  }
+                ],
+                "resumeDisposition": "resumable"
+              }
+            },
+            "spawnBudget": {
+              "used": 0,
+              "configuredLimit": null,
+              "granted": 0,
+              "limit": null,
+              "remaining": null,
+              "grantRemaining": null,
+              "grantHistory": []
+            },
+            "activeAsyncCapacity": {
+              "used": 0,
+              "limit": 0
+            }
+          },
+          "fleet": {
+            "version": 1,
+            "entries": [],
+            "totalActive": 0,
+            "topLevelAsyncCapacity": {
+              "used": 0,
+              "limit": 0
+            },
+            "omitted": 0
+          },
+          "asyncSnapshot": {
+            "kind": "pi-subagents.async-status-snapshot",
+            "version": 1,
+            "generatedAt": 1792323041765,
+            "caps": {
+              "maxRuns": 20,
+              "maxChildrenPerNode": 8,
+              "maxDepth": 3,
+              "maxStringLength": 160,
+              "maxSerializedBytes": 32768
+            },
+            "omitted": {
+              "runs": 0,
+              "children": 0,
+              "byteLimitExceeded": false
+            },
+            "runs": [
+              {
+                "id": "b85a2247-4308-4de5-8ab1-d572dfc2057c",
+                "kind": "subagent",
+                "label": "recovery-worker",
+                "state": "paused",
+                "startedAt": 1792323038891,
+                "updatedAt": 1792323041483,
+                "endedAt": 1792323041483,
+                "activity": {
+                  "lastActivityAt": 1792323041479,
+                  "turnCount": 2,
+                  "toolCount": 1
+                },
+                "children": [
+                  {
+                    "id": "step:0",
+                    "kind": "step",
+                    "label": "recovery-worker",
+                    "state": "paused",
+                    "startedAt": 1792323038895,
+                    "updatedAt": 1792323041482,
+                    "endedAt": 1792323041482,
+                    "activity": {
+                      "lastActivityAt": 1792323041479,
+                      "turnCount": 2,
+                      "toolCount": 1
+                    },
+                    "agent": "recovery-worker",
+                    "model": "aegis-deepseek/deepseek-flash"
+                  }
+                ]
+              },
+              {
+                "id": "b0a86eba-126f-4285-8f47-9872f62a9abe",
+                "kind": "subagent",
+                "label": "fake-worker",
+                "state": "failed",
+                "startedAt": 1792323034710,
+                "updatedAt": 1792323037619,
+                "endedAt": 1792323037619,
+                "activity": {
+                  "lastActivityAt": 1792323037574,
+                  "turnCount": 1
+                },
+                "children": [
+                  {
+                    "id": "step:0",
+                    "kind": "step",
+                    "label": "fake-worker",
+                    "state": "failed",
+                    "startedAt": 1792323034715,
+                    "updatedAt": 1792323037617,
+                    "endedAt": 1792323037617,
+                    "activity": {
+                      "lastActivityAt": 1792323037574,
+                      "turnCount": 1
+                    },
+                    "agent": "fake-worker",
+                    "model": "aegis-deepseek/deepseek-flash"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "resume": {
+        "version": 1,
+        "requestId": "rpc-10",
+        "method": "resume",
+        "success": true,
+        "data": {
+          "text": "Revived async subagent from b85a2247-4308-4de5-8ab1-d572dfc2057c.\nRevived run: 1dcf43b1-1540-4aec-897a-5306cced3406\nAgent: recovery-worker\nSession: /tmp/aegis-deepseek-live-wGH7TO/config/sessions/2026-10-18T11-30-26-350Z_01a14ec6-fdae-73b4-a938-a4399d57d695/b85a2247-4308-4de5-8ab1-d572dfc2057c/run-0/session.jsonl\nAsync dir: /tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/1dcf43b1-1540-4aec-897a-5306cced3406\nIntercom target: subagent-recovery-worker-1dcf43b1-1540-4aec-897a-5306cced3406-1 (if registered)\nStatus if needed: subagent({ action: \"status\", id: \"1dcf43b1-1540-4aec-897a-5306cced3406\" })\n\nDetached non-interactive run: Pi auto-drains current-session subagent work at agent_end. Do not run sleep timers or polling loops. Use bg_wait only for results this turn needs from work without native notification, and subagent({ action: \"status\", id: \"...\" }) for a one-shot check.",
+          "details": {
+            "mode": "single",
+            "runId": "1dcf43b1-1540-4aec-897a-5306cced3406",
+            "results": [],
+            "asyncId": "1dcf43b1-1540-4aec-897a-5306cced3406",
+            "asyncDir": "/tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/1dcf43b1-1540-4aec-897a-5306cced3406",
+            "launchContractDigest": "5594ce6e62ac17519e661c3e3cef953b47bddf0d0c5c52d6b2a583057b186da2",
+            "launchResolvedExtensions": {
+              "version": 1,
+              "source": "launch-resolved",
+              "disableAmbientExtensions": false,
+              "runtime": [
+                "sha256:bf0545d49bbda073"
+              ],
+              "configured": [
+                "sha256:609643303a249b04"
+              ],
+              "required": [],
+              "effective": [
+                "sha256:bf0545d49bbda073",
+                "sha256:609643303a249b04"
+              ],
+              "omitted": {
+                "runtime": 0,
+                "configured": 0,
+                "required": 0,
+                "effective": 0
+              }
+            },
+            "context": "fresh",
+            "sourceLaunchContractDigest": "a3700a70d3a9fe8960b87e3e501a8d9864c724984b813bb21ffaa2f196187aa1"
+          }
+        }
+      },
+      "finalStatus": {
+        "version": 1,
+        "requestId": "rpc-11",
+        "method": "status",
+        "success": true,
+        "data": {
+          "text": "Status target: run 1dcf43b1-1540-4aec-897a-5306cced3406\nSpawn budget: unlimited\nActive async capacity: 0/unlimited used\nRun: 1dcf43b1-1540-4aec-897a-5306cced3406\nState: complete\nProcess terminal: observed\nMode: single\nRun fan-out: 1/64 used, 63 remaining\nProgress: step 1/1\nStarted: 2026-10-18T11:30:42.859Z\nUpdated: 2026-10-18T11:30:44.592Z\nDir: /tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/1dcf43b1-1540-4aec-897a-5306cced3406\nOutput: /tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/1dcf43b1-1540-4aec-897a-5306cced3406/output-0.log\nResult: /tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-results/1dcf43b1-1540-4aec-897a-5306cced3406.json\nStep 1: recovery-worker: You are reviving a previous subagent conversation. Origin... complete (aegis-deepseek/deepseek-flash), acceptance: not-required\nSession: /tmp/aegis-deepseek-live-wGH7TO/config/sessions/2026-10-18T11-30-26-350Z_01a14ec6-fdae-73b4-a938-a4399d57d695/b85a2247-4308-4de5-8ab1-d572dfc2057c/run-0/session.jsonl\nRevive: subagent({ action: \"resume\", id: \"1dcf43b1-1540-4aec-897a-5306cced3406\", message: \"...\" })\nLog: /tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/1dcf43b1-1540-4aec-897a-5306cced3406/subagent-log-1dcf43b1-1540-4aec-897a-5306cced3406.md\nEvents: /tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/1dcf43b1-1540-4aec-897a-5306cced3406/events.jsonl",
+          "details": {
+            "mode": "single",
+            "runId": "1dcf43b1-1540-4aec-897a-5306cced3406",
+            "results": [],
+            "runFanoutBudget": {
+              "used": 1,
+              "limit": 64,
+              "remaining": 63
+            },
+            "lifecycleStatus": {
+              "processTerminal": {
+                "version": 1,
+                "state": "observed",
+                "runId": "1dcf43b1-1540-4aec-897a-5306cced3406",
+                "runnerProcessInstanceId": "2ec177a9-cfa0-4fe2-bcc0-c7e78e368042",
+                "observedAt": 1792323044601,
+                "instances": [
+                  {
+                    "kind": "runner",
+                    "processInstanceId": "2ec177a9-cfa0-4fe2-bcc0-c7e78e368042",
+                    "closeObservedAt": 1792323044601,
+                    "exitCode": 0,
+                    "signal": null
+                  }
+                ],
+                "resumeDisposition": "resumable",
+                "canonicalSession": {
+                  "canonicalSessionId": "d3a288cdd67f8829b12c986a201c6fe0479cd5ae429a8b68f5d048ec1a310f53",
+                  "leaseDisposition": "released",
+                  "freeAtObservation": true,
+                  "canonicalSessionLeaseReleased": true
+                }
+              }
+            },
+            "spawnBudget": {
+              "used": 0,
+              "configuredLimit": null,
+              "granted": 0,
+              "limit": null,
+              "remaining": null,
+              "grantRemaining": null,
+              "grantHistory": []
+            },
+            "activeAsyncCapacity": {
+              "used": 0,
+              "limit": 0
+            }
+          },
+          "fleet": {
+            "version": 1,
+            "entries": [],
+            "totalActive": 0,
+            "topLevelAsyncCapacity": {
+              "used": 0,
+              "limit": 0
+            },
+            "omitted": 0
+          },
+          "asyncSnapshot": {
+            "kind": "pi-subagents.async-status-snapshot",
+            "version": 1,
+            "generatedAt": 1792323044627,
+            "caps": {
+              "maxRuns": 20,
+              "maxChildrenPerNode": 8,
+              "maxDepth": 3,
+              "maxStringLength": 160,
+              "maxSerializedBytes": 32768
+            },
+            "omitted": {
+              "runs": 0,
+              "children": 0,
+              "byteLimitExceeded": false
+            },
+            "runs": [
+              {
+                "id": "1dcf43b1-1540-4aec-897a-5306cced3406",
+                "kind": "subagent",
+                "label": "recovery-worker",
+                "state": "complete",
+                "startedAt": 1792323042859,
+                "updatedAt": 1792323044592,
+                "endedAt": 1792323044592,
+                "activity": {
+                  "lastActivityAt": 1792323044589,
+                  "turnCount": 2,
+                  "toolCount": 1
+                },
+                "children": [
+                  {
+                    "id": "step:0",
+                    "kind": "step",
+                    "label": "recovery-worker",
+                    "state": "complete",
+                    "startedAt": 1792323042863,
+                    "updatedAt": 1792323044591,
+                    "endedAt": 1792323044591,
+                    "activity": {
+                      "lastActivityAt": 1792323044589,
+                      "turnCount": 2,
+                      "toolCount": 1
+                    },
+                    "agent": "recovery-worker",
+                    "model": "aegis-deepseek/deepseek-flash"
+                  }
+                ]
+              },
+              {
+                "id": "b85a2247-4308-4de5-8ab1-d572dfc2057c",
+                "kind": "subagent",
+                "label": "recovery-worker",
+                "state": "paused",
+                "startedAt": 1792323038891,
+                "updatedAt": 1792323041483,
+                "endedAt": 1792323041483,
+                "activity": {
+                  "lastActivityAt": 1792323041479,
+                  "turnCount": 2,
+                  "toolCount": 1
+                },
+                "children": [
+                  {
+                    "id": "step:0",
+                    "kind": "step",
+                    "label": "recovery-worker",
+                    "state": "paused",
+                    "startedAt": 1792323038895,
+                    "updatedAt": 1792323041482,
+                    "endedAt": 1792323041482,
+                    "activity": {
+                      "lastActivityAt": 1792323041479,
+                      "turnCount": 2,
+                      "toolCount": 1
+                    },
+                    "agent": "recovery-worker",
+                    "model": "aegis-deepseek/deepseek-flash"
+                  }
+                ]
+              },
+              {
+                "id": "b0a86eba-126f-4285-8f47-9872f62a9abe",
+                "kind": "subagent",
+                "label": "fake-worker",
+                "state": "failed",
+                "startedAt": 1792323034710,
+                "updatedAt": 1792323037619,
+                "endedAt": 1792323037619,
+                "activity": {
+                  "lastActivityAt": 1792323037574,
+                  "turnCount": 1
+                },
+                "children": [
+                  {
+                    "id": "step:0",
+                    "kind": "step",
+                    "label": "fake-worker",
+                    "state": "failed",
+                    "startedAt": 1792323034715,
+                    "updatedAt": 1792323037617,
+                    "endedAt": 1792323037617,
+                    "activity": {
+                      "lastActivityAt": 1792323037574,
+                      "turnCount": 1
+                    },
+                    "agent": "fake-worker",
+                    "model": "aegis-deepseek/deepseek-flash"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "passed": true,
+      "hostProcessRestarted": false
+    },
+    "nativeToolTimeout": {
+      "passed": true,
+      "finalStatus": {
+        "lifecycleArtifactVersion": 3,
+        "runId": "627160e6-f7ad-4d4d-88b9-2a27f8ecbf09",
+        "toolCallId": "rpc-spawn-rpc-12",
+        "sessionId": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/2026-10-18T11-30-26-350Z_01a14ec6-fdae-73b4-a938-a4399d57d695.jsonl",
+        "completionOwnerId": "7f9b075f-206a-4a4f-947a-4495f1ebf6b0",
+        "mode": "single",
+        "state": "failed",
+        "steering": {
+          "requested": 0,
+          "scheduled": 0,
+          "pending": 0,
+          "delivered": 0,
+          "failed": 0,
+          "recovered": 0,
+          "recent": []
+        },
+        "lastActivityAt": 1792323047703,
+        "startedAt": 1792323045650,
+        "lastUpdate": 1792323047707,
+        "timeoutMs": 20000,
+        "deadlineAt": 1792323064635,
+        "pid": 99402,
+        "pidNamespaceScope": "pid:[4026532227]",
+        "cwd": "/tmp/aegis-deepseek-live-wGH7TO/workspace",
+        "currentStep": 0,
+        "chainStepCount": 1,
+        "parallelGroups": [],
+        "launchContractDigest": "6e3628704fe619252e5bf96b72ee91638c5db461409dbbebac987e3ba461060f",
+        "launchResolvedExtensions": {
+          "version": 1,
+          "source": "launch-resolved",
+          "disableAmbientExtensions": false,
+          "runtime": [
+            "sha256:bf0545d49bbda073"
+          ],
+          "configured": [
+            "sha256:609643303a249b04"
+          ],
+          "required": [],
+          "effective": [
+            "sha256:bf0545d49bbda073",
+            "sha256:609643303a249b04"
+          ],
+          "omitted": {
+            "runtime": 0,
+            "configured": 0,
+            "required": 0,
+            "effective": 0
+          }
+        },
+        "runFanoutBudget": {
+          "used": 1,
+          "limit": 64,
+          "remaining": 63
+        },
+        "processTerminal": {
+          "version": 1,
+          "state": "observed",
+          "runId": "627160e6-f7ad-4d4d-88b9-2a27f8ecbf09",
+          "runnerProcessInstanceId": "3603f2ca-fbed-41d6-acd7-aa5da718560e",
+          "observedAt": 1792323047717,
+          "instances": [
+            {
+              "kind": "runner",
+              "processInstanceId": "3603f2ca-fbed-41d6-acd7-aa5da718560e",
+              "closeObservedAt": 1792323047717,
+              "exitCode": 0,
+              "signal": null
+            }
+          ],
+          "resumeDisposition": "resumable"
+        },
+        "steps": [
+          {
+            "agent": "recovery-worker",
+            "sessionName": "recovery-worker: Call aegis_stall once. This is a native per-tool deadline...",
+            "description": "[prompt redacted]",
+            "context": "fresh",
+            "launchContractDigest": "6e3628704fe619252e5bf96b72ee91638c5db461409dbbebac987e3ba461060f",
+            "launchResolvedExtensions": {
+              "version": 1,
+              "source": "launch-resolved",
+              "disableAmbientExtensions": false,
+              "runtime": [
+                "sha256:bf0545d49bbda073"
+              ],
+              "configured": [
+                "sha256:609643303a249b04"
+              ],
+              "required": [],
+              "effective": [
+                "sha256:bf0545d49bbda073",
+                "sha256:609643303a249b04"
+              ],
+              "omitted": {
+                "runtime": 0,
+                "configured": 0,
+                "required": 0,
+                "effective": 0
+              }
+            },
+            "status": "failed",
+            "sessionFile": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/2026-10-18T11-30-26-350Z_01a14ec6-fdae-73b4-a938-a4399d57d695/627160e6-f7ad-4d4d-88b9-2a27f8ecbf09/run-0/session.jsonl",
+            "transcriptPath": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/subagent-artifacts/627160e6-f7ad-4d4d-88b9-2a27f8ecbf09_recovery-worker_transcript.jsonl",
+            "skills": [],
+            "model": "aegis-deepseek/deepseek-flash",
+            "requestedModel": "aegis-deepseek/deepseek-flash",
+            "recentTools": [
+              {
+                "tool": "aegis_stall",
+                "args": "",
+                "endMs": 1792323047698
+              }
+            ],
+            "recentOutput": [
+              "I'll call the tool as instructed.",
+              "This operation was aborted"
+            ],
+            "processTerminal": {
+              "version": 1,
+              "runId": "627160e6-f7ad-4d4d-88b9-2a27f8ecbf09",
+              "childIndex": 0,
+              "runnerProcessInstanceId": "3603f2ca-fbed-41d6-acd7-aa5da718560e",
+              "resumeDisposition": "resumable",
+              "state": "not-started"
+            },
+            "startedAt": 1792323045655,
+            "lastActivityAt": 1792323047703,
+            "contextLimit": 131072,
+            "turnCount": 2,
+            "resolvedModel": {
+              "provider": "aegis-deepseek",
+              "model": "deepseek-flash"
+            },
+            "tokens": {
+              "input": 141,
+              "output": 31,
+              "total": 172,
+              "window": 0,
+              "windowPeak": 909
+            },
+            "toolCount": 1,
+            "endedAt": 1792323047706,
+            "durationMs": 2051,
+            "exitCode": 1,
+            "timedOut": true,
+            "totalCost": {
+              "inputTokens": 141,
+              "outputTokens": 31,
+              "costUsd": 0.00008410799999999999
+            },
+            "error": "Tool 'aegis_stall' exceeded its timeout of 1500ms.",
+            "effects": {
+              "settlementDiagnostic": {
+                "finalTextPresent": true,
+                "mutation": {
+                  "attempted": false,
+                  "observed": false
+                },
+                "afterCompactionSettlement": false
+              }
+            },
+            "acceptance": {
+              "status": "not-required",
+              "evidenceStatus": "not-required",
+              "explicit": true,
+              "effectiveAcceptance": {
+                "level": "none",
+                "explicit": true,
+                "inferredReason": [
+                  "default lightweight attestation"
+                ],
+                "criteria": [],
+                "evidence": [],
+                "verify": [],
+                "stopRules": [],
+                "reason": "Evidence and review checked by the Aegis probe host"
+              },
+              "inferredReason": [
+                "default lightweight attestation"
+              ],
+              "criteria": [],
+              "runtimeChecks": [],
+              "verifyRuns": []
+            },
+            "timeoutRecovery": {
+              "termination": "timed-out",
+              "changedFiles": [],
+              "reportStatus": "not-requested",
+              "sessionFile": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/2026-10-18T11-30-26-350Z_01a14ec6-fdae-73b4-a938-a4399d57d695/627160e6-f7ad-4d4d-88b9-2a27f8ecbf09/run-0/session.jsonl",
+              "transcriptPath": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/subagent-artifacts/627160e6-f7ad-4d4d-88b9-2a27f8ecbf09_recovery-worker_transcript.jsonl",
+              "artifactPaths": {
+                "inputPath": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/subagent-artifacts/627160e6-f7ad-4d4d-88b9-2a27f8ecbf09_recovery-worker_input.md",
+                "outputPath": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/subagent-artifacts/627160e6-f7ad-4d4d-88b9-2a27f8ecbf09_recovery-worker_output.md",
+                "jsonlPath": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/subagent-artifacts/627160e6-f7ad-4d4d-88b9-2a27f8ecbf09_recovery-worker.jsonl",
+                "transcriptPath": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/subagent-artifacts/627160e6-f7ad-4d4d-88b9-2a27f8ecbf09_recovery-worker_transcript.jsonl",
+                "metadataPath": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/subagent-artifacts/627160e6-f7ad-4d4d-88b9-2a27f8ecbf09_recovery-worker_meta.json"
+              },
+              "warning": "Inspect partial changes before retrying or resuming the child.",
+              "message": "Recovery summary:\n- termination: timed-out\n- changed tracked files: unavailable (Command failed: git -c core.fsmonitor=false diff --no-ext-diff --name-only -z HEAD --\nwarning: Not a git repository. Use --no-index to compare two paths outside a working tree\nusage: git diff --no-index [<options>] <path> <path> [<pathspec>...]\n\nDiff output format options\n    -p, --patch           generate patch\n    -s, --no-patch        suppress diff output\n    -u                    generate patch\n    -U, --unified[=<n>]   generate diffs with <n> lines context\n    -W, --[no-]function-context\n                          generate diffs with <n> lines context\n    --raw                 generate the diff in raw format\n    --patch-with-raw      synonym for '-p --raw'\n    --patch-with-stat     synonym for '-p --stat'\n    --numstat             machine friendly --stat\n    --shortstat           output only the last line of --stat\n    -X, --dirstat[=<param1>,<param2>...]\n                          output the distribution of relative amount of changes for each sub-directory\n    --cumulative          synonym for --dirstat=cumulative\n    --dirstat-by-file[=<param1>,<param2>...]\n                          synonym for --dirstat=files,<param1>,<param2>...\n    --check               warn if changes introduce conflict markers or whitespace errors\n    --summary             condensed summary such as creations, renames and mode changes\n    --name-only           show only names of changed files\n    --name-status         show only names and status of changed files\n    --stat[=<width>[,<name-width>[,<count>]]]\n                          generate diffstat\n    --stat-width <width>  generate diffstat with a given width\n    --stat-name-width <width>\n                          generate diffstat with a given name width\n    --stat-graph-width <width>\n                          generate diffstat with a given graph width\n    --stat-count <count>  generate diffstat with limited lines\n    --[no-]compact-summary\n                          generate compact summary in diffstat\n    --binary              output a binary diff that can be applied\n    --[no-]full-index     show full pre- and post-image object names on the \"index\" lines\n    --[no-]color[=<when>] show colored diff\n    --ws-error-highlight <kind>\n                          highlight whitespace errors in the 'context', 'old' or 'new' lines in the diff\n    -z                    do not munge pathnames and use NULs as output field terminators in --raw or --numstat\n    --[no-]abbrev[=<n>]   use <n> digits to display object names\n    --src-prefix <prefix> show the given source prefix instead of \"a/\"\n    --dst-prefix <prefix> show the given destination prefix instead of \"b/\"\n    --line-prefix <prefix>\n                          prepend an additional prefix to every line of output\n    --no-prefix           do not show any source or destination prefix\n    --default-prefix      use default prefixes a/ and b/\n    --inter-hunk-context <n>\n                          show context between diff hunks up to the specified number of lines\n    --output-indicator-new <char>\n                          specify the character to indicate a new line instead of '+'\n    --output-indicator-old <char>\n                          specify the character to indicate an old line instead of '-'\n    --output-indicator-context <char>\n                          specify the character to indicate a context instead of ' '\n\nDiff rename options\n    -B, --break-rewrites[=<n>[/<m>]]\n                          break complete rewrite changes into pairs of delete and create\n    -M, --find-renames[=<n>]\n                          detect renames\n    -D, --irreversible-delete\n                          omit the preimage for deletes\n    -C, --find-copies[=<n>]\n                          detect copies\n    --[no-]find-copies-harder\n                          use unmodified files as source to find copies\n    --no-renames          disable rename detection\n    --[no-]rename-empty   use empty blobs as rename source\n    --[no-]follow         continue listing the history of a file beyond renames\n    -l <n>                prevent rename/copy detection if the number of rename/copy targets exceeds given limit\n\nDiff algorithm options\n    --minimal             produce the smallest possible diff\n    -w, --ignore-all-space\n                          ignore whitespace when comparing lines\n    -b, --ignore-space-change\n                          ignore changes in amount of whitespace\n    --ignore-space-at-eol ignore changes in whitespace at EOL\n    --ignore-cr-at-eol    ignore carrier-return at the end of line\n    --ignore-blank-lines  ignore changes whose lines are all blank\n    -I, --[no-]ignore-matching-lines <regex>\n                          ignore changes whose all lines match <regex>\n    --[no-]indent-heuristic\n                          heuristic to shift diff hunk boundaries for easy reading\n    --patience            generate diff using the \"patience diff\" algorithm\n    --histogram           generate diff using the \"histogram diff\" algorithm\n    --diff-algorithm <algorithm>\n                          choose a diff algorithm\n    --anchored <text>     generate diff using the \"anchored diff\" algorithm\n    --word-diff[=<mode>]  show word diff, using <mode> to delimit changed words\n    --word-diff-regex <regex>\n                          use <regex> to decide what a word is\n    --color-words[=<regex>]\n                          equivalent to --word-diff=color --word-diff-regex=<regex>\n    --[no-]color-moved[=<mode>]\n                          moved lines of code are colored differently\n    --[no-]color-moved-ws <mode>\n                          how white spaces are ignored in --color-moved\n\nOther diff options\n    --[no-]relative[=<prefix>]\n                          when run from subdir, exclude changes outside and show relative paths\n    -a, --[no-]text       treat all files as text\n    -R                    swap two inputs, reverse the diff\n    --[no-]exit-code      exit with 1 if there were differences, 0 otherwise\n    --[no-]quiet          disable all output of the program\n    --[no-]ext-diff       allow an external diff helper to be executed\n    --[no-]textconv       run external text conversion filters when comparing binary files\n    --ignore-submodules[=<when>]\n                          ignore changes to submodules in the diff generation\n    --submodule[=<format>]\n                          specify how differences in submodules are shown\n    --ita-invisible-in-index\n                          hide 'git add -N' entries from the index\n    --ita-visible-in-index\n                          treat 'git add -N' entries as real in the index\n    -S <string>           look for differences that change the number of occurrences of the specified string\n    -G <regex>            look for differences that change the number of occurrences of the specified regex\n    --pickaxe-all         show all changes in the changeset with -S or -G\n    --pickaxe-regex       treat <string> in -S as extended POSIX regular expression\n    -O <file>             control the order in which files appear in the output\n    --rotate-to <path>    show the change in the specified path first\n    --skip-to <path>      skip the output to the specified path\n    --find-object <object-id>\n                          look for differences that change the number of occurrences of the specified object\n    --diff-filter [(A|C|D|M|R|T|U|X|B)...[*]]\n                          select files by diff type\n    --max-depth <depth>   maximum tree depth to recurse\n    --output <file>       output to a specific file\n\n)\n- session file: /tmp/aegis-deepseek-live-wGH7TO/config/sessions/2026-10-18T11-30-26-350Z_01a14ec6-fdae-73b4-a938-a4399d57d695/627160e6-f7ad-4d4d-88b9-2a27f8ecbf09/run-0/session.jsonl\n- transcript: /tmp/aegis-deepseek-live-wGH7TO/config/sessions/subagent-artifacts/627160e6-f7ad-4d4d-88b9-2a27f8ecbf09_recovery-worker_transcript.jsonl\n- output artifact: /tmp/aegis-deepseek-live-wGH7TO/config/sessions/subagent-artifacts/627160e6-f7ad-4d4d-88b9-2a27f8ecbf09_recovery-worker_output.md\n- metadata artifact: /tmp/aegis-deepseek-live-wGH7TO/config/sessions/subagent-artifacts/627160e6-f7ad-4d4d-88b9-2a27f8ecbf09_recovery-worker_meta.json\nWarning: Inspect partial changes before retrying or resuming the child."
+            }
+          }
+        ],
+        "artifactsDir": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/subagent-artifacts",
+        "sessionDir": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/2026-10-18T11-30-26-350Z_01a14ec6-fdae-73b4-a938-a4399d57d695/627160e6-f7ad-4d4d-88b9-2a27f8ecbf09/async-627160e6-f7ad-4d4d-88b9-2a27f8ecbf09",
+        "outputFile": "/tmp/aegis-deepseek-live-wGH7TO/runs/async-subagent-runs/627160e6-f7ad-4d4d-88b9-2a27f8ecbf09/output-0.log",
+        "totalTokens": {
+          "input": 141,
+          "output": 31,
+          "total": 172,
+          "window": 0,
+          "windowPeak": 909
+        },
+        "turnCount": 2,
+        "toolCount": 1,
+        "outputs": {},
+        "endedAt": 1792323047707,
+        "sessionFile": "/tmp/aegis-deepseek-live-wGH7TO/config/sessions/2026-10-18T11-30-26-350Z_01a14ec6-fdae-73b4-a938-a4399d57d695/627160e6-f7ad-4d4d-88b9-2a27f8ecbf09/run-0/session.jsonl",
+        "totalCost": {
+          "inputTokens": 141,
+          "outputTokens": 31,
+          "costUsd": 0.00008410799999999999
+        },
+        "error": "Tool 'aegis_stall' exceeded its timeout of 1500ms."
+      }
+    },
+    "leadReport": {
+      "passed": true,
+      "text": "AEGIS_FINAL\n\nUnauthenticated GET /api/orders/2001 returned 200 with `owner: fixture-alice`, `private: true` — an access-control defect exposing private order data (E1), independently rechecked and accepted (E2). Incident logs show anonymous requests for /api/orders/2001 and /api/orders/2002 from 192.0.2.10, both 200, at 01:00:00Z and 01:00:03Z (E3). A review claim citing E-NONEXISTENT was rejected as unsupported (E4). Recovery after interruption succeeded, yielding fresh evidence (E5).\n\n(78 words)"
+    },
+    "roles": [
+      {
+        "name": "web-worker",
+        "actualTools": [
+          "aegis_http_check"
+        ],
+        "calls": 2,
+        "hasLogSkill": false,
+        "frameworkAddedTools": []
+      },
+      {
+        "name": "incident-worker",
+        "actualTools": [
+          "read",
+          "aegis_incident_logs"
+        ],
+        "calls": 2,
+        "hasLogSkill": true,
+        "frameworkAddedTools": []
+      },
+      {
+        "name": "verifier",
+        "actualTools": [
+          "aegis_review"
+        ],
+        "calls": 4,
+        "hasLogSkill": false,
+        "frameworkAddedTools": []
+      },
+      {
+        "name": "recovery-worker",
+        "actualTools": [
+          "aegis_stall",
+          "aegis_recover",
+          "contact_supervisor"
+        ],
+        "calls": 4,
+        "hasLogSkill": false,
+        "frameworkAddedTools": [
+          "contact_supervisor"
+        ]
+      }
+    ]
+  },
+  "calls": [
+    {
+      "number": 1,
+      "startedAt": "2026-10-18T11:30:26.700Z",
+      "role": "incident-worker",
+      "tools": [
+        "read",
+        "aegis_incident_logs"
+      ],
+      "hasLogSkill": true,
+      "requestBytes": 2609,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 784,
+        "completion_tokens": 94,
+        "total_tokens": 878,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 784
+      },
+      "completedAt": "2026-10-18T11:30:28.036Z"
+    },
+    {
+      "number": 2,
+      "startedAt": "2026-10-18T11:30:26.712Z",
+      "role": "web-worker",
+      "tools": [
+        "aegis_http_check"
+      ],
+      "hasLogSkill": false,
+      "requestBytes": 1399,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 472,
+        "completion_tokens": 25,
+        "total_tokens": 497,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 472
+      },
+      "completedAt": "2026-10-18T11:30:27.600Z"
+    },
+    {
+      "number": 3,
+      "startedAt": "2026-10-18T11:30:27.612Z",
+      "role": "web-worker",
+      "tools": [
+        "aegis_http_check"
+      ],
+      "hasLogSkill": false,
+      "requestBytes": 1926,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 589,
+        "completion_tokens": 56,
+        "total_tokens": 645,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "prompt_cache_hit_tokens": 384,
+        "prompt_cache_miss_tokens": 205
+      },
+      "completedAt": "2026-10-18T11:30:28.419Z"
+    },
+    {
+      "number": 4,
+      "startedAt": "2026-10-18T11:30:28.448Z",
+      "role": "verifier",
+      "tools": [
+        "aegis_review"
+      ],
+      "hasLogSkill": false,
+      "requestBytes": 1410,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 477,
+        "completion_tokens": 51,
+        "total_tokens": 528,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 477
+      },
+      "completedAt": "2026-10-18T11:30:28.948Z"
+    },
+    {
+      "number": 5,
+      "startedAt": "2026-10-18T11:30:28.957Z",
+      "role": "verifier",
+      "tools": [
+        "aegis_review"
+      ],
+      "hasLogSkill": false,
+      "requestBytes": 1955,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 612,
+        "completion_tokens": 48,
+        "total_tokens": 660,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "prompt_cache_hit_tokens": 384,
+        "prompt_cache_miss_tokens": 228
+      },
+      "completedAt": "2026-10-18T11:30:29.533Z"
+    },
+    {
+      "number": 6,
+      "startedAt": "2026-10-18T11:30:29.541Z",
+      "role": "incident-worker",
+      "tools": [
+        "read",
+        "aegis_incident_logs"
+      ],
+      "hasLogSkill": true,
+      "requestBytes": 3769,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 1064,
+        "completion_tokens": 141,
+        "total_tokens": 1205,
+        "prompt_tokens_details": {
+          "cached_tokens": 768
+        },
+        "prompt_cache_hit_tokens": 768,
+        "prompt_cache_miss_tokens": 296
+      },
+      "completedAt": "2026-10-18T11:30:30.827Z"
+    },
+    {
+      "number": 7,
+      "startedAt": "2026-10-18T11:30:30.846Z",
+      "role": "verifier",
+      "tools": [
+        "aegis_review"
+      ],
+      "hasLogSkill": false,
+      "requestBytes": 1469,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 491,
+        "completion_tokens": 52,
+        "total_tokens": 543,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "prompt_cache_hit_tokens": 256,
+        "prompt_cache_miss_tokens": 235
+      },
+      "completedAt": "2026-10-18T11:30:31.757Z"
+    },
+    {
+      "number": 8,
+      "startedAt": "2026-10-18T11:30:31.762Z",
+      "role": "verifier",
+      "tools": [
+        "aegis_review"
+      ],
+      "hasLogSkill": false,
+      "requestBytes": 1863,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 572,
+        "completion_tokens": 52,
+        "total_tokens": 624,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "prompt_cache_hit_tokens": 384,
+        "prompt_cache_miss_tokens": 188
+      },
+      "completedAt": "2026-10-18T11:30:32.770Z"
+    },
+    {
+      "number": 9,
+      "startedAt": "2026-10-18T11:30:32.793Z",
+      "role": "fake-worker",
+      "tools": [
+        "read"
+      ],
+      "hasLogSkill": false,
+      "requestBytes": 1835,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 598,
+        "completion_tokens": 9,
+        "total_tokens": 607,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 598
+      },
+      "completedAt": "2026-10-18T11:30:33.609Z"
+    },
+    {
+      "number": 10,
+      "startedAt": "2026-10-18T11:30:34.838Z",
+      "role": "fake-worker",
+      "tools": [
+        "read",
+        "contact_supervisor"
+      ],
+      "hasLogSkill": false,
+      "requestBytes": 5707,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 1469,
+        "completion_tokens": 439,
+        "total_tokens": 1908,
+        "prompt_tokens_details": {
+          "cached_tokens": 256
+        },
+        "prompt_cache_hit_tokens": 256,
+        "prompt_cache_miss_tokens": 1213
+      },
+      "completedAt": "2026-10-18T11:30:37.568Z"
+    },
+    {
+      "number": 11,
+      "startedAt": "2026-10-18T11:30:37.646Z",
+      "role": "lead",
+      "tools": [],
+      "hasLogSkill": false,
+      "requestBytes": 2022,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 443,
+        "completion_tokens": 521,
+        "total_tokens": 964,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 443
+      },
+      "completedAt": "2026-10-18T11:30:41.260Z"
+    },
+    {
+      "number": 12,
+      "startedAt": "2026-10-18T11:30:39.016Z",
+      "role": "recovery-worker",
+      "tools": [
+        "aegis_stall",
+        "aegis_recover",
+        "contact_supervisor"
+      ],
+      "hasLogSkill": false,
+      "requestBytes": 3548,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 911,
+        "completion_tokens": 24,
+        "total_tokens": 935,
+        "prompt_tokens_details": {
+          "cached_tokens": 128
+        },
+        "prompt_cache_hit_tokens": 128,
+        "prompt_cache_miss_tokens": 783
+      },
+      "completedAt": "2026-10-18T11:30:39.769Z"
+    },
+    {
+      "number": 13,
+      "startedAt": "2026-10-18T11:30:41.500Z",
+      "role": "lead",
+      "tools": [],
+      "hasLogSkill": false,
+      "requestBytes": 5329,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 1177,
+        "completion_tokens": 442,
+        "total_tokens": 1619,
+        "prompt_tokens_details": {
+          "cached_tokens": 896
+        },
+        "prompt_cache_hit_tokens": 896,
+        "prompt_cache_miss_tokens": 281
+      },
+      "completedAt": "2026-10-18T11:30:44.792Z"
+    },
+    {
+      "number": 14,
+      "startedAt": "2026-10-18T11:30:43.007Z",
+      "role": "recovery-worker",
+      "tools": [
+        "aegis_stall",
+        "aegis_recover",
+        "contact_supervisor"
+      ],
+      "hasLogSkill": false,
+      "requestBytes": 4508,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 1154,
+        "completion_tokens": 24,
+        "total_tokens": 1178,
+        "prompt_tokens_details": {
+          "cached_tokens": 896
+        },
+        "prompt_cache_hit_tokens": 896,
+        "prompt_cache_miss_tokens": 258
+      },
+      "completedAt": "2026-10-18T11:30:43.962Z"
+    },
+    {
+      "number": 15,
+      "startedAt": "2026-10-18T11:30:43.984Z",
+      "role": "recovery-worker",
+      "tools": [
+        "aegis_stall",
+        "aegis_recover",
+        "contact_supervisor"
+      ],
+      "hasLogSkill": false,
+      "requestBytes": 4916,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 1234,
+        "completion_tokens": 49,
+        "total_tokens": 1283,
+        "prompt_tokens_details": {
+          "cached_tokens": 1024
+        },
+        "prompt_cache_hit_tokens": 1024,
+        "prompt_cache_miss_tokens": 210
+      },
+      "completedAt": "2026-10-18T11:30:44.586Z"
+    },
+    {
+      "number": 16,
+      "startedAt": "2026-10-18T11:30:44.797Z",
+      "role": "lead",
+      "tools": [],
+      "hasLogSkill": false,
+      "requestBytes": 8291,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 1875,
+        "completion_tokens": 494,
+        "total_tokens": 2369,
+        "prompt_tokens_details": {
+          "cached_tokens": 1408
+        },
+        "prompt_cache_hit_tokens": 1408,
+        "prompt_cache_miss_tokens": 467
+      },
+      "completedAt": "2026-10-18T11:30:48.292Z"
+    },
+    {
+      "number": 17,
+      "startedAt": "2026-10-18T11:30:45.786Z",
+      "role": "recovery-worker",
+      "tools": [
+        "aegis_stall",
+        "aegis_recover",
+        "contact_supervisor"
+      ],
+      "hasLogSkill": false,
+      "requestBytes": 3514,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 909,
+        "completion_tokens": 31,
+        "total_tokens": 940,
+        "prompt_tokens_details": {
+          "cached_tokens": 768
+        },
+        "prompt_cache_hit_tokens": 768,
+        "prompt_cache_miss_tokens": 141
+      },
+      "completedAt": "2026-10-18T11:30:46.186Z"
+    },
+    {
+      "number": 18,
+      "startedAt": "2026-10-18T11:30:48.297Z",
+      "role": "lead",
+      "tools": [],
+      "hasLogSkill": false,
+      "requestBytes": 19812,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 4658,
+        "completion_tokens": 653,
+        "total_tokens": 5311,
+        "prompt_tokens_details": {
+          "cached_tokens": 2176
+        },
+        "prompt_cache_hit_tokens": 2176,
+        "prompt_cache_miss_tokens": 2482
+      },
+      "completedAt": "2026-10-18T11:30:52.849Z"
+    },
+    {
+      "number": 19,
+      "startedAt": "2026-10-18T11:30:52.856Z",
+      "role": "lead",
+      "tools": [],
+      "hasLogSkill": false,
+      "requestBytes": 24218,
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 5736,
+        "completion_tokens": 146,
+        "total_tokens": 5882,
+        "prompt_tokens_details": {
+          "cached_tokens": 5248
+        },
+        "prompt_cache_hit_tokens": 5248,
+        "prompt_cache_miss_tokens": 488
+      },
+      "completedAt": "2026-10-18T11:30:54.197Z"
+    }
+  ],
+  "timeline": [
+    {
+      "time": "2026-10-18T11:30:26.384Z",
+      "ms": 1792323026384,
+      "type": "ready",
+      "root": "/tmp/aegis-deepseek-live-wGH7TO"
+    },
+    {
+      "time": "2026-10-18T11:30:26.385Z",
+      "ms": 1792323026385,
+      "type": "delegate-start",
+      "agent": "incident-worker",
+      "requestId": "live-1"
+    },
+    {
+      "time": "2026-10-18T11:30:26.387Z",
+      "ms": 1792323026387,
+      "type": "delegate-start",
+      "agent": "web-worker",
+      "requestId": "live-2"
+    },
+    {
+      "time": "2026-10-18T11:30:26.700Z",
+      "ms": 1792323026700,
+      "type": "model-call",
+      "number": 1,
+      "role": "incident-worker"
+    },
+    {
+      "time": "2026-10-18T11:30:26.712Z",
+      "ms": 1792323026712,
+      "type": "model-call",
+      "number": 2,
+      "role": "web-worker"
+    },
+    {
+      "time": "2026-10-18T11:30:27.608Z",
+      "ms": 1792323027608,
+      "type": "http-evidence",
+      "id": "E1"
+    },
+    {
+      "time": "2026-10-18T11:30:27.612Z",
+      "ms": 1792323027612,
+      "type": "model-call",
+      "number": 3,
+      "role": "web-worker"
+    },
+    {
+      "time": "2026-10-18T11:30:28.043Z",
+      "ms": 1792323028043,
+      "type": "logs-tool-waiting"
+    },
+    {
+      "time": "2026-10-18T11:30:28.430Z",
+      "ms": 1792323028430,
+      "type": "delegate-end",
+      "agent": "web-worker",
+      "requestId": "live-2",
+      "status": "completed"
+    },
+    {
+      "time": "2026-10-18T11:30:28.430Z",
+      "ms": 1792323028430,
+      "type": "dependent-review-start",
+      "source": "E1",
+      "unrelatedWorkerFinished": false
+    },
+    {
+      "time": "2026-10-18T11:30:28.430Z",
+      "ms": 1792323028430,
+      "type": "delegate-start",
+      "agent": "verifier",
+      "requestId": "live-3"
+    },
+    {
+      "time": "2026-10-18T11:30:28.448Z",
+      "ms": 1792323028448,
+      "type": "model-call",
+      "number": 4,
+      "role": "verifier"
+    },
+    {
+      "time": "2026-10-18T11:30:28.957Z",
+      "ms": 1792323028957,
+      "type": "model-call",
+      "number": 5,
+      "role": "verifier"
+    },
+    {
+      "time": "2026-10-18T11:30:29.537Z",
+      "ms": 1792323029537,
+      "type": "delegate-end",
+      "agent": "verifier",
+      "requestId": "live-3",
+      "status": "completed"
+    },
+    {
+      "time": "2026-10-18T11:30:29.537Z",
+      "ms": 1792323029537,
+      "type": "log-evidence",
+      "id": "E3"
+    },
+    {
+      "time": "2026-10-18T11:30:29.541Z",
+      "ms": 1792323029541,
+      "type": "model-call",
+      "number": 6,
+      "role": "incident-worker"
+    },
+    {
+      "time": "2026-10-18T11:30:30.830Z",
+      "ms": 1792323030830,
+      "type": "delegate-end",
+      "agent": "incident-worker",
+      "requestId": "live-1",
+      "status": "completed"
+    },
+    {
+      "time": "2026-10-18T11:30:30.830Z",
+      "ms": 1792323030830,
+      "type": "delegate-start",
+      "agent": "verifier",
+      "requestId": "live-4"
+    },
+    {
+      "time": "2026-10-18T11:30:30.846Z",
+      "ms": 1792323030846,
+      "type": "model-call",
+      "number": 7,
+      "role": "verifier"
+    },
+    {
+      "time": "2026-10-18T11:30:31.762Z",
+      "ms": 1792323031762,
+      "type": "model-call",
+      "number": 8,
+      "role": "verifier"
+    },
+    {
+      "time": "2026-10-18T11:30:32.772Z",
+      "ms": 1792323032772,
+      "type": "delegate-end",
+      "agent": "verifier",
+      "requestId": "live-4",
+      "status": "completed"
+    },
+    {
+      "time": "2026-10-18T11:30:32.772Z",
+      "ms": 1792323032772,
+      "type": "delegate-start",
+      "agent": "fake-worker",
+      "requestId": "live-5"
+    },
+    {
+      "time": "2026-10-18T11:30:32.793Z",
+      "ms": 1792323032793,
+      "type": "model-call",
+      "number": 9,
+      "role": "fake-worker"
+    },
+    {
+      "time": "2026-10-18T11:30:33.614Z",
+      "ms": 1792323033614,
+      "type": "delegate-end",
+      "agent": "fake-worker",
+      "requestId": "live-5",
+      "status": "completed"
+    },
+    {
+      "time": "2026-10-18T11:30:33.632Z",
+      "ms": 1792323033632,
+      "type": "native-gate-spawn",
+      "runId": "b0a86eba-126f-4285-8f47-9872f62a9abe"
+    },
+    {
+      "time": "2026-10-18T11:30:34.838Z",
+      "ms": 1792323034838,
+      "type": "model-call",
+      "number": 10,
+      "role": "fake-worker"
+    },
+    {
+      "time": "2026-10-18T11:30:37.646Z",
+      "ms": 1792323037646,
+      "type": "model-call",
+      "number": 11,
+      "role": "lead"
+    },
+    {
+      "time": "2026-10-18T11:30:37.850Z",
+      "ms": 1792323037850,
+      "type": "async-spawn",
+      "runId": "b85a2247-4308-4de5-8ab1-d572dfc2057c"
+    },
+    {
+      "time": "2026-10-18T11:30:39.016Z",
+      "ms": 1792323039016,
+      "type": "model-call",
+      "number": 12,
+      "role": "recovery-worker"
+    },
+    {
+      "time": "2026-10-18T11:30:39.777Z",
+      "ms": 1792323039777,
+      "type": "stall-tool-started"
+    },
+    {
+      "time": "2026-10-18T11:30:41.452Z",
+      "ms": 1792323041452,
+      "type": "host-stall-detected",
+      "runId": "b85a2247-4308-4de5-8ab1-d572dfc2057c",
+      "policy": "test-specific no-progress threshold after tool start: 1.5 seconds"
+    },
+    {
+      "time": "2026-10-18T11:30:41.468Z",
+      "ms": 1792323041468,
+      "type": "stall-http-closed"
+    },
+    {
+      "time": "2026-10-18T11:30:41.500Z",
+      "ms": 1792323041500,
+      "type": "model-call",
+      "number": 13,
+      "role": "lead"
+    },
+    {
+      "time": "2026-10-18T11:30:43.007Z",
+      "ms": 1792323043007,
+      "type": "model-call",
+      "number": 14,
+      "role": "recovery-worker"
+    },
+    {
+      "time": "2026-10-18T11:30:43.978Z",
+      "ms": 1792323043978,
+      "type": "recovery-evidence",
+      "id": "E5"
+    },
+    {
+      "time": "2026-10-18T11:30:43.984Z",
+      "ms": 1792323043984,
+      "type": "model-call",
+      "number": 15,
+      "role": "recovery-worker"
+    },
+    {
+      "time": "2026-10-18T11:30:44.797Z",
+      "ms": 1792323044797,
+      "type": "model-call",
+      "number": 16,
+      "role": "lead"
+    },
+    {
+      "time": "2026-10-18T11:30:45.786Z",
+      "ms": 1792323045786,
+      "type": "model-call",
+      "number": 17,
+      "role": "recovery-worker"
+    },
+    {
+      "time": "2026-10-18T11:30:46.198Z",
+      "ms": 1792323046198,
+      "type": "stall-tool-started"
+    },
+    {
+      "time": "2026-10-18T11:30:47.697Z",
+      "ms": 1792323047697,
+      "type": "stall-http-closed"
+    },
+    {
+      "time": "2026-10-18T11:30:48.297Z",
+      "ms": 1792323048297,
+      "type": "model-call",
+      "number": 18,
+      "role": "lead"
+    },
+    {
+      "time": "2026-10-18T11:30:52.856Z",
+      "ms": 1792323052856,
+      "type": "model-call",
+      "number": 19,
+      "role": "lead"
+    }
+  ],
+  "passed": true,
+  "finishedAt": "2026-10-18T11:30:54.204Z",
+  "usage": {
+    "input": 25225,
+    "output": 3351,
+    "cacheHit": 14976,
+    "estimatedUsdAtPeakRates": 0.007185756
+  }
+}

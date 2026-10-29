@@ -1,0 +1,111 @@
+{
+  "attempts": [
+    {
+      "attempt": 1,
+      "root": "/tmp/aegis-harness-live-WMI4Rw",
+      "automatedChecksPassed": false,
+      "calls": 0,
+      "usage": {
+        "uncachedInput": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0,
+        "estimatedUsdAtPeakRates": 0
+      },
+      "processExitCode": 1,
+      "errors": [
+        "cannot get property \"skills\" without inject"
+      ]
+    },
+    {
+      "attempt": 2,
+      "root": "/tmp/aegis-harness-live-EV6EW0",
+      "automatedChecksPassed": false,
+      "calls": 10,
+      "usage": {
+        "uncachedInput": 3395,
+        "cacheRead": 2176,
+        "cacheWrite": 0,
+        "output": 596,
+        "estimatedUsdAtPeakRates": 0.001746756
+      },
+      "processExitCode": 1,
+      "errors": [
+        "The expression evaluated to a falsy value:\n\n  assert.ok((await state()).evidence.some(row => row.kind === 'review-rejected' && row.requestedEvidence === 'E-NONEXISTENT'))\n"
+      ]
+    },
+    {
+      "attempt": 3,
+      "root": "/tmp/aegis-harness-live-ntSmy5",
+      "automatedChecksPassed": false,
+      "calls": 13,
+      "usage": {
+        "uncachedInput": 3076,
+        "cacheRead": 4736,
+        "cacheWrite": 0,
+        "output": 674,
+        "estimatedUsdAtPeakRates": 0.001760016
+      },
+      "processExitCode": 1,
+      "errors": [
+        "tools.restrict() names unknown global tool \"team_task_update\"; known global tools: aegis_http_check, aegis_incident_logs, aegis_recover, aegis_review, aegis_stall, aegis_timeout, bash, create_goal, edit, exit_plan_mode, get_goal, glob, grep, job_kill, job_list, job_output, read, read_image, skill, todo_write, update_goal, web_fetch, web_search, workflow, write"
+      ]
+    },
+    {
+      "attempt": 4,
+      "root": "/tmp/aegis-harness-live-xCxt5F",
+      "automatedChecksPassed": false,
+      "calls": 28,
+      "usage": {
+        "uncachedInput": 7681,
+        "cacheRead": 16896,
+        "cacheWrite": 0,
+        "output": 2026,
+        "estimatedUsdAtPeakRates": 0.004836876
+      },
+      "processExitCode": 1,
+      "errors": [
+        "Expected values to be strictly equal:\n+ actual - expected\n\n+ undefined\n- 'TOOL_TIMEOUT'\n"
+      ]
+    },
+    {
+      "attempt": 5,
+      "root": "/tmp/aegis-harness-live-MTZkCW",
+      "automatedChecksPassed": true,
+      "calls": 33,
+      "usage": {
+        "uncachedInput": 8254,
+        "cacheRead": 23168,
+        "cacheWrite": 0,
+        "output": 1830,
+        "estimatedUsdAtPeakRates": 0.004811208
+      },
+      "processExitCode": 0,
+      "errors": [
+        null,
+        null
+      ],
+      "manualReview": "Initial report incorrectly claimed a process restart from ambiguous E5 turn-recovery evidence."
+    },
+    {
+      "attempt": 6,
+      "root": "/tmp/aegis-harness-live-DlY3mI",
+      "automatedChecksPassed": true,
+      "calls": 33,
+      "usage": {
+        "uncachedInput": 8444,
+        "cacheRead": 28032,
+        "cacheWrite": 0,
+        "output": 2650,
+        "estimatedUsdAtPeakRates": 0.005881392
+      },
+      "processExitCode": 0,
+      "errors": [
+        null,
+        null
+      ]
+    }
+  ],
+  "totalCalls": 117,
+  "estimatedTotalUsdAtPeakRates": 0.019036248
+}

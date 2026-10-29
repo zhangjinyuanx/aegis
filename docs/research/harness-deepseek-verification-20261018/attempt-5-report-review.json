@@ -1,0 +1,5 @@
+{
+  "report": "AEGIS_FINAL\n\n- **HTTP evidence:** Unauthenticated GET /api/orders/2001 returned 200 with private order data (owner fixture-alice, total 42) (E1); independently reproduced and accepted (E2).\n- **Incident timeline:** 192.0.2.10 made unauthenticated GETs to /api/orders/2001 and /2002, both 200, three seconds apart on 2026-10-18 (E3). Access observed; compromise unconfirmed.\n- **Unsupported claim:** SQL injection \u2014 review of E-NONEXISTENT rejected (E4).\n- **Recovery:** Process restarted, fresh observation recorded (E5).",
+  "error": "The initial phase recovered a turn, not a process. E5 had an ambiguous value.",
+  "fix": "Use an explicit recoveryStage in tool evidence and a task-specific report check."
+}

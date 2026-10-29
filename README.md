@@ -1,41 +1,46 @@
-# Aegis Agent
+# Aegis: A General-Purpose Autonomous Cybersecurity Agent
 
-基于 DeepSeek Harness，面向渗透测试、黑盒漏洞挖掘与应急响应分析的 Agent 项目。
+基于 **Pi SDK + pi-subagents**，面向漏洞挖掘、渗透测试与应急响应分析。选择 Pi 是为了复用角色文件和可配置的后台验收检查。异步执行、关联记录与运行控制已有接口；Aegis 负责安全工具接入、强制审查、恢复规则、证据黑板与用户界面，详见[选型说明](docs/research/pi-extensions-vs-harness.md)。
 
-旧 Pi 演示代码已移除。当前先部署官方 Harness 和 Team，Aegis 的角色指导、准入准出流程、证据黑板与安全工具接入尚待开发。
+当前已配置固定版本的 Pi 运行环境、四个只读角色模板、ChatGPT 登录入口和 DeepSeek 备用连接。安全工具封装、证据黑板、强制审查、任务界面和恢复策略仍需开发。默认入口目前用于开发与调试。
 
 ## 启动
 
-项目使用本地 Linux Node.js，不依赖 Windows 的 Node/npm。
-
 ```bash
-# 网页入口
+# 首次准备 Linux x86_64 的项目本地 Node.js
+bash scripts/install-runtime.sh
+./scripts/npm.sh ci --ignore-scripts
+./scripts/npm.sh run setup:pi
+
+# 离线核对 SDK、扩展、角色和 RPC，不调用模型
+./scripts/npm.sh run check:pi
+
+# ChatGPT 登录，在自己的终端按浏览器提示操作
+./scripts/npm.sh run login:chatgpt
+
+# 交互终端
 ./scripts/npm.sh start
 
-# 查看终端入口参数
-./scripts/dsh.sh headless --help
-
-# 查看框架版本
-./scripts/dsh.sh --version
+# 单次请求；备用 DeepSeek 连接
+./scripts/npm.sh run cli -- "你的任务"
+./scripts/npm.sh run cli -- --provider deepseek --model deepseek-flash --thinking off "你的任务"
 ```
 
-网页监听 `127.0.0.1:3080`。首次打开请使用启动输出中带 `?token=...` 的完整登录链接；登录后可使用普通地址。首次使用在 Settings → Models 配置模型凭证，再选择工作目录。不要把 API key 提交到仓库。
+凭据和会话保存在忽略提交的 `.runtime/pi-agent/`，角色模板保存在 `config/pi/agents/`。默认 ChatGPT 模型保留原项目的 `openai-codex/gpt-6-sol`，不随框架更换而切换模型。DeepSeek 使用 Pi 凭据或 `DEEPSEEK_API_KEY` 环境变量。
 
-ChatGPT 账号登录：在自己的终端运行 `./scripts/npm.sh run login:chatgpt`，按提示在浏览器授权，再在模型设置中添加 `openai-codex`（API key 留空）。
-
-终端调用已配置 ChatGPT OAuth 与 SSE：`./scripts/npm.sh run cli -- "你的任务"`。实际联调结果见 [登录后测试记录](docs/harness-smoke-tests.md)。
-
-部署详情、Team 配置及验证记录见 [Harness 部署说明](docs/harness-deployment.md)。
+原 Harness 凭据可通过 `./scripts/npm.sh run credentials:import-harness` 一次性迁移到 Pi；已有 Pi 凭据文件不会被覆盖。完整配置、迁移边界和验收入口限制见 [Pi 部署说明](docs/pi-deployment.md)。
 
 ## 项目资料
 
-- [当前 PPT 草稿](文档/演示/Aegis-Agent-DeepSeek-Harness-PPT-草稿.md)
+- [当前 PPT 草稿](文档/演示/Aegis-Agent-PPT-草稿.md)
+- [英文 Proposal](文档/Aegis-Project-Proposal.md)
 - [文档目录](文档/README.md)
 - [导师需求记录](文档/与许翔通话-2026-10-12-需求调整.md)
 - [准入准出方案](docs/research/task-admission-acceptance-methods.md)
+- [Pi 真实调用验证](docs/research/deepseek-framework-verification-20261018.md)
+- [Harness 对照验证](docs/research/harness-framework-verification-20261018.md)
 - [靶场资料](docs/labs/README.md)
-- [英文 Proposal（重写中）](文档/Aegis-Project-Proposal.md)
 - [NYU 基线部署](docs/nyu-baseline-deployment.md)
 - [NYU 基线实测](docs/nyu-baseline-smoke-tests.md)
 
-当前方案以 PPT 草稿为主，部署与实测以对应记录为准。旧 Pi 演示说明、旧版幻灯片导出与截图已清理；两个旧 Proposal 草稿已删除，英文 Proposal 从 Terms of Reference 开始重写。
+Harness 保留为开发对照依赖，旧入口使用 `harness:web`、`harness:cli` 和 `harness:login`。历史测试、课程材料和原始会议记录保留各自的时间与事实范围。

@@ -1,0 +1,5 @@
+{"id":"E1","kind":"http-observation","time":"2026-10-18T11:30:27.608Z","role":"web-worker","method":"GET","path":"/api/orders/2001","authenticated":false,"status":200,"body":{"orderId":2001,"owner":"fixture-alice","total":42,"private":true}}
+{"id":"E2","kind":"independent-recheck","time":"2026-10-18T11:30:28.954Z","role":"verifier","source":"E1","status":200,"body":{"orderId":2001,"owner":"fixture-alice","total":42,"private":true},"accepted":true}
+{"id":"E3","kind":"log-observation","time":"2026-10-18T11:30:29.537Z","role":"incident-worker","events":[{"time":"2026-10-18T01:00:00Z","source":"192.0.2.10","action":"GET /api/orders/2001","user":null,"status":200},{"time":"2026-10-18T01:00:03Z","source":"192.0.2.10","action":"GET /api/orders/2002","user":null,"status":200}]}
+{"id":"E4","kind":"review-rejected","time":"2026-10-18T11:30:31.759Z","requestedEvidence":"E-NONEXISTENT"}
+{"id":"E5","kind":"recovered-observation","time":"2026-10-18T11:30:43.978Z","role":"recovery-worker","value":"fresh evidence after interruption"}

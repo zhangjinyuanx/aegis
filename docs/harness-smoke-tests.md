@@ -1,5 +1,7 @@
 # Harness 与 ChatGPT 登录后联调
 
+> 历史对照记录：当前默认运行基础已改为 [Pi SDK + pi-subagents](pi-deployment.md)。本页保留当时的 Harness 配置和测试事实；使用显式 `harness:*` 命令运行旧入口。
+
 日期：2026-10-13。版本：Harness `0.2.0-rc.2`，Node.js `v24.21.0`。
 
 ## 已验证

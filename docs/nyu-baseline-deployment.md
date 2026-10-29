@@ -13,7 +13,7 @@
 
 ## 我们添加的适配
 
-`scripts/nyu-baseline.mjs` 从现有 Harness 凭据存储读取 DeepSeek Key，通过子进程环境传给 Python，不写入基线配置和命令参数。Python 适配层接入 DeepSeek，并记录 API 返回的实际 Token 用量；保留 NYU 的提示词、工具、执行循环和 Flag 判定。
+`scripts/nyu-baseline.mjs` 从项目 Pi 凭据存储或 `DEEPSEEK_API_KEY` 读取 DeepSeek Key，通过子进程环境传给 Python，不写入基线配置和命令参数。Python 适配层接入 DeepSeek，并记录 API 返回的实际 Token 用量；保留 NYU 的提示词、工具、执行循环和 Flag 判定。
 
 没有配置美元价格，日志的 `cost` 为 `null`，因此上游 `--max-cost` 不作为预算限制。首次测试限制为最多 8 次模型调用、单次 API 超时 60 秒、整体 600 秒。上游循环使用 `rounds <= max_rounds`，所以 `--max-rounds 7` 实际允许 8 次调用。
 

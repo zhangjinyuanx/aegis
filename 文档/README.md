@@ -1,17 +1,19 @@
 # Aegis 文档目录
 
-整理日期：2026-10-14。
+整理日期：2026-10-18。
 
 ## 方案与报告
 
-- [PPT 草稿](演示/Aegis-Agent-DeepSeek-Harness-PPT-草稿.md)：当前方案的主要工作稿，后续讨论中的修改尚需同步。
-- [页面修改建议](演示/Aegis-Agent-PPT-页面修改建议.md)：幻灯片制作参考。
-- [英文 Proposal（重写中）](Aegis-Project-Proposal.md)：从 Terms of Reference 开始，按最新讨论逐节编写。
+- [PPT 草稿](演示/Aegis-Agent-PPT-草稿.md)：当前 Pi SDK + pi-subagents 方案，保留原稿作为提词要点，另附以主题问题开场的简单英文讲稿及双语问答。
+- [英文 Proposal](Aegis-Project-Proposal.md)：采用 Pi 方案，保留项目范围、分工、计划、预算与附录。
 - [早期需求整理](../requirements.md)：保留需求背景，不作为最新实现说明。
 
 ## 部署与实测
 
-- [Harness 部署](../docs/harness-deployment.md)
+- [Pi SDK + pi-subagents 部署](../docs/pi-deployment.md)
+- [Pi 切换验证](../docs/pi-migration-verification.md)
+- [Pi 真实 API 验证](../docs/research/deepseek-framework-verification-20261018.md)
+- [Harness 部署（历史对照）](../docs/harness-deployment.md)
 - [Harness 通信与 Team 测试](../docs/harness-smoke-tests.md)
 - [NYU 单 Agent 基线部署](../docs/nyu-baseline-deployment.md)
 - [NYU 基线首次实测](../docs/nyu-baseline-smoke-tests.md)

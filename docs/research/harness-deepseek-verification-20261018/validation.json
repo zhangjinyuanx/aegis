@@ -1,0 +1,35 @@
+{
+  "validatedAt": "2026-10-18T11:52:06.013649+00:00",
+  "passed": true,
+  "sourceRunRoot": "/tmp/aegis-harness-live-DlY3mI",
+  "checks": {
+    "both_processes_exited_zero": true,
+    "saved_phase_results_match": true,
+    "all_positive_scenario_assertions_passed": true,
+    "actual_api_tool_schemas_match_roles": true,
+    "all_roles_sent_real_api_requests": true,
+    "native_skill_loaded": true,
+    "dependency_claim_rejected": true,
+    "negative_control_can_complete_without_evidence": true,
+    "aegis_gate_rejects_false_completion": true,
+    "interruption_aborts_turn_and_preserves_ownership": true,
+    "native_timeout_error_with_completed_turn": true,
+    "new_process_restores_identical_task_board": true,
+    "worker_session_resumed_after_process_restart": true,
+    "six_unique_evidence_records": true,
+    "independent_recheck_accepts_real_evidence": true,
+    "unsupported_reference_recorded": true,
+    "recovery_stages_explicit": true,
+    "final_report_preserves_evidence_scope": true,
+    "dependent_review_finishes_before_slow_branch": true,
+    "scripts_parse": true,
+    "local_report_links_exist": true,
+    "no_key_shaped_strings_in_saved_artifacts": true
+  },
+  "apiRequests": 33,
+  "notes": [
+    "Expected negative controls are preserved: native task completion lacks an evidence gate; tool timeout may end in a completed model turn.",
+    "Final report was manually reviewed for the recovery-stage mistake observed in attempt 5; this is not a general hallucination guarantee.",
+    "Restart covers normal shutdown of the Harness process; the outer fixture and evidence service remained running."
+  ]
+}

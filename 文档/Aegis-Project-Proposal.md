@@ -7,42 +7,39 @@
 | Client | XU Xiang |
 | Team members | Jinyuan Zhang, Jiazhuang Liu, Bochen Zhang, Cheng Chen |
 | Mentor | XU Xiang |
-| Date | 18 October 2026 |
-| Version | 0.2 — Draft |
+| Date | 20 October 2026 |
+| Version | 0.5 — Draft |
 
 <div style="page-break-after: always;"></div>
 
 ## Executive Summary
 
-Aegis will help security analysts, penetration testers, incident responders, and security operations centre (SOC) teams manage complex security work. XU Xiang is both the client and mentor. The aim is to reduce routine manual work while keeping findings linked to evidence that people can check.
+Aegis will help security analysts, penetration testers, incident responders, and SOC teams manage complex security work. XU Xiang is both the client and mentor. The system will support black-box vulnerability discovery, penetration testing, and incident response through one natural-language interface, separately or in combined requests.
 
-The system will support black-box vulnerability discovery, penetration testing, and incident response through one natural-language interface. Users can request these tasks separately or together, guide the work, and review the results. Testing will use authorized labs and prepared logs; incident response will provide analysis and advice without changing live systems.
+Built on Pi SDK and pi-subagents, Aegis will use a Lead, Workers, and a Verifier, supported by security Skills and shared task and evidence records. Users can guide the work and check evidence-linked reports. Testing will use authorized labs and prepared logs; incident response will provide analysis and advice.
 
-Built on DeepSeek Harness, Aegis will use a Lead to manage work, Workers to investigate, and a Verifier to review readiness and results. Independent tasks can run in parallel, while dependent tasks wait for their inputs. Security Skills, local references, and shared task and evidence records will support the work.
+The team will use Agile with two-week cycles from 22 October 2026 to 24 May 2027, planning 327 effective hours per member. The January mid-project review will check progress before final evaluation and handover in May.
 
-The four members will each work 12 hours per full working week using an Agile approach with two-week development, testing, and review cycles. Main work runs from 22 October 2026 to 24 May 2027, with a break on 1–14 February. The mid-project review is on 20 March, handover is planned for 20 May, and final assessments are due on 24 May.
+Main risks are unsupported agent claims, stalled work, model limits, and integration delays. Evidence checks, recovery rules, spending limits, and early demonstrations will help control them. Evaluation will compare quality, time, and model use with a single-agent baseline under matched conditions.
 
-Key risks include unsupported agent claims, stalled work, model limits, integration problems, and delays. Evidence checks, execution monitoring, spending limits, and early integration will help control them. A comparison with a single-agent baseline will measure task success, PoC reproducibility, time, and token use under the same test conditions.
+Planned team spending is NZ$582.12. Including team labour, contingency, and mentor time, the estimated project cost is NZ$45,381.52 (Section 10). Delivery includes the working system, source code, guides, evaluation results, portfolio, and individual records and reports.
 
-Planned team spending is NZ$582.12 for subscriptions and backup API use. Including 1,424 team hours and 18 estimated mentor hours, the total estimated cost is NZ$46,099.12; Section 10 gives the sources and assumptions. Delivery includes the system, code, knowledge libraries, guides, evaluation results, and a demo.
-
-We recommend proceeding in stages using the available team equipment and model access. The November prototype and December coordination milestone will test whether the full design is practical. If these checks fail, the team and client will review scope and timing before extending development.
+We recommend proceeding through checked increments. The 5 November coordination demo and 17 December recovery check will test feasibility; serious problems will trigger a scope and schedule review with the client.
 
 <div style="page-break-after: always;"></div>
 
 ## Project Schedule at a Glance
 
-| Period | Main Work | Milestone |
-| --- | --- | --- |
-| 22 Sep–22 Oct 2026 | Client discussions, proposal preparation, and presentation | Proposal presentation: 22 Oct |
-| 22 Oct–22 Nov 2026 | Initial learning, environment setup, and basic prototype | One lab task from request to saved results |
-| 23 Nov 2026–31 Jan 2027 | Shared agent workflow, security Skills, and the three task types | Working task examples and shared evidence |
-| 1–14 Feb 2027 | Chinese New Year break | No project work or meetings |
-| 15 Feb–20 Mar 2027 | Combined tasks, recovery, integration, and mid-project preparation | Mid-project report and review: 20 Mar |
-| 21 Mar–1 May 2027 | Review feedback, baseline comparison, fixes, and deployment checks | Evaluated system and deployment package |
-| 2–24 May 2027 | Final documents, poster, portfolio, reflection, demo, and handover | Client handover: 20 May; final assessments: 24 May |
+| Period | Main Work / Checkpoint |
+| --- | --- |
+| 22 Sep–22 Oct 2026 | Proposal preparation; entry interface with team and evidence boards by 22 Oct |
+| 23 Oct–19 Nov 2026 | Multi-agent and review demo by 5 Nov; file structure and Aegis demo by 19 Nov |
+| 20 Nov 2026–28 Jan 2027 | Penetration tools, recovery, review checks, Verifier, and discovery tools; mid-project review in mid-to-late Jan |
+| 1–14 Feb 2027 | Chinese New Year break: no work or meetings |
+| 15 Feb–20 Mar 2027 | Incident response, combined tasks, and integration |
+| 21 Mar–24 May 2027 | Baseline comparison, improvements, final assessments, and handover |
 
-Part 1 runs from 22 October 2026 to 20 March 2027; Part 2 runs from 21 March to 24 May 2027. Section 9 lists milestones, and Appendix A gives the detailed work, resources, and hours.
+Part 1 ends on 20 March; Part 2 starts on 21 March. Handover is planned for 20 May and final submissions and the on-site demo for 24 May. Section 9 gives milestones; Appendix A gives detailed work and hours.
 
 ## 1. Terms of Reference
 
@@ -83,12 +80,12 @@ Develop and evaluate one agent system for vulnerability discovery, penetration t
 | FR-04 | Incident response | Analyse logs and alerts to provide attack timelines, evidence, and response advice. State when data is insufficient, and do not automatically change live systems. |
 | FR-05 | Agent coordination | Coordinate the Lead, Workers, and Verifier asynchronously. Run independent subtasks in parallel and schedule ready work as results arrive, without waiting for all Workers. Dependent work must wait for required inputs. |
 | FR-06 | Task and result review | Review readiness before execution and check subtask results and final reports against saved evidence and execution records. Require supporting records for completion claims, and request further checks when evidence is missing or weak. |
-| FR-07 | Tool integration | Connect security tools and log readers through Harness plugin interfaces. Record their inputs, outputs, and execution status for later review. |
+| FR-07 | Tool integration | Connect security tools and log readers through Pi custom tools and extension interfaces. Record their inputs, outputs, and execution status for later review. |
 | FR-08 | Task and evidence records | Track task owners, dependencies, and progress on a task board. Link task IDs to observations, hypotheses, findings, and review notes on a shared evidence blackboard. |
 | FR-09 | Security Skills | Provide reusable, editable Skills for all three task types. Load them as needed to guide tool use, testing, evidence collection, and analysis. |
 | FR-10 | Progress and reporting | Show task progress and current results. Return a final or partial report with findings, evidence references, unresolved questions, and any execution failures. |
 | FR-11 | Execution monitoring | Flag timeouts or lack of progress, distinguishing possible stalls from waiting for inputs or running tools. Support limited retries, reassignment, replanning, or a failure report within the task budget. |
-| FR-12 | Knowledge management | Maintain an editable local library of tool guides, vulnerability descriptions, and log field definitions. Agents will search and read it through Harness file tools and retain source references. |
+| FR-12 | Knowledge management | Maintain an editable local library of tool guides, vulnerability descriptions, and log field definitions. Agents will search and read it through Pi file tools and retain source references. |
 | FR-13 | User control and recovery | Let users add information, change instructions, pause, resume, or cancel tasks. Save state and evidence, and check unfinished work before resuming after a pause or interruption. |
 | FR-14 | Combined tasks | Break combined requests into security tasks, follow their requested order and dependencies, and return a combined report with results and evidence for each task. |
 
@@ -115,18 +112,22 @@ These quality requirements may apply to several functions.
 
 ### 3.4 Technical Infrastructure
 
-| Resource | Purpose |
-| --- | --- |
-| Development computers with Kali Linux, including the current WSL2 environment | Run the agent, develop tool connections, and execute security tools such as nmap and sqlmap. |
-| Node.js, JavaScript, DeepSeek Harness, and Team plugins | Build the application and coordinate agent roles. Reuse Harness sessions, tool execution, team messages, task records, file access, and the Web interface. |
-| Separate lab virtual machines and a network connection | Host assessment targets and allow the agent to access them over the network. |
-| Log and alert samples with reference answers | Test incident analysis and compare the output with known events. Keep reference answers available only to evaluators. |
-| ChatGPT subscription access through OAuth, a backup DeepSeek API connection, and Internet access | Run model calls for development, agent execution, and evaluation. |
-| Docker, Docker Compose, Git, and local storage | Package the system, manage source code, run the baseline environment, and save task data and evidence. |
+| Resource | Purpose | Owner / Provider |
+| --- | --- | --- |
+| Development computers with Kali Linux, including the current WSL2 environment | Run the agent, develop tool connections, and execute security tools such as nmap and sqlmap. | Jinyuan; team equipment |
+| Node.js, JavaScript, Pi SDK, and pi-subagents | Build the application and coordinate agent roles. Reuse sessions, tools, role files, asynchronous runs, and Mission records. Build the Aegis interface and link task records to evidence. | Jiazhuang |
+| Separate lab virtual machines and a network connection | Host assessment targets and allow the agent to access them over the network. | Jinyuan; mentor supplies some images |
+| Log and alert samples with reference answers | Test incident analysis and compare the output with known events. Keep reference answers available only to evaluators. | Cheng; Jinyuan and Bochen support |
+| ChatGPT subscription access through OAuth, a backup DeepSeek API connection, and Internet access | Run model calls for development, agent execution, and evaluation. | Jinyuan; team funded |
+| Docker, Docker Compose, Git, and local storage | Package the system, manage source code, run the baseline environment, and save task data and evidence. | Jiazhuang: deployment; Bochen: storage |
+
+We choose Pi SDK with pi-subagents for role files and configurable acceptance checks. Role files set prompts, tools, and Skills; background checks can run our verification commands (Bailon, n.d.-a, n.d.-c).
+
+We will reuse asynchronous runs, completion notifications, run controls, and linked Mission records (Bailon, n.d.-b, n.d.-c, n.d.-d). Aegis code will enforce dependencies and required reviews, apply recovery rules, and connect security evidence to the user interface.
 
 The team will provide its computers, network access, and lab equipment; the university will not provide a server. XU Xiang will provide guidance and materials, including lab images, while the team sets up and maintains the environments.
 
-The team will fund model access through ChatGPT subscriptions with OAuth and a backup DeepSeek API connection, subject to service limits. Required skills include programming, Linux, networking, security testing, log analysis, and agent integration.
+Jinyuan will manage model accounts, API keys, and Linux/network support. Required skills are covered in Section 4.
 
 ### 3.5 Deliverables
 
@@ -136,7 +137,8 @@ The team will fund model access through ChatGPT subscriptions with OAuth and a b
 - Design, development, and test documents, including cases, logs, and baseline results.
 - User manual for setup, task submission, progress, and results.
 - Technical report covering design, evaluation, and limits.
-- English presentation and demo video showing a task through to reviewed results and evidence.
+- On-site English presentation and live demonstration, with a supporting demo video.
+- Team portfolio, individual Work Logbooks, and personal reflective reports.
 
 ## 4. Skills Analysis
 
@@ -145,7 +147,7 @@ Learning will follow project needs, before or during the related tasks. Appendix
 | ID | Area | Specific Skills and Knowledge to Learn | Team Knowledge Gap | Learning Approach |
 | --- | --- | --- | --- | --- |
 | L-01 | Cybersecurity | TCP/IP and HTTP; authentication and access control; web vulnerabilities; attack paths; PoC evidence; log fields and timelines. | Understanding how flaws and attacks arise, and which evidence supports a finding. | Read task-related references, ask the supervisor about unclear concepts, and connect theory to small lab examples. |
-| L-02 | Agent development | Tool calls; role instructions; task states and dependencies; asynchronous coordination; context limits; hallucinations; retries and recovery. | Turning agent decisions into a reliable process with clear states and checks. | Study Harness documentation and code examples, then try each concept in a small prototype. |
+| L-02 | Agent development | Tool calls; role instructions; task states and dependencies; asynchronous coordination; context limits; hallucinations; retries and recovery. | Turning agent decisions into a reliable process with clear states and checks. | Study Pi SDK and pi-subagents documentation and code examples, then try each concept in a small prototype. |
 | L-03 | Knowledge management | Skills, references, and evidence; file organization; keyword search; source reliability; updates. | Preparing knowledge that agents can find and use without treating general advice as task evidence. | Study sample libraries and practise organizing, finding, and reading information with existing file tools. |
 | L-04 | Docker | Images and containers; Dockerfiles; volumes; networks; environment variables; Compose services and startup dependencies. | Packaging the system, saving data, and connecting services across environments. | Read Docker documentation and use small examples before applying concepts to deployment. |
 | L-05 | Agile project work | Iterative and incremental delivery; priorities; estimates; work-in-progress limits; completion conditions; review and replanning. | Applying Agile to a small remote team with changing technical needs. | Use the Agile Alliance resources in Section 7 and practise planning, reviewing, and updating two-week cycles. |
@@ -154,18 +156,18 @@ Members may use AI explanations, checked against sources or practical examples. 
 
 ## 5. Team Roles
 
-| Member | Role | Main Responsibilities |
+| Member | Role | Main Focus |
 | --- | --- | --- |
-| Jinyuan Zhang | Project Lead and Security Architect | Manage scope and progress; design the three security workflows; set up Kali and labs; support Linux and network issues; manage API keys and subscriptions; define tool formats, commands, PoC and log checks; prepare proposal and presentation materials. |
-| Jiazhuang Liu | Core Agent and System Developer | Integrate Harness; build asynchronous roles and two-stage review, evidence blackboard access, and task persistence; develop the interface, task control, recovery, and Docker deployment; track development model use. |
-| Bochen Zhang | Skills and Knowledge Developer | Write and maintain security Skills and references on tools, vulnerabilities, and log fields; organize the libraries and supply them for core-system use. |
-| Cheng Chen | Testing and Evaluation Lead | Run lab tests and the NYU baseline under matched conditions; measure success, PoC reproducibility, time, and tokens; retain cases and logs; produce test documents, evaluation report, and demo video; track evaluation model use. |
+| Zhang Jinyuan | Security Developer | Security workflow design and tool integration. |
+| Liu Jiazhuang | Agent Developer | Agent coordination; UI design and implementation. |
+| Zhang Bochen | Knowledge Developer | Security Skills integration; log and information storage workflow design. |
+| Chen Cheng | Evaluation Developer | Review feature design; single-agent baseline and testing. |
 
-Jinyuan supplies tool/review rules to Jiazhuang, knowledge needs to Bochen, and lab targets and reference answers to Cheng. Jiazhuang loads Bochen's libraries and supplies working versions for Cheng to test. Cheng reports problems to the relevant owner.
+Cheng defines review checks with Jinyuan's security input; Jiazhuang connects them to the agent workflow. Bochen organizes Skills and stored records for use by the system and evaluators. Detailed tasks are assigned in Appendix A.
 
 ## 6. Team Schedule for Part 1
 
-Part 1 runs from 22 October 2026 to 20 March 2027, with no work or meetings on 1–14 February. Each member will work remotely for 12 hours per full week. All times below are China Standard Time (UTC+8).
+The team will work remotely for up to 12 hours per member each full week. All times below are China Standard Time (UTC+8); the front schedule shows the project dates and break.
 
 ### 6.1 Weekly Work Schedule
 
@@ -174,26 +176,15 @@ Part 1 runs from 22 October 2026 to 20 March 2027, with no work or meetings on 1
 | Tuesday | 12:00–16:00 | 4 | Module work and the mentor/client meeting every two weeks. |
 | Thursday | 18:00–22:00 | 4 | Module development, testing, or knowledge preparation. |
 | Saturday | 14:00–18:00 | 4 | Remote joint work, integration, and review of current tasks. |
-| **Total** | | **12** | |
+| **Weekly capacity** | | **12** | |
 
-The first week starts on Thursday, 22 October; later full weeks follow this schedule.
+The first week starts on Thursday, 22 October. Section 9.1 sets the time budget; only actual work supported by evidence will count.
 
 ### 6.2 Mentor and Client Meetings
 
-Online mentor/client meetings with XU Xiang will run every two weeks on Tuesday, 12:00–12:30, within working hours. They will cover progress, questions, feedback, and next tasks.
+Online meetings with XU Xiang will run every two weeks on Tuesday, 12:00–12:30, starting 27 October 2026. The 2 February meeting is skipped for the break; meetings resume on 16 February and continue through 11 May. Meetings cover working results, blockers, feedback, and next priorities.
 
-Earlier meetings took place on 22 September and 12 October 2026. The first meeting after the proposal presentation is planned for 27 October.
-
-| Month | Planned Meeting Dates |
-| --- | --- |
-| October 2026 | 27 |
-| November 2026 | 10, 24 |
-| December 2026 | 8, 22 |
-| January 2027 | 5, 19 |
-| February 2027 | 16 |
-| March 2027 | 2, 16 |
-
-The 2 February meeting is omitted for the break. Part 2 meetings use the same time slot on 30 March, 13 April, 27 April, and 11 May.
+Earlier meetings took place on 22 September and 12 October. These meetings and the planned reviews are included in the mentor cost estimate.
 
 ## 7. Project Management Methodology or Approach
 
@@ -205,54 +196,35 @@ Two-week cycles match client meetings and help four remote members coordinate wi
 
 ### 7.2 Planning and Review Cycle
 
-1. **Plan:** Select a small goal from work linked to the requirements, considering value, dependencies, risk, and available hours.
-2. **Build and test:** Develop, integrate, and check the selected work; update records throughout the cycle.
-3. **Review:** Mark work Done only after checking its completion conditions, then show results and discuss problems with the client.
-4. **Adapt:** Use feedback to update priorities, estimates, and team working methods.
+Each cycle selects a small goal based on value, dependencies, risk, and available hours. Members build and test the work, check completion conditions, and use client feedback to update priorities and estimates.
 
-A goal may cover several requirements, and a large requirement may span several cycles. The November prototype and December coordination milestone will check feasibility before wider development; unresolved barriers will trigger a scope and schedule review with the client.
+The dated outputs in Section 9 are checkpoints within these cycles. The 5 November demo checks coordination and a basic review flow; the 17 December check tests stall detection and recovery. If core functions remain blocked, the team and client will revise scope or timing before adding more work.
 
 ### 7.3 Work Breakdown Structure
 
-The WBS defines outputs and work packages for planning and tracking (Norman et al., 2006). A cycle may include several packages, with design, requirements, and tests updated together.
+The WBS groups work into manageable outputs (Norman et al., 2006). Packages may overlap across cycles; testing and documentation continue throughout development.
 
-| WBS | Phase or Work Package | Key Activities | Main Output |
+| WBS | Phase / Work Package | Key Activities | Main Output |
 | --- | --- | --- | --- |
-| **1.0** | **Project definition and management** | | |
-| 1.1 | Requirements and proposal | Confirm user needs, task types, system requirements, and expected results with the client. | Project proposal and agreed requirements. |
-| 1.2 | Project planning and control | Maintain the task list, work estimates, progress, risks, issues, and decisions. Review priorities with the client. | Updated project plan and management records. |
-| **2.0** | **Basic system prototype** | | |
-| 2.1 | Development and lab setup | Configure Harness, model access, Kali tools, and network access to lab targets. | Working development and test environments. |
-| 2.2 | Task entry and tool connections | Connect natural-language input to tool calls and capture tool results. | A runnable basic task prototype. |
-| **3.0** | **Shared agent workflow** | | |
-| 3.1 | Role coordination | Implement Lead, Worker, and Verifier collaboration, asynchronous execution, and task dependencies. | Agent coordination module. |
-| 3.2 | Task and evidence records | Connect the task board to shared observations, evidence, and review records. | Task board integration and evidence blackboard. |
-| 3.3 | Review process | Implement task readiness checks, result acceptance, and final report review. | Two-stage review workflow. |
-| 3.4 | Monitoring and user control | Implement progress display, failure handling, user instructions, pause, cancellation, and recovery. | Task monitoring and control features. |
-| 3.5 | Reporting | Organize findings, evidence references, failures, and unresolved questions into reports. | Task reporting module. |
-| **4.0** | **Security knowledge and task capabilities** | | |
-| 4.1 | Skills and reference libraries | Prepare and update security procedures and reference material for use through Harness file tools. | Reusable Skills and local knowledge libraries. |
-| 4.2 | Vulnerability discovery | Connect the required methods and tools for black-box discovery and PoC evidence. | Vulnerability discovery capability. |
-| 4.3 | Penetration testing | Connect the methods and tools needed to reach agreed lab goals and record the test chain. | Penetration testing capability. |
-| 4.4 | Incident response | Add log analysis, event timelines, evidence links, and response advice. | Incident response capability. |
-| 4.5 | Combined tasks | Support requests containing different security task types, their execution order, and combined reporting. | Combined-task capability. |
-| **5.0** | **System verification and evaluation** | | |
-| 5.1 | Requirement checks | Test individual features and complete workflows, including errors, unsupported claims, stalls, and recovery. | Test cases, execution records, and defect reports. |
-| 5.2 | Baseline comparison | Run Aegis and the NYU baseline under the agreed conditions. Measure success, PoC reproducibility, time, and token use. | Comparison data and evaluation results. |
-| 5.3 | Quality improvements | Fix problems found during testing and repeat the relevant checks. | Checked system version and test results. |
-| **6.0** | **Final delivery and project handover** | | |
-| 6.1 | Deployment package | Complete Docker Compose configuration and check deployment in the documented environment. | Deployment package and manual. |
-| 6.2 | Final documents | Complete the design, development, and test documents, user manual, and technical report. | Final document set. |
-| 6.3 | Presentation and demonstration | Prepare the English presentation and record an end-to-end demonstration. | Presentation slides and demo video. |
-| 6.4 | Client handover | Provide the final source code, configuration examples, Skills, references, and documents. Demonstrate setup and use, review the agreed acceptance criteria, and explain known limits. | Final project package and handover record. |
-| **7.0** | **Learning and AUT assessment work** | | |
-| 7.1 | Project learning | Study the topics in Section 4 before or during the related work. | Learning notes and practical examples. |
-| 7.2 | Mid-project review | Prepare the status report, portfolio evidence, and presentation; rehearse and attend the review. | Mid-project report, review, and updated Part 2 plan. |
-| 7.3 | Final poster | Prepare the poster, check references and layout, arrange printing, and practise the presentation. | Final poster and presentation. |
-| 7.4 | Final portfolio | Organize the product and project records; check assessor access and prepare the submission. | Complete portfolio and access details. |
-| 7.5 | Individual reflection | Review personal work and learning, write the report, and check it against the assessment instructions. | One reflective report per member. |
+| 1.1 | Definition and planning | Confirm needs, requirements, priorities, and estimates. | Proposal and updated plan. |
+| 1.2 | Project control | Track tasks, risks, decisions, hours, and costs. | Management records. |
+| 2.1 | Setup and entry interface | Configure Pi, model access, labs, and task input. | Working environment and interface. |
+| 3.1 | Agent coordination | Configure roles, asynchronous runs, and dependencies. | Multi-agent workflow. |
+| 3.2 | Information storage | Organize files; link tasks, logs, and evidence. | File structure and shared boards. |
+| 3.3 | Review | Define checks; implement code validation and Verifier review. | Readiness and result checks. |
+| 3.4 | Monitoring and user control | Detect stalls; handle retries, interruption, and recovery. | Monitoring and control features. |
+| 3.5 | Reporting | Present findings, evidence, failures, and open questions. | Task reports. |
+| 4.1 | Skills and references | Prepare, integrate, and maintain security knowledge. | Skills and reference libraries. |
+| 4.2 | Security task modules | Integrate discovery, penetration testing, and log analysis. | Three task capabilities. |
+| 4.3 | Combined tasks | Connect task order, dependencies, and reporting. | Combined-request workflow. |
+| 5.1 | Verification | Check requirements, failures, and recovery. | Cases, logs, and defect records. |
+| 5.2 | Evaluation and improvement | Compare with the baseline; fix and retest faults. | Evaluation report and checked system. |
+| 6.1 | Deployment and guides | Package Docker Compose; document setup and use. | Deployment package and manuals. |
+| 6.2 | Client handover | Deliver code, Skills, results, and guides; demonstrate use and record limits. | Final package and handover record. |
+| 7.1 | Learning | Study Section 4 topics alongside related work. | Learning records and examples. |
+| 7.2 | AUT assessments | Prepare proposal, January review, portfolio, live demo, video, and personal reports. | Assessment submissions and feedback. |
 
-The module owners in Section 5 will lead the related work packages. Section 9 and Appendix A link these work packages to dates, members, and time estimates.
+Section 5 identifies module owners; Appendix A assigns work, dates, and hours.
 
 ## 8. Risk and Issues Management
 
@@ -269,7 +241,7 @@ Likelihood and impact use Low, Medium, or High ratings, reviewed each cycle. Hig
 | R-01 | **Scope:** Extra features or changes to the three task types could increase the work beyond the team's available time. | Medium | High | Compare new requests with the agreed requirements. Discuss their value and effort with the client, and update priorities before adding work. | Jinyuan | Open |
 | R-02 | **Schedule:** Unexpected technical work or reduced member availability could delay development and evaluation. | Medium | High | Break work into small items, check progress during each cycle, and revise estimates when problems appear. Prioritize core functions and adjust optional work with the client. | Jinyuan | Open |
 | R-03 | **Agent behaviour:** Agents could make unsupported claims, report work they have not done, or stop making progress. This could produce incorrect results or waste model resources. | High | High | Keep execution records, check claims against evidence, monitor progress and time limits, and use limited retries or replanning. Test these failure cases during development. | Jiazhuang | Open |
-| R-04 | **Framework and tools:** Harness plugins, security tools, or runtime dependencies could fail or behave differently across environments. | Medium | High | Record working versions, check tool connections early, and test updates before applying them to the shared system. Keep the last working configuration. | Jiazhuang | Open |
+| R-04 | **Framework and tools:** Pi SDK, pi-subagents, security tools, or runtime dependencies could fail or behave differently across environments. | Medium | High | Record working versions, check tool connections early, and test updates before applying them to the shared system. Keep the last working configuration. | Jiazhuang | Open |
 | R-05 | **Model access and cost:** Subscription limits, service failures, or higher-than-expected token use could interrupt development and tests. | Medium | High | Track model use and set run limits. Check the backup DeepSeek API connection in advance. Keep records of interrupted runs and repeat comparisons under consistent conditions. | Jinyuan | Open |
 | R-06 | **Team:** A member's absence or a late module delivery could block other members' work. | Medium | Medium | Share module interfaces and current work in the repository. Report blockers early and reassign urgent work when needed. | Jinyuan | Open |
 | R-07 | **Client:** Delayed feedback or different views of task success could lead to rework or unsuitable outputs. | Medium | High | Raise questions before the scheduled meetings, demonstrate working results, and record decisions and acceptance conditions. Seek clarification when a decision blocks progress. | Jinyuan | Open |
@@ -280,50 +252,56 @@ Likelihood and impact use Low, Medium, or High ratings, reviewed each cycle. Hig
 
 ### 8.3 Monitoring and Control
 
-1. **Monitor:** Owners check blockers, tool failures, missing evidence, model use, data gaps, and delayed decisions during work sessions. Update risk ratings, responses, status, and review dates as conditions change.
-2. **Review and escalate:** Review open risks every two weeks and raise milestone threats with Jinyuan promptly. Agree scope, major date, or resource changes with XU Xiang and update the plan.
-3. **Track issues:** Record each problem's ID, date, effect, owner, next action, deadline, status, and related risk ID.
-4. **Check and close:** Carry out the response, verify the result, and close the issue only when resolved. Retain records of actions and decisions.
+Owners monitor risks during work and review them every two weeks. Record actual issues with a date, effect, owner, next action, deadline, status, and evidence of resolution.
+
+Raise threats to core milestones promptly with the team and XU Xiang. Agree major scope, date, or resource changes, update the plan, and close issues only after checking the result.
 
 ## 9. Project Plan
 
 ### 9.1 Schedule and Working Time
 
-The front schedule shows project phases; Appendix A gives work by two-week cycle, with resources and hours. The phases show the main focus while testing and documentation continue throughout development.
+Appendix A assigns work and resources by two-week cycle. The budget below includes learning, assessment preparation, meetings, and records; the February break is excluded.
 
 | Time Allocation | Hours per Member |
 | --- | ---: |
-| Earlier proposal preparation | 12 |
-| Part 1, excluding the February break | 236 |
-| Part 2, at the same 12 hours per full week | 108 |
-| **Total, including learning, meetings, assessment, and reserved time** | **356** |
+| Earlier proposal and prototype preparation | 12 |
+| Part 1 effective work, excluding the February break | 216 |
+| Part 2 effective work | 99 |
+| **Planned effective work** | **327** |
+| Contingency, used only when needed | Up to 23 |
+| **Maximum planned total** | **350** |
 
 The final Saturday session on 22 May moves to Monday, 24 May, for submission and presentation, without adding hours.
 
 ### 9.2 Milestones
 
-| ID | Target Date | Milestone and Completion Check | Lead |
-| --- | --- | --- | --- |
-| M-01 | 22 Oct 2026 | Present the proposal with the requirements, method, roles, schedule, and risks. Record feedback. | Jinyuan; all members present |
-| M-02 | 22 Nov 2026 | Run one basic lab task from a user request to tool output and saved evidence. | Jiazhuang |
-| M-03 | 20 Dec 2026 | Show asynchronous roles, task/evidence links, and readiness and result review in a shared workflow. | Jiazhuang |
-| M-04 | 31 Jan 2027 | Show initial examples of all three task types with relevant Skills and records. Save a working version before the break. | Jinyuan, Jiazhuang, Bochen, and Cheng |
-| M-05 | 20 Mar 2027 | Submit the mid-project report and present the current system, portfolio, learning, and work records. Include combined tasks and recovery results; update the Part 2 plan. | Jinyuan; all members contribute |
-| M-06 | 17 Apr 2027 | Complete the main baseline comparison runs and keep successful, failed, and timed-out results. | Cheng |
-| M-07 | 1 May 2027 | Complete needed repeat tests and deployment checks. Prepare the results and limits for the final report. | Cheng and Jiazhuang |
-| M-08 | 20 May 2027 | Give the client the system and guides, demonstrate setup and a sample task, and record any remaining issues. | Jinyuan; all members support |
-| M-09 | 24 May 2027 | Complete the final poster, portfolio, demo, and individual reflective reports. Check submission and assessor access. | Jinyuan coordinates; each member submits their reflection |
+All dates are targets; completion requires a working output and saved check results.
 
-At each two-week review, Jinyuan will update a milestone report with target and expected/actual dates, status, evidence links, delays, and next actions. Completion requires checked outputs. Delays will prompt dependency changes and use of reserved time, with major scope or date changes agreed with the client.
+| ID | Target Date | Milestone and Completion Check | Main Owner(s) |
+| --- | --- | --- | --- |
+| M-01 | 22 Oct 2026 | Present the proposal and show a working Aegis entry interface with team and evidence boards. | Jiazhuang; all present |
+| M-02 | 5 Nov 2026 | Show working multi-agent coordination and a basic review flow in a demo. | Jiazhuang and Cheng |
+| M-03 | 19 Nov 2026 | Implement the file structure and demonstrate Aegis with saved task, log, and evidence records. | Bochen and Jiazhuang |
+| M-04 | 3 Dec 2026 | Integrate penetration-testing Skills and tools; demonstrate an agreed lab goal. | Jinyuan and Bochen |
+| M-05 | 17 Dec 2026 | Detect a stalled subtask and demonstrate controlled recovery. | Jiazhuang and Cheng |
+| M-06 | 31 Dec 2026 | Implement code-based review checks and demonstrate acceptance or rejection using execution records. | Cheng and Jiazhuang |
+| M-07 | 14 Jan 2027 | Integrate the review agent (Verifier) with the code checks. | Cheng and Jiazhuang |
+| M-08 | Mid-to-late Jan 2027; dates to be confirmed | Demonstrate current work to the mentor and formal panel, with evidence and an updated plan. | All members |
+| M-09 | 28 Jan 2027 | Integrate vulnerability-discovery Skills and tools; demonstrate a finding with PoC evidence. | Jinyuan and Bochen |
+| M-10 | 28 Feb 2027 | Show incident analysis with logs, a timeline, and response advice. | All members |
+| M-11 | 20 Mar 2027 | Check combined tasks, recovery, and integration before comparison. | Jiazhuang and Cheng |
+| M-12 | 17 Apr 2027 | Complete main baseline comparisons, including failed and timed-out runs. | Cheng |
+| M-13 | 1 May 2027 | Complete repeat tests and deployment checks; record results and limits. | Cheng and Jiazhuang |
+| M-14 | 20 May 2027 | Deliver the system and guides, demonstrate use, and record remaining issues. | All members |
+| M-15 | 24 May 2027 | Submit the portfolio and personal reports; give the on-site presentation and live demo. | All members |
+
+The early review demo will use a limited flow; code checks and the Verifier become separate checked outputs in December and January. At each cycle review, record milestone status, target and actual dates, evidence, delays, and next actions.
 
 ### 9.3 Assessment Preparation and Project Records
 
-Appendix A.4 includes time for preparing and delivering the AUT assessments (Auckland University of Technology, 2022, 2024a, 2024b, 2024c).
+Appendix A.4 reserves time for the proposal, January mentor discussion and panel review, final portfolio, on-site demo, personal reports, and handover. The review and portfolio guides support preparation (Auckland University of Technology, 2024a, 2024b).
 
-- **Throughout:** Keep logbooks, learning notes, task records, meeting decisions, and versioned outputs.
-- **Mid-project:** Prepare the status report and portfolio walkthrough, rehearse, and use review feedback to revise Part 2.
-- **Final assessment:** Begin poster, reflection, and demo work in April; check portfolio access before submission. Each member writes their reflection using logbook evidence.
-- **Handover:** Deliver code, knowledge libraries, guides, evaluation results, and known limits; demonstrate setup and use.
+Each member will keep a Work Logbook with dates, work, duration, results, and evidence links, using timestamps and visible edit history or an English paper diary. The team will check hours and evidence every two weeks; idle agent runtime and unused contingency do not count as personal work.
 
 ## 10. Estimated Project Costs
 
@@ -335,22 +313,21 @@ All totals below are in New Zealand dollars (NZD). Foreign costs use the Reserve
 
 | Item | Basis of Estimate | Estimated Cost (NZD) |
 | --- | --- | ---: |
-| Team labour | 4 members × 356 hours × NZ$29.90 per hour | 42,577.60 |
+| Team labour, including contingency | 4 members × 350 hours × NZ$29.90 per hour | 41,860.00 |
 | Mentor time | 18 hours × NZ$142 × 1.15, including GST | 2,939.40 |
 | ChatGPT Plus | 2 accounts × US$20 per month × 8 months = US$320 | 568.84 |
 | Backup DeepSeek API | CNY50 reserved for the whole project | 13.28 |
 | Computers, network, lab tools, and software | Use existing team resources; no new hardware, cloud server, or software purchases | 0.00 additional spending |
-| Poster printing | Use the school-funded course printing process | 0.00 team spending |
 | **Planned team spending** | **Subscriptions and API reserve** | **582.12** |
-| **Total estimated cost, including labour and mentor time** | **Labour + mentor time + planned team spending** | **46,099.12** |
+| **Total estimated cost, including labour and mentor time** | **Labour + mentor time + planned team spending** | **45,381.52** |
 
 ### 10.2 Basis and Assumptions
 
-- **Labour:** Appendix A's 1,424 hours are valued at the 2026/27 Living Wage of NZ$29.90 per hour (Living Wage Movement Aotearoa New Zealand, n.d.). Summer of Tech uses this as a minimum for entry-level roles, supporting its use as a student IT labour estimate rather than paid wages (Summer of Tech, n.d.).
+- **Labour:** Appendix A budgets 1,308 effective team hours plus up to 92 contingency hours at NZ$29.90 per hour, the 2026/27 Living Wage (Living Wage Movement Aotearoa New Zealand, n.d.). This is a student IT labour estimate based on Summer of Tech's entry-level minimum; actual hours must be supported by evidence (Summer of Tech, n.d.).
 - **Mentor hours:** Allow 8 hours for 16 half-hour meetings, including the two earlier meetings; 2 each for proposal, mid-project, and final reviews; 1 for handover; and 3 for extra guidance. XU Xiang's combined mentor/client role is counted once.
 - **Mentor rate:** The guide specifies NZ$142 plus GST per hour (Auckland University of Technology, 2024c). GST is 15% (Inland Revenue, n.d.).
 - **Model access:** Eight monthly payments per account cover October 2026–May 2027 at OpenAI's listed US$20 Plus price (OpenAI, n.d.). The CNY50 reserve limits backup API spending, which is usage-based (DeepSeek, n.d.).
-- **Existing resources:** Team equipment, network access, and household running costs are contributed without a separate charge. The school pays poster printing through the course process (Auckland University of Technology, 2022).
+- **Existing resources:** Team equipment, network access, and household running costs are contributed without a separate charge. The on-site demo will use existing equipment; any later travel or venue charges would require a budget update.
 
 Jinyuan will check spending every two weeks and update the estimate for changes in prices, exchange rates, payment fees, or applicable taxes.
 
@@ -360,13 +337,19 @@ Agile Alliance. (n.d.-a). *Kanban*. https://agilealliance.org/glossary/kanban/
 
 Agile Alliance. (n.d.-b). *What is Agile?* https://agilealliance.org/agile101/
 
-Auckland University of Technology. (2022). *Poster requirements and assessment guide* (Version 1.6). [Course guide](<Poster Requirements and Assessment Guide v1.6.md>).
-
 Auckland University of Technology. (2024a). *Mid-project progress review requirements and assessment guideline* (Version 2.1). [Course guide](<Mid-project Progress Review Requirements and Assessment Guideline v2.1-1.md>).
 
 Auckland University of Technology. (2024b). *Portfolio and final product requirements and assessment guide* (Version 1.8). [Course guide](<Portfolio Final Product Requirements and Assessment Guide v1.8-2.md>).
 
 Auckland University of Technology. (2024c). *Project proposal requirements and assessment guide* (Version 2.1). [Course guide](<Project-Proposal-Requirements-Assessment Guideline v2.1-3.md>).
+
+Bailon, N. (n.d.-a). *Agents*. pi-subagents. https://github.com/nicobailon/pi-subagents/blob/main/docs/agents.md
+
+Bailon, N. (n.d.-b). *Missions and schedules*. pi-subagents. https://github.com/nicobailon/pi-subagents/blob/main/docs/missions.md
+
+Bailon, N. (n.d.-c). *Tool reference*. pi-subagents. https://github.com/nicobailon/pi-subagents/blob/main/docs/tool-reference.md
+
+Bailon, N. (n.d.-d). *Workflows and orchestration*. pi-subagents. https://github.com/nicobailon/pi-subagents/blob/main/docs/workflows.md
 
 DeepSeek. (n.d.). *Models & pricing*. Retrieved October 18, 2026, from https://api-docs.deepseek.com/quick_start/pricing/
 
@@ -388,76 +371,56 @@ Summer of Tech. (n.d.). *Employers terms & conditions*. https://www.summeroftech
 
 All hours are estimates of time worked by each person, updated each cycle using logbooks. Learning and assessment allowances are included in task hours.
 
-### A.1 Time Budget and Resources
+### A.1 Hours by Member
 
-| Period | Hours per Member | Team Person-Hours |
-| --- | ---: | ---: |
-| Proposal preparation, 22 Sep–21 Oct 2026 | 12 | 48 |
-| Part 1, 22 Oct 2026–20 Mar 2027, excluding 1–14 Feb | 236 | 944 |
-| Part 2, 21 Mar–24 May 2027 | 108 | 432 |
-| **Total, including preparation and reserved time** | **356** | **1,424** |
+| Member | Learning | Development, Testing, and Assessment | Coordination and Records | Earlier Preparation | Effective Hours | Contingency | Maximum |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Jinyuan Zhang | 36 | 250 | 29 | 12 | 327 | 23 | 350 |
+| Jiazhuang Liu | 52 | 234 | 29 | 12 | 327 | 23 | 350 |
+| Bochen Zhang | 48 | 238 | 29 | 12 | 327 | 23 | 350 |
+| Cheng Chen | 32 | 254 | 29 | 12 | 327 | 23 | 350 |
+| **Team total** | **168** | **976** | **116** | **48** | **1,308** | **92** | **1,400** |
 
-| Member | Learning | Development, Testing, and Assessment Work | Coordination and Records | Reserved Time | Earlier Proposal Preparation | Total Hours |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Jinyuan Zhang | 36 | 250 | 29 | 29 | 12 | 356 |
-| Jiazhuang Liu | 52 | 234 | 29 | 29 | 12 | 356 |
-| Bochen Zhang | 48 | 238 | 29 | 29 | 12 | 356 |
-| Cheng Chen | 32 | 254 | 29 | 29 | 12 | 356 |
-| **Team total** | **168** | **976** | **116** | **116** | **48** | **1,424** |
-
-Coordination covers planning, regular client meetings, brief progress checks, and work/learning records. Reserved time covers unexpected problems and rework. If it is not needed, members will use it for checks and document improvements.
-
-| Resource | When Needed | Responsible Person |
-| --- | --- | --- |
-| Team computers, Git repository, shared documents, and work logbooks | Throughout the project | All members; Jinyuan coordinates |
-| Kali tools, separate lab VMs, network access, and model accounts | Setup, development, and evaluation | Jinyuan provides setup/support; Jiazhuang integrates tools |
-| Harness and the agent application | Prototype through handover | Jiazhuang |
-| Skills, tool manuals, and security references | Learning, task development, and review | Bochen |
-| Lab images, log samples, reference answers, and NYU baseline | Case design and evaluation | Jinyuan prepares labs; Cheng manages evaluation |
-| Supervisor/client feedback and supplied materials | Planned meetings, reviews, and handover | XU Xiang; Jinyuan coordinates |
-| AUT OneDrive, Canvas, and the course poster-printing process | Portfolio preparation and final assessment | All members; Jinyuan coordinates submissions |
+Section 9.1 gives the period totals; Section 3.4 assigns resources. Coordination includes planning, meetings, and records; unused contingency is not claimed as work.
 
 ### A.2 Detailed Work by Cycle
 
-| Period | Task Hours | Coordination and Records | Reserved Hours | Total per Member |
+| Period | Task Hours | Coordination and Records | Contingency | Maximum per Member |
 | --- | ---: | ---: | ---: | ---: |
-| Each full cycle C01–C13 | 20 | 2 | 2 | 24 |
+| Each of C01–C09 and C13 | 20 | 2 | 2 | 24 |
+| Each of C10–C12 | 20 | 2 | 0 | 22 |
 | P0 | 6 | 1 | 1 | 8 |
 | Each of R1 and F1 | 10 | 1 | 1 | 12 |
 
-Learning and assessment in A.3 and A.4 use these task hours.
+Learning and assessment in A.3 and A.4 use these task hours. C10–C12 each leave two hours of the normal work slots unallocated, reducing the total maximum by six hours per member.
 
 The table shows each member's main work, including tests and documentation; smaller tasks are selected each cycle. October–December dates are in 2026, and January–May dates are in 2027.
 
 | Cycle and Dates | WBS / Learning Links | Jinyuan | Jiazhuang | Bochen | Cheng |
 | --- | --- | --- | --- | --- | --- |
-| **P0: 22 Oct–25 Oct** | 1.1, 1.2, L-05 | Proposal presentation and feedback; begin Agile learning. | Present the system design; record changes from feedback; begin Agile learning. | Present the knowledge plan; record feedback; begin Agile learning. | Present the evaluation plan; record feedback; begin Agile learning. |
-| **C01: 26 Oct–8 Nov** | 2.1, 4.1, L-01–L-05 | Study security basics; prepare lab access, model accounts, and tool requirements. | Study tool calls and security basics; check Harness and model access. | Study security, Skills, and source quality; outline the knowledge library. | Study security and Docker basics; inspect lab cases and baseline setup. |
-| **C02: 9 Nov–22 Nov** | 2.2, 3.2, 4.1, 5.1, L-02–L-03 | Define tool inputs and result checks; validate the first lab task. | Build request-to-tool execution and save results; continue agent learning. | Prepare the first Skills and references; continue knowledge learning. | Check the basic task against known results; start the single-agent baseline. |
-| **C03: 23 Nov–6 Dec** | 3.1, 3.2, 4.1, 5.1, L-02–L-03 | Define task dependencies and evidence requirements. | Build asynchronous roles and task/evidence links; complete initial agent learning. | Connect task Skills and references; check that knowledge and evidence stay separate. | Test independent and dependent tasks, status updates, and saved evidence. |
-| **C04: 7 Dec–20 Dec** | 3.3, 3.5, 5.1, 6.1, L-04 | Define review criteria; study Docker networks and deployment needs. | Build readiness and result review with report output; study Docker Compose. | Improve review instructions and reference material using test feedback. | Check unsupported claims and report evidence; run the baseline environment. |
-| **C05: 21 Dec–3 Jan** | 4.2, 4.4, 5.1, L-01 | Study vulnerability and incident concepts; define PoC and log evidence. | Integrate vulnerability discovery tools with the shared workflow. | Study relevant security methods; prepare discovery Skills and incident references. | Practise PoC checks; check discovery cases and available incident logs. |
-| **C06: 4 Jan–17 Jan** | 3.4, 4.3, 5.1 | Define penetration-test goals and failure-handling rules. | Add penetration-test flow and progress/time-limit monitoring. | Prepare penetration-testing Skills and update tool references. | Test goal achievement, tool failures, timeouts, and stalled tasks. |
-| **C07: 18 Jan–31 Jan** | 3.4, 4.4, 5.1 | Check incident timelines and response advice; review pre-break progress. | Connect log analysis; add user instructions, pause, resume, and cancellation. | Complete incident-response Skills and log-field references. | Test incident cases and task control; save a repeatable pre-break version. |
+| **P0: 22–25 Oct** | 1.1, 2.1, 3.2, 7.1–7.2, L-05 | Present security goals; record feedback. | Show entry interface and both boards by **22 Oct**. | Check initial Skills and record layout. | Present evaluation approach; check demo results. |
+| **C01: 26 Oct–8 Nov** | 2.1, 3.1, 3.3, 7.1, L-01–L-05 | Learn security basics; prepare lab access and tool formats. | Learn Pi coordination; demonstrate multiple agents by **5 Nov**. | Learn Skills and storage concepts; provide initial role material. | Define a basic review flow and demonstrate it by **5 Nov**; inspect baseline setup. |
+| **C02: 9–22 Nov** | 3.2, 4.1, 5.1, 7.1, L-02–L-03 | Check security tool records and evidence needs. | Connect file storage and boards; demonstrate Aegis by **19 Nov**. | Implement the file structure and log/information storage workflow by **19 Nov**. | Check saved records and the demo; start the baseline. |
+| **C03: 23 Nov–6 Dec** | 3.1, 4.1–4.2, 5.1, 7.1, L-02–L-04 | Integrate penetration-testing tools and demonstrate a lab goal by **3 Dec**. | Connect tools to agent coordination; continue agent and Docker learning. | Integrate penetration-testing Skills by **3 Dec**; check storage and references. | Check the penetration workflow and baseline under matched conditions. |
+| **C04: 7–20 Dec** | 3.4, 5.1, 7.1, L-01, L-04 | Define stall/recovery conditions; learn relevant security concepts. | Implement stall detection and recovery by **17 Dec**. | Check interrupted-task records; prepare discovery references. | Test a stalled task and recovery by **17 Dec**; refine review criteria. |
+| **C05: 21 Dec–3 Jan** | 3.3, 5.1 | Define security evidence and tool-result checks. | Connect code checks to task acceptance by **31 Dec**. | Provide Skills and record fields needed by review checks. | Implement and test code-based review checks by **31 Dec**. |
+| **C06: 4–17 Jan** | 3.3, 4.2, 5.1, 7.2 | Prepare discovery tools and security review evidence. | Integrate the Verifier with code checks by **14 Jan**. | Prepare review instructions and discovery Skills. | Implement and test Verifier behaviour by **14 Jan**; prepare mid-review evidence. |
+| **C07: 18–31 Jan** | 4.1–4.2, 5.1, 7.1–7.2, L-01 | Integrate discovery tools; demonstrate PoC evidence by **28 Jan**; present progress. | Connect discovery to the shared workflow; address review feedback. | Integrate discovery Skills by **28 Jan**; prepare incident references. | Present tested results; check discovery and record panel feedback. |
 | **Break: 1–14 Feb** | — | No work or meetings. | No work or meetings. | No work or meetings. | No work or meetings. |
-| **C08: 15 Feb–28 Feb** | 3.4, 4.5, 5.1, L-01 | Refresh security knowledge; define combined-request order and success checks. | Build combined requests and recovery after interruption. | Refine Skills for combined tasks and fill security knowledge gaps. | Test combined requests, missing inputs, interruption, and recovery. |
-| **C09: 1 Mar–14 Mar** | 5.1, 5.3, 6.1, 7.2, L-04 | Review core requirements; draft the mid-project status report. | Fix integration problems; check deployment; prepare system review evidence. | Check Skills coverage and sources; prepare knowledge review evidence. | Run core regression tests; prepare test results and the mid-project demo. |
-| **R1: 15 Mar–20 Mar** | 7.2, 1.2 | Complete the status report, rehearse, attend the review, and update the plan. | Prepare the system walkthrough, rehearse, and attend the review. | Prepare knowledge evidence and learning records; rehearse and attend. | Check the demo and portfolio access; rehearse and attend the review. |
-| **C10: 21 Mar–3 Apr** | 5.1–5.3 | Address review feedback; confirm cases, budgets, and scoring rules. | Fix review issues; record versions and settings for fair comparison. | Address knowledge gaps found at review; freeze references for comparison runs. | Align Aegis and baseline conditions; run pilot comparisons. |
-| **C11: 4 Apr–17 Apr** | 5.2, 5.3 | Check findings and investigate ambiguous results. | Fix blocking faults and record changes that require repeat runs. | Check Skills use and evidence links; document known knowledge limits. | Run the main comparisons; record success, PoCs, time, tokens, and failures. |
-| **C12: 18 Apr–1 May** | 5.3, 6.1, 6.2, 6.3, 7.3, 7.5 | Check acceptance evidence and draft the report; start poster and reflection. | Check deployment on a clean setup; record technical limits and demo steps. | Check library content and maintenance notes; prepare poster and reflection input. | Repeat affected tests, finish analysis, and begin recording the demo. |
-| **C13: 2 May–15 May** | 6.2–6.4, 7.3–7.5 | Complete report and poster drafts; prepare handover and personal reflection. | Finish manuals and setup examples; prepare handover and personal reflection. | Finish knowledge guides and poster material; prepare personal reflection. | Finish demo video and evaluation report; prepare personal reflection and portfolio. |
-| **F1: 16 May–24 May** | 6.4, 7.3–7.5 | Lead handover; check final documents; submit and present final assessment work. | Demonstrate setup; check code and portfolio access; submit personal reflection. | Check Skills and reference delivery; present poster; submit personal reflection. | Check test artefacts and demo access; present poster; submit personal reflection. |
+| **C08: 15–28 Feb** | 3.4, 4.1–4.2, 5.1, 7.1, L-01 | Integrate log readers; check timelines and response advice. | Connect incident analysis and user controls; address recovery defects. | Integrate incident Skills and log storage. | Check incident analysis, pause/resume/cancel, and recovery. |
+| **C09: 1–14 Mar** | 4.3, 5.1, 6.1, 7.1, L-04 | Define combined-task order and success checks. | Connect combined requests; check integration and deployment. | Refine combined-task Skills and references. | Test combined tasks, dependencies, missing inputs, and regression cases. |
+| **R1: 15–20 Mar** | 1.2, 5.1–5.2 | Review integrated security workflows and priorities. | Fix integration faults; save a stable version. | Check knowledge coverage and limits. | Check integration and finalize comparison cases. |
+| **C10: 21 Mar–3 Apr** | 5.1–5.2 | Confirm cases, budgets, and security scoring. | Fix blockers; record versions and settings. | Freeze Skills and references for comparison. | Align conditions and run pilot comparisons. |
+| **C11: 4–17 Apr** | 5.2 | Check ambiguous security findings. | Fix blocking faults; identify affected runs. | Check Skills use and evidence links. | Run main comparisons; retain successes, failures, and timeouts. |
+| **C12: 18 Apr–1 May** | 5.2, 6.1, 7.2 | Draft technical report, demo plan, and reflection. | Check clean deployment and live-demo setup. | Check library content; draft guides and reflection. | Repeat affected tests; finish analysis and start demo video. |
+| **C13: 2–15 May** | 6.1–6.2, 7.2 | Complete security report; prepare handover and presentation. | Finish system guide; rehearse setup and live demo. | Finish knowledge guides and presentation material. | Finish evaluation report and video; prepare portfolio. |
+| **F1: 16–24 May** | 6.2, 7.2 | Coordinate handover and submission; present on site. | Demonstrate setup and system use; submit reflection. | Deliver knowledge files; support demo and submit reflection. | Check evaluation records and portfolio access; submit reflection. |
 
-The normal Tuesday, Thursday, and Saturday sessions provide the hours above. In F1, the 22 May session moves to 24 May; it does not add hours.
+The earlier preparation allowance includes the initial interface and boards for the 22 October demo.
 
-**Main dependencies:**
+**Main dependencies:** the entry interface supports the November coordination demo; saved records support recovery and review checks. Penetration testing is due in December, followed by discovery in January and incident analysis in February. The January panel uses the working version available on its confirmed date; discovery may still be in progress if the panel is before 28 January.
 
-- C02 needs model/tool access and a lab case from C01.
-- C03–C04 add coordination, shared records, and review; C05–C07 build the task types on this workflow and related learning and Skills.
-- C08 combines task types; C09 and R1 check and present the integrated system.
-- C10 resolves review issues and sets comparison conditions before C11 runs; C12 checks affected components again.
-- Final documents and handover depend on the checked system and evaluation records.
+Combined tasks and integration must pass the 20 March checkpoint before formal comparison. Evaluation records support the final reports, demo, and handover.
 
 ### A.3 Learning Time Within the Cycles
 
@@ -465,27 +428,14 @@ Section 4 defines the topics, with hours below assigned by role and task need. Z
 
 | ID and Topic | Planned Dates / Cycles | Jinyuan | Jiazhuang | Bochen | Cheng | Team Hours |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| L-01: Cybersecurity | 26 Oct–8 Nov; 21 Dec–3 Jan; 15–28 Feb (C01, C05, C08) | 24 | 8 | 20 | 16 | 68 |
+| L-01: Cybersecurity | 26 Oct–8 Nov; 7–20 Dec; 18–31 Jan; 15–28 Feb (C01, C04, C07, C08) | 24 | 8 | 20 | 16 | 68 |
 | L-02: Agent development | 26 Oct–6 Dec (C01, C02, C03) | 4 | 24 | 8 | 4 | 40 |
 | L-03: Knowledge management | 26 Oct–6 Dec (C01, C02, C03) | 0 | 4 | 16 | 0 | 20 |
-| L-04: Docker | 26 Oct–8 Nov; 7–20 Dec; 1–14 Mar (C01, C04, C09) | 4 | 12 | 0 | 8 | 24 |
+| L-04: Docker | 26 Oct–8 Nov; 23 Nov–20 Dec; 1–14 Mar (C01, C03, C04, C09) | 4 | 12 | 0 | 8 | 24 |
 | L-05: Agile project work | 22 Oct–8 Nov (P0, C01) | 4 | 4 | 4 | 4 | 16 |
 | **Total** | | 36 | 52 | 48 | 32 | **168** |
 
-The following allocation keeps learning within each cycle's task budget. Values are hours for **Jinyuan / Jiazhuang / Bochen / Cheng**.
-
-| Cycle | Learning Hours by Member | Focus |
-| --- | --- | --- |
-| P0 | 2 / 2 / 2 / 2 | L-05 |
-| C01 | 14 / 18 / 18 / 14 | L-01, L-02, L-03, L-04, L-05 |
-| C02 | 4 / 8 / 12 / 4 | L-02, L-03 |
-| C03 | 0 / 12 / 4 / 0 | L-02, L-03 |
-| C04 | 4 / 8 / 0 / 4 | L-04 |
-| C05 | 8 / 0 / 8 / 4 | L-01 |
-| C08 | 4 / 0 / 4 / 4 | L-01 |
-| C09 | 0 / 4 / 0 / 0 | L-04 |
-
-Learning will use the sources and practical approach in Section 4. Members will keep a short record of the concept learned, source used, and a small example showing their understanding. The team will adjust the remaining estimate when a topic takes more or less time than expected.
+Learning uses the sources and methods in Section 4. Members record the topic, source, and a small practical example, then revise estimates as needed. These hours are included in A.2, not added to it.
 
 ### A.4 Assessment and Handover Allowances
 
@@ -493,16 +443,16 @@ These allowances cover preparing, checking, rehearsing, submitting, and presenti
 
 | Item | Preparation and Delivery Dates | Hours per Member | Team Hours | Lead / Output |
 | --- | --- | --- | ---: | --- |
-| Proposal preparation | 22 Sep–21 Oct 2026 | 12 each, before P0 | 48 | Jinyuan coordinates; all members write their sections and prepare slides. |
+| Proposal and initial prototype preparation | 22 Sep–21 Oct 2026 | 12 each, before P0 | 48 | Prepare proposal sections, slides, and the entry-interface demo. |
 | Proposal presentation and response to feedback | 22–25 Oct (P0) | 4 each | 16 | All members present; Jinyuan records and applies feedback. |
-| Mid-project report and review | 1–20 Mar; report and review on 20 Mar | 12 each: 4 in C09 and 8 in R1 | 48 | Jinyuan coordinates the status report; all members prepare portfolio evidence, learning/hour records, and rehearse. |
-| Final poster and presentation | Draft from 18 Apr; final presentation on 24 May | 8 each: 2 in C12, 4 in C13, 2 in F1 | 32 | Jinyuan combines the content; all members check results, references, layout, printing, and presentation. |
+| Mid-project report and review | Prepare 4–17 Jan; mentor discussion and panel in mid-to-late Jan, exact dates to be confirmed | 12 each: 4 in C06 and 8 in C07 | 48 | Jinyuan coordinates; all members demonstrate completed work and present evidence, logbooks, and the revised plan. |
+| Final on-site presentation and live demo | Prepare from 18 Apr; planned presentation on 24 May | 8 each: 2 in C12, 4 in C13, 2 in F1 | 32 | All members prepare slides, rehearse the live workflow, and check the on-site setup. |
 | Final portfolio and submission | Final assembly from 2 May; due 24 May | 8 each: 4 in C13 and 4 in F1 | 32 | All members add their artefacts; Jinyuan checks OneDrive/Canvas access and submission details. |
 | Individual reflective reports | Start 18 Apr; due 24 May | 6 each: 2 in C12, 2 in C13, 2 in F1 | 24 | Each member writes and checks their own report using their work and learning records. |
 | Demo video | 18 Apr–15 May | Jinyuan 4, Jiazhuang 4, Bochen 4, Cheng 12 | 24 | Cheng records and edits; others prepare and check their parts. Jinyuan, Jiazhuang, and Bochen each use 2 hours in C12 and 2 in C13; Cheng uses 4 hours in C12 and 8 in C13. |
 | Client handover | Prepare 2–15 May; handover on 20 May | 4 each: 2 in C13 and 2 in F1 | 16 | Jinyuan leads; all members provide their outputs and support setup, demonstration, and questions. |
 
-The final guides, source code, test results, and knowledge files will be ready for handover on 20 May. The final work period allows checks, assessment submissions, and the poster presentation by 24 May. The team will keep a record of the files delivered, the demonstration, client feedback, and any remaining issues.
+Handover records will include delivered files, client feedback, and remaining issues.
 
 <div style="page-break-after: always;"></div>
 

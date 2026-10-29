@@ -44,17 +44,17 @@
 
 源码：[Worker 指导](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/agent/worker.go#L198)、[Worker 终态与通知](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/server/engine.go#L1077)、[目标证明工具](https://github.com/dikoweii/AR-TEX/blob/f66ac54fd6c6b0777faab217aa6083f83cfe29a8/agent/tools.go#L1106)。
 
-## 5. Aegis 已确认的首期分工
+## 5. Aegis 当前分工（2026-10-18 更新）
 
-用户已确认：**Lead 提议任务，同一个 Verifier 负责准入与准出，Worker 执行并回报；先不做硬编码的业务验收规则。**
+采用 Pi SDK + pi-subagents。Lead 提议和调整任务，Worker 执行，Verifier 负责准入、结果和最终报告审查；程序落实必经步骤并检查实际执行记录。
 
-- Lead 提出子任务、所需输入及预期输出，根据 Verifier 意见推进或调整计划。
-- Verifier 准入时检查目标、输入和已有事实是否充分，以及与正在执行工作的关系，给出通过、等待或修改意见。
-- Harness Team 管理领取与结构化依赖；依赖完成检查不替代对输入是否充分的判断。
-- Worker 写回结果、证据与未解决项，同一个 Verifier 检查准出，决定接受或请求补查、重新规划，并记录理由。
-- 程序记录 Agent 的判断、维护状态和通知，不另行实现业务合格判定规则；具体运行配置留待后续细化。
-- 子任务结束、发现确认、全局目标达成分别记录；达到预算上限也能停止，但要说明尚未完成。
+- Lead 提出子任务、依赖、所需输入和预期输出，根据反馈继续、重试或调整计划。
+- Verifier 准入时检查目标、输入和已有事实是否充分，给出通过、等待或修改意见。
+- Aegis 根据输入和依赖决定何时调用后台 RPC 派发；Pi 的 Mission/run 记录关联任务、Agent、会话和产物。
+- Worker 写回结果、证据和未解决项；Verifier 独立判断证据是否支持结论，必要时要求复验。
+- 程序检查执行记录、证据引用、时限和状态，保存验收决定；不以模型声称完成或回合 completed 直接判定成功。
+- 模型语义审查、确定性的记录检查与 Lead 决策分工配合。停止、发现确认和全局成功分别记录，预算耗尽不等于成功。
 
-Harness 依据：[Team README](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/experimental/agent-team/README.md)。
+本版本结构化前台委派会关闭扩展验收；复用验收命令时采用已验证的后台 RPC，最终交付仍受 Aegis 的代码门禁约束。当前角色模板与启动器尚未实现这整套流程。
 
-这是用户确认的 Aegis 首期设计，不是老师已指定的实现，也不是 ARTEX 已有的独立 Verifier 架构。对应 [PPT v0.3 草稿](../../文档/演示/Aegis-Agent-DeepSeek-Harness-PPT-草稿.md)。
+依据：[Pi 实测](deepseek-framework-verification-20261018.md)、[Mission 文档](https://github.com/nicobailon/pi-subagents/blob/main/docs/missions.md)、[当前 PPT](../../文档/演示/Aegis-Agent-PPT-草稿.md)。

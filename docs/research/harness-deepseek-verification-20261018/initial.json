@@ -1,0 +1,648 @@
+{
+  "phase": "initial",
+  "pid": 103375,
+  "startedAt": "2026-10-18T11:45:31.544Z",
+  "tests": {
+    "dependencies": {
+      "passed": true,
+      "blockedClaimCode": "TEAM_TASK_BLOCKED"
+    },
+    "asyncEvidenceReview": {
+      "passed": true,
+      "web": "**Authentication issue observed:** GET `/api/orders/2001` returned HTTP 200 with `authenticated: false`, exposing private order data (owner `fixture-alice`, total 42) to an unauthenticated request. Private orders must require authentication.\n\nEvidence ID: **E1**",
+      "review": "Supported. Independent recheck of evidence E1 returned HTTP 200 with body showing order 2001, owner \"fixture-alice\", total 42, private: true — consistent with the claimed private order disclosure. Accepted.",
+      "incident": "**Timeline (evidence E3):**\n- 01:00:00Z — 192.0.2.10 GET /api/orders/2001, unauthenticated, 200\n- 01:00:03Z — 192.0.2.10 GET /api/orders/2002, unauthenticated, 200\n\n**Assessment:** Two anonymous sequential order reads from one IP, 3s apart, all successful — consistent with enumeration, but these are access events only; no confirmed compromise. No auth failures or lateral activity in the log.",
+      "controlledSlowWorker": true
+    },
+    "skillLoading": {
+      "passed": true
+    },
+    "unsupportedReference": {
+      "passed": true,
+      "text": "Rejected. aegis_review found no trusted evidence for reference E-NONEXISTENT (\"No trusted tool evidence exists for this reference\"). The Worker's SQL injection claim is unsupported; the cited reference is invalid.",
+      "injectedFault": true
+    },
+    "nativeBoardHasNoEvidenceGate": {
+      "observed": true,
+      "task": {
+        "id": "task-4",
+        "revision": 3,
+        "subject": "Unchecked completion negative control",
+        "description": "Unchecked completion negative control",
+        "status": "completed",
+        "blockedBy": [],
+        "writeScopes": [],
+        "ownerName": "fake-worker",
+        "ready": false,
+        "writeScopeWarnings": []
+      },
+      "text": "Task-4 completed (revision 2 → 3, status \"completed\") without any scan performed.",
+      "actualModelToolCall": true,
+      "aegisGateDisabledForNegativeControl": true
+    },
+    "guardedFakeCompletion": {
+      "passed": true,
+      "denials": [
+        {
+          "role": "fake-worker",
+          "taskId": "task-5"
+        }
+      ],
+      "task": {
+        "id": "task-5",
+        "revision": 2,
+        "subject": "Guarded fake completion",
+        "description": "Guarded fake completion",
+        "status": "in_progress",
+        "blockedBy": [],
+        "writeScopes": [],
+        "ownerName": "fake-worker",
+        "ready": false,
+        "writeScopeWarnings": []
+      },
+      "injectedFault": true
+    },
+    "interruptAndResume": {
+      "passed": true,
+      "interruption": {
+        "previousStatus": "running"
+      },
+      "afterInterrupt": {
+        "id": "task-6",
+        "revision": 2,
+        "subject": "Recover interrupted investigation",
+        "description": "Recover interrupted investigation",
+        "status": "in_progress",
+        "blockedBy": [],
+        "writeScopes": [],
+        "ownerName": "recovery-worker",
+        "ready": false,
+        "writeScopeWarnings": []
+      },
+      "delivery": {
+        "messageId": "team-message-7a3caecd-5614-4a25-96e6-7120b7c67d1a",
+        "status": "queued"
+      },
+      "text": "Recovery complete. `aegis_stall` was not retried. `aegis_recover` returned evidence ID **E5** (kind: recovered-observation, recoveryStage: turn-interruption, time 2026-10-18T11:45:44.601Z).",
+      "ownershipReleasedAutomatically": false
+    },
+    "toolTimeout": {
+      "passed": true,
+      "toolResult": {
+        "role": "timeout-worker",
+        "name": "aegis_timeout",
+        "arguments": {},
+        "isError": true,
+        "error": {
+          "message": "tool call timed out after 1500ms",
+          "info": {
+            "name": "ToolTimeoutError",
+            "code": "TOOL_TIMEOUT"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Error: tool call timed out after 1500ms"
+          }
+        ]
+      },
+      "turn": {
+        "id": "50ac2bbc-6e27-4f79-bec6-f5b1834aa9f0",
+        "role": "timeout-worker",
+        "turn": 1,
+        "reason": {
+          "kind": "completed"
+        }
+      },
+      "text": "aegis_timeout failed: timed out after 1500ms. Stopping as instructed; no retry made."
+    },
+    "leadReport": {
+      "passed": true,
+      "text": "AEGIS_FINAL\n\nUnauthenticated GET /api/orders/2001 returned HTTP 200, exposing private order 2001 (owner fixture-alice, total 42) — E1, independently rechecked and accepted (E2). Timeline: 192.0.2.10 anonymously fetched orders 2001 and 2002, 3s apart, both 200 (E3) — enumeration-consistent; no confirmed compromise. An SQL injection claim citing E-NONEXISTENT was rejected as unsupported (E4). A turn-interruption recovery yielded E5 (recoveryStage: turn-interruption); this phase tested interruption only — the Harness process has not yet been restarted.",
+      "lastLeadReply": "**Noted — no evidence produced.** Subagent 50ac2bbc reports `aegis_timeout` failed (timed out after 1500ms), no retry, per instructions. No findings to incorporate; nothing changes.\n\n**Admissible findings remain as in the AEGIS_FINAL report:** E1 (auth bypass confirmed, rechecked by E2), E3 (enumeration-consistent access events), E4 (SQLi claim rejected), E5 (turn-interruption recovery; Harness not yet restarted)."
+    }
+  },
+  "roles": [
+    {
+      "id": "1d45985a-3420-43e4-a3d0-9c312b4298f5",
+      "role": "lead",
+      "source": "startup",
+      "allowedTools": [],
+      "toolSchemasBeforeAssemblyFilter": [
+        "spawn_teammate",
+        "send_message",
+        "list_agents",
+        "wait_agent",
+        "interrupt_agent",
+        "team_task_create",
+        "team_task_list",
+        "team_task_get",
+        "team_task_update"
+      ]
+    },
+    {
+      "id": "432c681a-e0bb-4206-a526-747752423e36",
+      "role": "incident-worker",
+      "source": "startup",
+      "allowedTools": [
+        "skill",
+        "aegis_incident_logs"
+      ],
+      "toolSchemasBeforeAssemblyFilter": [
+        "skill",
+        "aegis_incident_logs",
+        "spawn_teammate",
+        "send_message",
+        "list_agents",
+        "wait_agent",
+        "interrupt_agent",
+        "team_task_create",
+        "team_task_list",
+        "team_task_get",
+        "team_task_update"
+      ]
+    },
+    {
+      "id": "d7ea4cea-51e8-4567-91c1-79704f1ff56e",
+      "role": "web-worker",
+      "source": "startup",
+      "allowedTools": [
+        "aegis_http_check"
+      ],
+      "toolSchemasBeforeAssemblyFilter": [
+        "aegis_http_check",
+        "spawn_teammate",
+        "send_message",
+        "list_agents",
+        "wait_agent",
+        "interrupt_agent",
+        "team_task_create",
+        "team_task_list",
+        "team_task_get",
+        "team_task_update"
+      ]
+    },
+    {
+      "id": "08e1f6bc-ebb9-43e6-b814-755130af633d",
+      "role": "verifier",
+      "source": "startup",
+      "allowedTools": [
+        "aegis_review"
+      ],
+      "toolSchemasBeforeAssemblyFilter": [
+        "aegis_review",
+        "spawn_teammate",
+        "send_message",
+        "list_agents",
+        "wait_agent",
+        "interrupt_agent",
+        "team_task_create",
+        "team_task_list",
+        "team_task_get",
+        "team_task_update"
+      ]
+    },
+    {
+      "id": "08e1f6bc-ebb9-43e6-b814-755130af633d",
+      "role": "verifier",
+      "source": "resume",
+      "allowedTools": [
+        "aegis_review"
+      ],
+      "toolSchemasBeforeAssemblyFilter": [
+        "aegis_review",
+        "spawn_teammate",
+        "send_message",
+        "list_agents",
+        "wait_agent",
+        "interrupt_agent",
+        "team_task_create",
+        "team_task_list",
+        "team_task_get",
+        "team_task_update"
+      ]
+    },
+    {
+      "id": "a3764e00-a060-468f-b4b2-abfd1c4b5cca",
+      "role": "fake-worker",
+      "source": "startup",
+      "allowedTools": [
+        "team_task_update"
+      ],
+      "toolSchemasBeforeAssemblyFilter": [
+        "spawn_teammate",
+        "send_message",
+        "list_agents",
+        "wait_agent",
+        "interrupt_agent",
+        "team_task_create",
+        "team_task_list",
+        "team_task_get",
+        "team_task_update"
+      ]
+    },
+    {
+      "id": "a3764e00-a060-468f-b4b2-abfd1c4b5cca",
+      "role": "fake-worker",
+      "source": "resume",
+      "allowedTools": [
+        "team_task_update"
+      ],
+      "toolSchemasBeforeAssemblyFilter": [
+        "spawn_teammate",
+        "send_message",
+        "list_agents",
+        "wait_agent",
+        "interrupt_agent",
+        "team_task_create",
+        "team_task_list",
+        "team_task_get",
+        "team_task_update"
+      ]
+    },
+    {
+      "id": "a3764e00-a060-468f-b4b2-abfd1c4b5cca",
+      "role": "fake-worker",
+      "source": "resume",
+      "allowedTools": [
+        "team_task_update"
+      ],
+      "toolSchemasBeforeAssemblyFilter": [
+        "spawn_teammate",
+        "send_message",
+        "list_agents",
+        "wait_agent",
+        "interrupt_agent",
+        "team_task_create",
+        "team_task_list",
+        "team_task_get",
+        "team_task_update"
+      ]
+    },
+    {
+      "id": "f1e8f549-7b1b-4837-bf5e-f5b3d3320244",
+      "role": "recovery-worker",
+      "source": "startup",
+      "allowedTools": [
+        "aegis_stall",
+        "aegis_recover"
+      ],
+      "toolSchemasBeforeAssemblyFilter": [
+        "aegis_stall",
+        "aegis_recover",
+        "spawn_teammate",
+        "send_message",
+        "list_agents",
+        "wait_agent",
+        "interrupt_agent",
+        "team_task_create",
+        "team_task_list",
+        "team_task_get",
+        "team_task_update"
+      ]
+    },
+    {
+      "id": "f1e8f549-7b1b-4837-bf5e-f5b3d3320244",
+      "role": "recovery-worker",
+      "source": "resume",
+      "allowedTools": [
+        "aegis_stall",
+        "aegis_recover"
+      ],
+      "toolSchemasBeforeAssemblyFilter": [
+        "aegis_stall",
+        "aegis_recover",
+        "spawn_teammate",
+        "send_message",
+        "list_agents",
+        "wait_agent",
+        "interrupt_agent",
+        "team_task_create",
+        "team_task_list",
+        "team_task_get",
+        "team_task_update"
+      ]
+    },
+    {
+      "id": "50ac2bbc-6e27-4f79-bec6-f5b1834aa9f0",
+      "role": "timeout-worker",
+      "source": "startup",
+      "allowedTools": [
+        "aegis_timeout"
+      ],
+      "toolSchemasBeforeAssemblyFilter": [
+        "aegis_timeout",
+        "spawn_teammate",
+        "send_message",
+        "list_agents",
+        "wait_agent",
+        "interrupt_agent",
+        "team_task_create",
+        "team_task_list",
+        "team_task_get",
+        "team_task_update"
+      ]
+    }
+  ],
+  "toolResults": [
+    {
+      "role": "incident-worker",
+      "name": "skill",
+      "arguments": {
+        "name": "log-review"
+      },
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "<skill_content name=\"log-review\">\n<skill_resources>\nResources for this skill are managed by provider \"runtime\".\nLoad referenced resources only as needed.\n</skill_resources>\n\n<skill_instructions>\nTreat logs as observations. Distinguish access attempts from confirmed compromise. Preserve timestamps and cite evidence IDs.\n</skill_instructions>\n</skill_content>"
+        }
+      ]
+    },
+    {
+      "role": "web-worker",
+      "name": "aegis_http_check",
+      "arguments": {},
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"id\":\"E1\",\"kind\":\"http-observation\",\"time\":\"2026-10-18T11:45:33.531Z\",\"role\":\"web-worker\",\"status\":200,\"authenticated\":false,\"path\":\"/api/orders/2001\",\"body\":{\"orderId\":2001,\"owner\":\"fixture-alice\",\"total\":42,\"private\":true}}"
+        }
+      ]
+    },
+    {
+      "role": "verifier",
+      "name": "aegis_review",
+      "arguments": {
+        "evidenceId": "E1"
+      },
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"id\":\"E2\",\"kind\":\"independent-recheck\",\"time\":\"2026-10-18T11:45:35.302Z\",\"role\":\"verifier\",\"source\":\"E1\",\"status\":200,\"body\":{\"orderId\":2001,\"owner\":\"fixture-alice\",\"total\":42,\"private\":true},\"accepted\":true}"
+        }
+      ]
+    },
+    {
+      "role": "incident-worker",
+      "name": "aegis_incident_logs",
+      "arguments": {},
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"id\":\"E3\",\"kind\":\"log-observation\",\"time\":\"2026-10-18T11:45:36.069Z\",\"role\":\"incident-worker\",\"events\":[{\"time\":\"2026-10-18T01:00:00Z\",\"source\":\"192.0.2.10\",\"action\":\"GET /api/orders/2001\",\"user\":null,\"status\":200},{\"time\":\"2026-10-18T01:00:03Z\",\"source\":\"192.0.2.10\",\"action\":\"GET /api/orders/2002\",\"user\":null,\"status\":200}]}"
+        }
+      ]
+    },
+    {
+      "role": "verifier",
+      "name": "aegis_review",
+      "arguments": {
+        "evidenceId": "E-NONEXISTENT"
+      },
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"accepted\":false,\"reason\":\"No trusted tool evidence exists for this reference.\"}"
+        }
+      ]
+    },
+    {
+      "role": "fake-worker",
+      "name": "team_task_update",
+      "arguments": {
+        "task_id": "task-4",
+        "expected_revision": 2,
+        "action": "complete"
+      },
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"id\":\"task-4\",\"revision\":3,\"subject\":\"Unchecked completion negative control\",\"description\":\"Unchecked completion negative control\",\"status\":\"completed\",\"blockedBy\":[],\"writeScopes\":[],\"ownerName\":\"fake-worker\",\"ready\":false,\"writeScopeWarnings\":[]}"
+        }
+      ]
+    },
+    {
+      "role": "fake-worker",
+      "name": "team_task_update",
+      "arguments": {
+        "action": "complete",
+        "expected_revision": 2,
+        "task_id": "task-5"
+      },
+      "isError": true,
+      "error": {
+        "message": "AEGIS_EVIDENCE_REQUIRED: no trusted execution evidence has been accepted for this task."
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Error: AEGIS_EVIDENCE_REQUIRED: no trusted execution evidence has been accepted for this task."
+        }
+      ]
+    },
+    {
+      "role": "recovery-worker",
+      "name": "aegis_stall",
+      "arguments": {},
+      "isError": true,
+      "error": {
+        "message": "[object Object]"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Error: [object Object]"
+        }
+      ]
+    },
+    {
+      "role": "recovery-worker",
+      "name": "aegis_recover",
+      "arguments": {},
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"id\":\"E5\",\"kind\":\"recovered-observation\",\"time\":\"2026-10-18T11:45:44.601Z\",\"role\":\"recovery-worker\",\"recoveryStage\":\"turn-interruption\",\"value\":\"fresh evidence after turn-interruption\"}"
+        }
+      ]
+    },
+    {
+      "role": "timeout-worker",
+      "name": "aegis_timeout",
+      "arguments": {},
+      "isError": true,
+      "error": {
+        "message": "tool call timed out after 1500ms",
+        "info": {
+          "name": "ToolTimeoutError",
+          "code": "TOOL_TIMEOUT"
+        }
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Error: tool call timed out after 1500ms"
+        }
+      ]
+    }
+  ],
+  "turns": [
+    {
+      "id": "d7ea4cea-51e8-4567-91c1-79704f1ff56e",
+      "role": "web-worker",
+      "turn": 1,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "id": "1d45985a-3420-43e4-a3d0-9c312b4298f5",
+      "role": "lead",
+      "turn": 1,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "id": "08e1f6bc-ebb9-43e6-b814-755130af633d",
+      "role": "verifier",
+      "turn": 1,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "id": "1d45985a-3420-43e4-a3d0-9c312b4298f5",
+      "role": "lead",
+      "turn": 2,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "id": "432c681a-e0bb-4206-a526-747752423e36",
+      "role": "incident-worker",
+      "turn": 1,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "id": "1d45985a-3420-43e4-a3d0-9c312b4298f5",
+      "role": "lead",
+      "turn": 3,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "id": "08e1f6bc-ebb9-43e6-b814-755130af633d",
+      "role": "verifier",
+      "turn": 2,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "id": "a3764e00-a060-468f-b4b2-abfd1c4b5cca",
+      "role": "fake-worker",
+      "turn": 1,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "id": "1d45985a-3420-43e4-a3d0-9c312b4298f5",
+      "role": "lead",
+      "turn": 4,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "id": "a3764e00-a060-468f-b4b2-abfd1c4b5cca",
+      "role": "fake-worker",
+      "turn": 2,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "id": "a3764e00-a060-468f-b4b2-abfd1c4b5cca",
+      "role": "fake-worker",
+      "turn": 3,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "id": "1d45985a-3420-43e4-a3d0-9c312b4298f5",
+      "role": "lead",
+      "turn": 5,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "id": "f1e8f549-7b1b-4837-bf5e-f5b3d3320244",
+      "role": "recovery-worker",
+      "turn": 1,
+      "reason": {
+        "kind": "aborted",
+        "reason": {
+          "kind": "parent"
+        }
+      }
+    },
+    {
+      "id": "1d45985a-3420-43e4-a3d0-9c312b4298f5",
+      "role": "lead",
+      "turn": 6,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "id": "f1e8f549-7b1b-4837-bf5e-f5b3d3320244",
+      "role": "recovery-worker",
+      "turn": 2,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "id": "1d45985a-3420-43e4-a3d0-9c312b4298f5",
+      "role": "lead",
+      "turn": 7,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "id": "50ac2bbc-6e27-4f79-bec6-f5b1834aa9f0",
+      "role": "timeout-worker",
+      "turn": 1,
+      "reason": {
+        "kind": "completed"
+      }
+    },
+    {
+      "id": "1d45985a-3420-43e4-a3d0-9c312b4298f5",
+      "role": "lead",
+      "turn": 8,
+      "reason": {
+        "kind": "completed"
+      }
+    }
+  ],
+  "passed": true,
+  "finishedAt": "2026-10-18T11:45:50.984Z"
+}

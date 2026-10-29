@@ -1,0 +1,12 @@
+{
+  "launch": "SDK resolves a dsh profile subprocess",
+  "versionMismatchRejected": true,
+  "ordinarySubagentPreset": {
+    "selectable": true,
+    "enforcedDefault": true,
+    "invalidChoiceRejected": true,
+    "forkIndependentPresetRejected": true
+  },
+  "modelCalls": 0,
+  "boundary": "Source functions only; no full Harness runtime started"
+}

@@ -1,5 +1,7 @@
 # DeepSeek Harness 本地部署
 
+> 历史对照记录：当前默认运行基础已改为 [Pi SDK + pi-subagents](pi-deployment.md)。本页保留当时的 Harness 配置和测试事实；使用显式 `harness:*` 命令运行旧入口。
+
 日期：2026-10-13。
 
 ## 部署方式
@@ -17,7 +19,7 @@
 ## 使用
 
 ```bash
-./scripts/npm.sh start
+./scripts/npm.sh run harness:web
 ./scripts/dsh.sh --version
 ./scripts/dsh.sh headless --help
 ```
@@ -38,7 +40,7 @@
 Team 提供团队消息与共享任务板，不自动实现 Aegis 的 Verifier 两阶段检查或证据黑板。终端入口是单次任务方式，可用 `--session-id` 继续已有会话。模型配置后可尝试：
 
 ```bash
-./scripts/npm.sh run cli -- "Summarize this repository."
+./scripts/npm.sh run harness:cli -- "Summarize this repository."
 ```
 
 本次服务已后台启动，输出保存在 `.dsh/logs/web.log`，进程号保存在 `.dsh/web.pid`；再次启动前应先结束已有服务，避免 3080 端口冲突。此方式没有配置开机启动，重启环境后需重新启动。
@@ -51,7 +53,7 @@ Team 提供团队消息与共享任务板，不自动实现 Aegis 的 Verifier �
 
 ```bash
 cd /home/jinyuan/aegis
-./scripts/npm.sh run login:chatgpt
+./scripts/npm.sh run harness:login
 ```
 
 先选择登录方式：`1` 是浏览器登录，`2` 是设备码登录。随后打开终端打印的链接，在浏览器登录 ChatGPT 并完成授权。如终端要求回调地址或授权码，粘贴到该终端。收到“登录成功”后，在网页 **Settings → Models → Add model provider → Third-party model provider** 选择 `openai-codex`，API key 留空并保存，然后在会话模型选择器中选择该提供方的模型。首次 DeepSeek 密钥引导可以选择稍后配置。

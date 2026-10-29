@@ -1,0 +1,12 @@
+{
+  "defaultProvider": "deepseek",
+  "defaultModel": "deepseek-flash",
+  "defaultThinkingLevel": "off",
+  "transport": "sse",
+  "defaultTools": ["read", "grep", "find", "ls"],
+  "retry": { "enabled": false },
+  "subagents": {
+    "defaultModel": "deepseek/deepseek-flash",
+    "agentScanDirs": ["config/pi/agents"]
+  }
+}

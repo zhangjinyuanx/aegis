@@ -1,0 +1,41 @@
+{
+  "sdkEntry": "created and bound without a parent model call",
+  "rpc": {
+    "success": true,
+    "methods": [
+      "ping",
+      "status",
+      "manage",
+      "spawn",
+      "steer",
+      "interrupt",
+      "stop",
+      "resume",
+      "cost"
+    ]
+  },
+  "roles": [
+    {
+      "name": "incident-worker",
+      "status": "completed",
+      "tools": [
+        "read",
+        "grep",
+        "aegis_evidence"
+      ],
+      "ownPrompt": true,
+      "skillPresent": true
+    },
+    {
+      "name": "verifier",
+      "status": "completed",
+      "tools": [
+        "read"
+      ],
+      "ownPrompt": true,
+      "skillPresent": false
+    }
+  ],
+  "realModelCalls": 0,
+  "fakeModelCalls": 2
+}

@@ -1,16 +1,16 @@
 # Aegis — PPT 正文与双语备讲
 
-每页附英文讲稿、中英双语要点，以及按类型整理的中英双语问答。按主讲人的职责和展示逻辑排列，页码按展示顺序连续编号。
+每页包含 PPT 正文、提词要点（原讲稿，原文保留）、新增英文讲稿、中英双语要点，以及按类型整理的中英双语问答。按主讲人的职责和展示逻辑排列，页码按展示顺序连续编号。
 
-讲述安排：预计约 10 分钟，不含问答；讲稿约 967 个英文词，按每分钟约 110–120 词讲述，并预留翻页、换人和短暂停顿。每页标注建议用时和累计时间。共 127 组问答用于备讲，不计入正式讲述时间。
+使用方式：英文讲稿以每页的主题问题开场，接着解释内容，并衔接下一页或下一位主讲人。提词要点保留原讲稿，用于脱稿提示；双语要点和 135 组问答用于备讲。
 
-| 主讲人 | Slide 编号 | 时间段 |
-| --- | --- | --- |
-| 张锦原 / Jinyuan Zhang | 1, 2, 3, 4, 5, 6 | 00:00–02:35 |
-| 刘家壮 / Jiazhuang Liu | 7, 8, 9, 10, 11, 12 | 02:35–05:50 |
-| 张博辰 / Bochen Zhang | 13, 14 | 05:50–06:50 |
-| 陈城 / Cheng Chen | 15, 16 | 06:50–08:30 |
-| 张锦原 / Jinyuan Zhang | 17, 18, 19 | 08:30–10:00 |
+| 主讲人 | Slide 编号 |
+| --- | --- |
+| 张锦原 / Jinyuan Zhang | 1, 2, 3, 4, 5, 6 |
+| 刘家壮 / Jiazhuang Liu | 7, 8, 9, 10, 11, 12 |
+| 张博辰 / Bochen Zhang | 13, 14 |
+| 陈城 / Cheng Chen | 15, 16 |
+| 张锦原 / Jinyuan Zhang | 17, 18, 19 |
 
 ---
 
@@ -26,9 +26,13 @@ Supervisor and Client: XU Xiang
 
 Team: Zhang Jinyuan, Zhang Bochen, Liu Jiazhuang, Chen Cheng
 
-### 英文讲稿 / Speaker Notes（15 秒；00:00–00:15）
+### 提词要点 / Speaking Points
 
 Good morning. We are presenting Aegis, a general-purpose autonomous cybersecurity agent. XU Xiang is our supervisor and client.
+
+### 英文讲稿 / Presentation Script
+
+What is Aegis, and how could it help with security work? Aegis is our general-purpose autonomous cybersecurity agent project. XU Xiang is our supervisor and client. We want to build a system that helps people plan security tasks, use tools, and check the evidence behind the results. I will begin with our users and their needs, then explain the tasks we want Aegis to support.
 
 ### 要点 / Key Points
 
@@ -61,8 +65,8 @@ Good morning. We are presenting Aegis, a general-purpose autonomous cybersecurit
 4. **定位 / Position**  
    **问：**你们是在训练一个新的大模型吗？  
    **Q:** Are you training a new language model?  
-   **答：**不是。我们用现有模型和 Harness，开发安全工具接入、协作、知识与审查流程。  
-   **A:** We use existing models and Harness to build security tool connections, coordination, knowledge support, and review.
+   **答：**不是。我们用现有模型和 Pi SDK，开发安全工具接入、协作、知识与审查流程。  
+   **A:** We use existing models and Pi SDK to build security tool connections, coordination, knowledge support, and review.
 
 5. **职责 / Responsibility**  
    **问：**导师和客户为什么是同一个人？  
@@ -73,10 +77,10 @@ Good morning. We are presenting Aegis, a general-purpose autonomous cybersecurit
 6. **进展 / Progress**  
    **问：**目前有什么已经验证的内容？  
    **Q:** What has been checked so far?  
-   **答：**已有记录验证了小型 Harness 协作与会话恢复案例，以及一道 NYU 基线题；这些还不代表完整 Aegis 已通过验证。  
-   **A:** Our records show a small Harness team and session-recovery test, plus one NYU baseline case. They do not validate the full Aegis system.
+   **答：**已有 Pi 小型案例验证角色、异步取证、验收、中断与续接，以及一道 NYU 基线题；这些还不代表完整 Aegis 已通过验证。  
+   **A:** Our Pi tests cover roles, asynchronous work, acceptance, and interruption and resume. We also tested one NYU baseline case. These do not validate the full Aegis system.
 
-备讲核对来源（2026-10-13/14 的记录）：[Harness 联调记录](../../docs/harness-smoke-tests.md)、[NYU 基线首次测试](../../docs/nyu-baseline-smoke-tests.md)。
+备讲核对来源：[Pi 实测记录](../../docs/research/deepseek-framework-verification-20261018.md)、[NYU 基线首次测试](../../docs/nyu-baseline-smoke-tests.md)。
 
 ---
 
@@ -99,9 +103,13 @@ WHO WILL USE AEGIS?
 
 **Human–Agent Collaboration:** Users set goals, guide the work, and review results. Aegis uses tools and organizes evidence.
 
-### 英文讲稿 / Speaker Notes（25 秒；00:15–00:40）
+### 提词要点 / Speaking Points
 
 Our intended users are security analysts, penetration testers, incident responders, and SOC teams. They need to handle many investigation steps and large amounts of data. Aegis will help run tools and collect evidence. Users guide the work and decide what action to take.
+
+### 英文讲稿 / Presentation Script
+
+So, who will use Aegis, and what help do they need? Aegis is for security analysts, penetration testers, incident responders, and SOC teams. Their work often involves many steps and a lot of logs or tool output. Going through all of this takes time, especially when information comes from different places. We want Aegis to help run tools and organize the evidence. The user will still set the goal, guide the work, and decide what action to take. This is the human–agent collaboration we want to support.
 
 ### 要点 / Key Points
 
@@ -167,9 +175,13 @@ CORE CAPABILITIES
 | Penetration Testing | Test attack paths towards an agreed goal. | Exploit chain and evidence that the goal was reached. |
 | Incident Response | Use logs to understand attacks. | Attack timeline and mitigation tips. |
 
-### 英文讲稿 / Speaker Notes（35 秒；00:40–01:15）
+### 提词要点 / Speaking Points
 
 Aegis will support three task types. Vulnerability discovery looks for flaws and checks them with a proof of concept, or PoC. Penetration testing follows attack paths towards an agreed goal. Incident response uses logs to explain attacks and suggest actions. Users can request one task type or combine several through the same interface, using the Skills and tools needed for each task.
+
+### 英文讲稿 / Presentation Script
+
+What security tasks should Aegis handle for these users? We plan to support three types of security work. Vulnerability discovery finds flaws and checks them with a proof of concept, or PoC. Penetration testing follows attack paths towards an agreed goal. Incident response uses logs to explain an attack and suggest a response. A user can request one type or combine several through the same interface. For example, they could ask the system to find a weakness and then test whether it leads to an agreed goal. The tasks share planning and evidence records.
 
 ### 要点 / Key Points
 
@@ -241,9 +253,13 @@ EXISTING SYSTEMS AND OUR FOCUS
 
 **Our Focus:** Combined requests, shared evidence, and clear review responsibilities.
 
-### 英文讲稿 / Speaker Notes（30 秒；01:15–01:45）
+### 提词要点 / Speaking Points
 
 The NYU CTF baseline uses one agent to reason and use tools. ARTEX uses multiple agents for penetration testing, with shared records and reports. Aegis focuses on three task types and combined requests. It also has a dedicated Verifier to check task readiness, results, and the final report.
+
+### 英文讲稿 / Presentation Script
+
+What can we learn from existing systems, and what is our focus? To shape our design, we looked at two existing systems. The NYU CTF baseline uses one agent to reason and use tools. ARTEX uses several agents for penetration testing, with shared records and reports. Our focus is to bring three security task types into one workflow, including combined requests. We also plan a dedicated Verifier. Its job is to check task readiness, results, and the final report, so review has a clear place in the process.
 
 ### 要点 / Key Points
 
@@ -276,8 +292,8 @@ The NYU CTF baseline uses one agent to reason and use tools. ARTEX uses multiple
 4. **合理性 / Rationale**  
    **问：**为什么不直接扩展 ARTEX？  
    **Q:** Why not simply extend ARTEX?  
-   **答：**这也是可行方向。当前选择 Harness 是为了复用任务与消息机制，集中研究我们的协作和审查流程。  
-   **A:** That is a possible route. We chose Harness to reuse task and message features and focus on our coordination and review workflow.
+   **答：**这也是可行方向。当前选择 Pi SDK + pi-subagents，复用角色配置和运行控制，开发我们的安全协作与审查流程。  
+   **A:** That is a possible route. We chose Pi SDK with pi-subagents to reuse role settings and run controls while developing our security workflow.
 
 5. **论证 / Evidence**  
    **问：**你们能说 Aegis 比 ARTEX 更好吗？  
@@ -309,65 +325,74 @@ The NYU CTF baseline uses one agent to reason and use tools. ARTEX uses multiple
 
 FRAMEWORK EVALUATION
 
-| Aspect | Pi SDK + Custom Extensions | DeepSeek Harness + Team |
+| Feature | Pi SDK + pi-subagents | DeepSeek Harness + Team |
 | --- | --- | --- |
-| Capabilities | Supports multi-agent workflows with added extensions. | Includes support for multi-agent workflows. |
-| Team Task State | May need extra work for shared task storage. | Shared task board and team messaging included. |
-| UI Integration | Includes basic terminal output. | Includes an experimental Web UI. |
+| Role files: prompts, tools, Skills | Yes | No direct Team role selection; add code |
+| Asynchronous work | Yes: workflow and run APIs | Yes: Team services |
+| Linked task and session records | Yes: Missions | Yes: Team records |
+| Configurable acceptance checks | Yes: background check commands | Add check code |
+| Web task board | No built-in Web board | Yes: read-only board |
 
-Decision: We reuse Harness’s team features to focus on security tools, review steps, and evidence tracking.
+**We choose Pi SDK + pi-subagents for role files and configurable acceptance checks.** We will build the Aegis interface and security review rules.
 
-### 英文讲稿 / Speaker Notes（25 秒；01:45–02:10）
+### 提词要点 / Speaking Points
 
-We considered Pi SDK with extensions and DeepSeek Harness with Team. We chose Harness because it already provides a task board, team messages, and a Web interface. This lets us focus on security tools, review, and evidence tracking. Its experimental Team module still needs testing.
+We choose Pi SDK with pi-subagents. Both options support asynchronous work and saved task records. Pi provides role files and commands to check background results before acceptance. Harness provides a Web task board. We choose Pi to configure our security roles and checks, and will build our own interface.
+
+### 英文讲稿 / Presentation Script
+
+With this design in mind, which framework should we use? We chose Pi SDK with pi-subagents. Both Pi and Harness support asynchronous work and saved task records. Pi gives us role files for prompts, tools, and Skills. It also lets us run configured commands to check background results before acceptance. These features match our need for different security roles and required reviews. Harness has a Web task board. With Pi, we will build our own interface and add the security checks that Aegis needs.
 
 ### 要点 / Key Points
 
-- **中：**选型重点是复用任务管理、团队消息和 Web 展示能力。
-  **EN:** The selection prioritizes reusable task management, team messaging, and Web presentation.
+- **中：**Pi 提供角色文件和可配置的后台验收命令，适合维护不同安全角色并接入检查规则。
+  **EN:** Pi provides role files and configurable background checks for our security roles and review rules.
 
-- **中：**将开发精力集中在安全工具、审查关口和证据追踪。
-  **EN:** Development effort focuses on security tools, review gates, and evidence tracking.
+- **中：**两边都有异步运行、关联记录、中断续接和程序调度接口；这些不是 Pi 独有的优势。
+  **EN:** Both support asynchronous work, linked records, interruption, continuation, and control through code.
+
+- **中：**Harness 已有只读 Web 任务板；Pi 方案需要我们开发 Aegis 界面。两边都需要项目自己的安全证据和强制审查规则。
+  **EN:** Harness includes a read-only Web task board. We will build the Aegis interface on Pi. Both need our security evidence and review rules.
 
 ### 老师可能提问与简短回答 / Questions and Short Answers
 
 1. **概念 / Concept**  
    **问：**框架和模型有什么区别？  
    **Q:** What is the difference between the framework and the model?  
-   **答：**模型生成决策或文字；框架提供会话、工具执行、状态记录和协作机制。  
-   **A:** The model produces decisions or text. The framework manages sessions, tool execution, records, and coordination.
+   **答：**模型生成决策或文字；框架管理会话、工具和执行记录。  
+   **A:** The model produces decisions or text. The framework manages sessions, tools, and execution records.
 
 2. **选型 / Choice**  
-   **问：**为什么选择 Harness？  
-   **Q:** Why choose Harness?  
-   **答：**其已有的任务板和消息机制符合设计需求，可以把开发精力放在安全功能上。  
-   **A:** Its task board and messaging fit our design, so we can focus development on security features.
+   **问：**为什么选择 Pi SDK + pi-subagents？  
+   **Q:** Why choose Pi SDK with pi-subagents?  
+   **答：**角色文件直接配置提示词、工具和 Skills；后台验收可调用我们配置的检查命令。这对应不同安全角色与结果审查两项核心需求。  
+   **A:** Role files set prompts, tools, and Skills. Background acceptance can run our check commands. These support our different security roles and result reviews.
 
 3. **质疑 / Challenge**  
-   **问：**Pi 难道不能实现多 Agent 或持久化吗？  
-   **Q:** Can Pi also support multiple agents and persistent data?  
-   **答：**可以通过相关组件或扩展实现。我们比较的是实现本项目所需的额外工作，不是说 Pi 没有这些可能性。  
-   **A:** It can support them through components or extensions. Our comparison concerns the extra work needed for this project.
+   **问：**Harness 不也有这些能力吗？  
+   **Q:** Does Harness also support this kind of work?  
+   **答：**Harness 有异步、任务记录和程序接口。但所查 Team 创建入口没有直接选择角色配置的参数，角色工具限制和证据验收需要接入代码。  
+   **A:** Harness has asynchronous work, task records, and program interfaces. Its tested Team entry has no direct role-preset selection; role tool limits and evidence checks need integration code.
 
 4. **风险 / Risk**  
-   **问：**实验性 Team 模块不稳定怎么办？  
-   **Q:** What if the experimental Team module is unstable?  
-   **答：**固定已验证版本，先运行小案例，记录问题并保留可工作的配置；必要时调整受影响功能的实现。  
-   **A:** We will pin tested versions, run small checks, record problems, and keep a working configuration. Affected features may need changes.
+   **问：**扩展更新或验收机制不生效怎么办？  
+   **Q:** What if an update breaks the extension or its checks?  
+   **答：**固定兼容版本，用已验证的后台入口执行验收，并保留 Aegis 自己的证据门禁。  
+   **A:** Pin compatible versions, use the tested background entry for acceptance, and keep Aegis evidence checks in code.
 
 5. **概念 / Concept**  
-   **问：**使用 DeepSeek Harness 是否只能用 DeepSeek 模型？  
-   **Q:** Does DeepSeek Harness require a DeepSeek model?  
-   **答：**不是。项目已有不同模型连接的测试记录；框架选择和模型选择是两个不同决定。  
-   **A:** No. Our project has tested different model connections. Framework choice and model choice are separate decisions.
+   **问：**选 Pi 是否就要更换模型？  
+   **Q:** Does choosing Pi mean changing the model?  
+   **答：**不需要。框架和模型分开选择；计划仍是 ChatGPT 订阅接入和备用 DeepSeek API。  
+   **A:** No. We choose the framework and model separately. We still plan ChatGPT subscription access and a backup DeepSeek API.
 
 6. **开发 / Development**  
-   **问：**框架已经提供 Team，你们还要开发什么？  
-   **Q:** What remains to build if Harness already provides Team?  
-   **答：**需要实现安全工具接入、角色指令、审查流转、异常恢复、证据黑板和知识内容。  
-   **A:** We still need security tool connections, role instructions, review flow, recovery, the evidence blackboard, and knowledge content.
+   **问：**扩展已有多 Agent，你们还要做什么？  
+   **Q:** What remains to build if the extension already supports multiple agents?  
+   **答：**安全工具、角色与 Skills、证据黑板、强制审查、恢复策略和用户入口。  
+   **A:** Security tools, roles and Skills, the evidence blackboard, required reviews, recovery rules, and the user interface.
 
-备讲核对来源：[Harness 部署记录](../../docs/harness-deployment.md)、[Harness 联调记录](../../docs/harness-smoke-tests.md)。
+备讲核对来源：[当前选型](../../docs/research/pi-extensions-vs-harness.md)、[Pi 实测](../../docs/research/deepseek-framework-verification-20261018.md)、[Harness 实测](../../docs/research/harness-framework-verification-20261018.md)。表格限定于已检查版本与 Team 入口；Harness 普通 subagent 已有 preset 选择，不能概括为整个框架没有角色配置。Pi 的可配置检查也不等于已完成 Aegis 的安全验收。
 
 ---
 
@@ -384,9 +409,13 @@ SETUP
 | Kali Linux (Execution) | Runs the agent and security tools. | Ready-to-use tools, such as nmap and sqlmap.<br>Tool versions recorded in agent settings. |
 | Lab Target (Assessment) | Separate system running the applications we test. | Planned setup: an isolated virtual machine (VM), reached over the network.<br>Internal lab answers will not be provided to the agents. |
 
-### 英文讲稿 / Speaker Notes（25 秒；02:10–02:35）
+### 提词要点 / Speaking Points
 
 Kali Linux runs the agent and security tools. The target runs in a separate virtual machine that we can reset between tests. Agents cannot access lab answers. Incident response uses prepared logs. Jiazhuang will now explain the system design.
+
+### 英文讲稿 / Presentation Script
+
+With the framework chosen, where will we run and test Aegis? Our test setup will have two parts. Kali Linux will run Aegis and the security tools. A separate virtual machine will be the lab target, so we can reset it between tests. This helps us keep test conditions consistent. Agents will not see the lab answers. For incident response, we will use prepared logs. With this setup in place, Jiazhuang will explain why we use several agents and how they work together.
 
 ### 要点 / Key Points
 
@@ -446,11 +475,15 @@ WHY THIS DESIGN?
 
 - **Heterogeneous roles:** Give agents different responsibilities and Skills to match each task's needs.
 - **Separate execution and review:** Assign work and checks to different roles to help catch missed errors.
-- **Asynchronous coordination:** Start ready tasks as results arrive to reduce unnecessary waiting.
+- **Asynchronous coordination:** Use background runs so ready work can start without waiting for all Workers.
 
-### 英文讲稿 / Speaker Notes（30 秒；02:35–03:05）
+### 提词要点 / Speaking Points
 
-Heterogeneous roles match responsibilities and Skills to each task, even with the same model. Separate execution and review can help catch missed errors. Asynchronous coordination lets ready tasks start while other Workers continue. Dependent tasks wait for their inputs. Tasks must also pass readiness checks and stay within resource limits.
+Our agents have different responsibilities and Skills, even when they use the same model. Workers investigate, and the Verifier reviews their evidence. We reuse pi-subagents for asynchronous runs. When one Worker finishes, its review can start while another Worker continues. Aegis checks required inputs and review approval before starting dependent work.
+
+### 英文讲稿 / Presentation Script
+
+Why does our design use several agents? We will give agents different responsibilities and Skills. This is what we mean by heterogeneous roles, even when the agents use the same model. Workers investigate, and the Verifier checks their evidence. We will reuse asynchronous runs from pi-subagents. For example, one Worker's result can move to review while another Worker is still running. Work can continue as results arrive, but each new step must have the inputs and approval it needs.
 
 ### 要点 / Key Points
 
@@ -522,9 +555,13 @@ ROLE RESPONSIBILITIES
 
 Workers return results separately. The Lead uses their results and review feedback to update the plan.
 
-### 英文讲稿 / Speaker Notes（25 秒；03:05–03:30）
+### 提词要点 / Speaking Points
 
 The Lead breaks requests into tasks, assigns work, and updates the plan. Workers use tools and record results or failures. The Verifier checks tasks and results. It sends feedback to the Lead, which arranges further work and combines accepted results into a report.
+
+### 英文讲稿 / Presentation Script
+
+How will we organize this agent team? The Lead takes a user request and breaks it into smaller tasks. It decides who should do each task and which tasks must wait for earlier results. Workers use tools and save what happened, including failures. The Verifier checks readiness and evidence. If the evidence is missing or unclear, the Verifier sends feedback to the Lead. The Lead updates the plan and combines accepted results into a report.
 
 ### 要点 / Key Points
 
@@ -591,14 +628,18 @@ SHARED RECORDS
 
 **Linked by Task ID:** Each task points to its results and review records.
 
-### 英文讲稿 / Speaker Notes（25 秒；03:30–03:55）
+### 提词要点 / Speaking Points
 
-The task board records task owners, dependencies, and status. The evidence blackboard stores tool results, files, hypotheses, and review notes. They share a task ID, so we can trace a finding back to its tool output. Failed tool runs are recorded too.
+We use Mission and run records for task history. Our task view shows owners, dependencies, and status. The evidence blackboard adds tool results, files, hypotheses, and review notes. Task IDs link findings to their evidence, including failed tool runs.
+
+### 英文讲稿 / Presentation Script
+
+How will this team keep track of its work and share what it finds? These roles need shared records to follow each other's work. The task board shows the owner, dependencies, and status of each task. The evidence blackboard stores tool output, possible explanations, and review notes. A task ID connects the task record to its evidence. For example, a reported flaw should point to the tool output that supports it. Failed tool runs will also stay in the record, so we can see what was tried. We will reuse Mission and run records for task history, then add the Aegis task view and evidence blackboard.
 
 ### 要点 / Key Points
 
-- **中：**任务板记录执行状态，证据黑板记录调查产物与审查依据。
-  **EN:** The task board tracks execution status; the evidence blackboard stores findings and supporting records.
+- **中：**复用 Mission 与运行记录，开发 Aegis 任务视图及证据黑板，保存调查产物与审查依据。
+  **EN:** Reuse Mission and run records; build the Aegis task view and evidence blackboard for findings and reviews.
 
 - **中：**任务 ID 连接任务、工具结果和审查记录，失败也应留下记录。
   **EN:** Task IDs connect tasks, tool results, and reviews; failures are also recorded.
@@ -658,13 +699,17 @@ REVIEW AND FAILURE HANDLING
 
 Acceptance checks cover subtask results and the final report.
 
-- **Code:** Check dependencies, saved records, time limits, and progress signals.
+- **Code:** Enforce dependencies, evidence records, time limits, and review decisions.
 - **Verifier:** Judge whether the evidence supports the claims.
 - **Lead:** Arrange further checks, retries, reassignment, or a revised plan.
 
-### 英文讲稿 / Speaker Notes（45 秒；03:55–04:40）
+### 提词要点 / Speaking Points
 
-Admission checks whether the goal is clear and the inputs are ready. Acceptance checks whether evidence supports the result, including the final report. Code checks dependencies, records, time limits, and progress. It must distinguish normal waiting from a possible stall. The Verifier judges the evidence. The Lead then arranges further checks, retries, or reassignment within the task budget. A Worker saying “done” is not enough; it must provide supporting records.
+Admission checks whether the goal is clear and the inputs are ready. Acceptance checks whether evidence supports the result, including the final report. Code blocks completion without required records and review approval. It also checks time limits and progress, separating normal waiting from a possible stall. The Verifier judges the evidence. The Lead arranges further checks, retries, or reassignment within the budget. A Worker saying “done” is not enough.
+
+### 英文讲稿 / Presentation Script
+
+How will we check tasks and results before moving on? Review happens at two stages. Before a task starts, admission checks whether its goal is clear and its inputs are ready. After it returns, acceptance checks whether the evidence supports the result. The final report goes through acceptance too. A Worker saying that it has finished is only a claim. Our code will block completion without the required records and review approval. It will also check time limits and progress. If work seems stuck, we first check whether it is still running or waiting for an input. The Verifier judges the evidence, and the Lead arranges more checks, retries, or reassignment within the budget.
 
 ### 要点 / Key Points
 
@@ -744,9 +789,13 @@ EXAMPLE: CHECK A LAB WEBSITE
 
 Users can follow progress, add instructions, and pause or stop the task.
 
-### 英文讲稿 / Speaker Notes（45 秒；04:40–05:25）
+### 提词要点 / Speaking Points
 
 After readiness checks, two Workers test independent parts of a lab website. One reports a possible flaw while the other is still running. The Verifier checks its saved evidence and requests another test. The Lead can start that test without waiting for the other Worker. If evidence remains unclear, the report says so. The Lead combines accepted results, and the Verifier checks the report. Users can view progress, add instructions, or pause or stop the task.
+
+### 英文讲稿 / Presentation Script
+
+How do these roles, records, and checks work together in one task? A user asks Aegis to check a lab website for vulnerabilities. After readiness checks, two Workers test independent parts of the site. One finds a possible flaw while the other is still running. The Verifier asks for more evidence, so the Lead starts a follow-up test without waiting for the other Worker. If the evidence stays unclear, the report will say so. The Lead then combines accepted results, and the Verifier checks the report. During the task, the user can view progress, add instructions, or pause or stop the work.
 
 ### 要点 / Key Points
 
@@ -796,7 +845,7 @@ After readiness checks, two Workers test independent parts of a lab website. One
 
 ---
 
-## Slide 12 — What We Build on DeepSeek Harness
+## Slide 12 — What We Reuse and Build
 
 主讲人：刘家壮 / Jiazhuang Liu
 
@@ -804,23 +853,28 @@ After readiness checks, two Workers test independent parts of a lab website. One
 
 IMPLEMENTATION SCOPE
 
-| Reuse from Harness | Build for Aegis |
+| Reuse from Pi SDK + pi-subagents | Build for Aegis |
 | --- | --- |
-| Agent sessions and tool execution | Security tool connections and result handling |
-| Team messages, task board, and dependencies | Role instructions, review flow, and recovery rules |
-| File reading and writing tools | Evidence blackboard linked to task records |
-| File search and reading | Security Skills and reference libraries |
+| Role files, tool APIs, file tools, and Skill loading | Security roles, tool connections, Skills, and references |
+| Background runs and completion notifications | Rules for starting dependent work |
+| Timeout, interrupt, and resume controls | Stall detection and recovery rules |
+| Configurable acceptance checks | Required Verifier review and security evidence checks |
+| Mission, run, and session records | Aegis interface and evidence blackboard |
 
-**Goal:** A working system from user request to reviewed report.
+**Our code connects these features and enforces the Aegis workflow.**
 
-### 英文讲稿 / Speaker Notes（25 秒；05:25–05:50）
+### 提词要点 / Speaking Points
 
-Harness provides agent sessions, tool execution, messages, and task management. We add security tool connections, role instructions, review and recovery rules, and the evidence blackboard. Bochen prepares the Skills and references. He will now explain how agents use this knowledge.
+We reuse role files, asynchronous runs, and interrupt and resume controls. We write the rules for task dependencies, required reviews, and recovery. We also connect security tools and build the evidence blackboard and user interface. Bochen prepares the security Skills and references. He will explain them next.
+
+### 英文讲稿 / Presentation Script
+
+To make that process work, what can we reuse and what must we build? We will reuse Pi's role files, asynchronous runs, and controls for interrupting and resuming work. Our code will check dependencies, require reviews, and apply recovery rules. We will also connect security tools and build the evidence blackboard and user interface. Installing the framework gives us the starting tools, but we still need to connect them into the Aegis workflow. Bochen will now explain the security knowledge that supports this work.
 
 ### 要点 / Key Points
 
-- **中：**复用 Harness 的通用能力，开发安全工具接入、协作审查与证据记录。
-  **EN:** Reuse Harness features and add security tool connections, coordination, review, and evidence records.
+- **中：**异步运行、完成通知、中断和续接已有实现；Aegis 代码负责依赖、强制审查和恢复规则。
+  **EN:** Reuse background runs, notifications, interruption, and continuation. Aegis code adds dependency, review, and recovery rules.
 
 - **中：**核心系统与 Skills、参考资料共同支持完整任务流程。
   **EN:** The core system, Skills, and references work together to support complete tasks.
@@ -830,20 +884,20 @@ Harness provides agent sessions, tool execution, messages, and task management. 
 1. **贡献 / Contribution**  
    **问：**项目的核心代码贡献是什么？  
    **Q:** What are the main code contributions?  
-   **答：**安全工具接入与结果处理、协作审查流转、证据黑板、任务控制和恢复。  
-   **A:** Security tool integration and result handling, coordination and review, the evidence blackboard, and task control and recovery.
+   **答：**接入安全工具，在已有异步与运行控制上实现依赖检查、强制审查和恢复规则，再开发证据黑板与用户界面。  
+   **A:** Connect security tools, add dependency checks, required reviews, and recovery rules to existing run controls, and build the evidence blackboard and user interface.
 
 2. **实现 / Implementation**  
    **问：**哪些是代码，哪些是指令或知识文件？  
    **Q:** Which parts are code, and which are instructions or knowledge files?  
-   **答：**状态保存、接口和执行限制需要代码；角色行为指导、Skills 和参考资料主要是文件内容。  
-   **A:** State storage, interfaces, and execution limits need code. Role guidance, Skills, and references are mainly file content.
+   **答：**受控状态变更、强制审查和用户接口需要代码；复用框架已有的记录保存，角色指导、Skills 和参考资料主要写在文件中。  
+   **A:** Controlled state changes, required reviews, and user interfaces need code. We reuse saved records; role guidance, Skills, and references are mainly file content.
 
 3. **范围 / Scope**  
    **问：**你们会开发自己的搜索系统吗？  
    **Q:** Will you build a separate search system?  
-   **答：**目前不会。使用 Harness 的文件定位、文本搜索和读取功能，主要工作是组织知识内容。  
-   **A:** Not in the current plan. We reuse Harness file search and reading and focus on organizing knowledge.
+   **答：**目前不会。使用 Pi 的文件定位、文本搜索和读取功能，主要工作是组织知识内容。  
+   **A:** Not in the current plan. We reuse Pi file search and reading and focus on organizing knowledge.
 
 4. **工具 / Tools**  
    **问：**接入一个工具是不是只要写一条命令？  
@@ -852,8 +906,8 @@ Harness provides agent sessions, tool execution, messages, and task management. 
    **A:** We also need clear inputs, access limits, outputs, failure status, and original records for review.
 
 5. **维护 / Maintenance**  
-   **问：**Harness 更新后接口变了怎么办？  
-   **Q:** What if a Harness update changes its interfaces?  
+   **问：**Pi SDK 或扩展更新后接口变了怎么办？  
+   **Q:** What if a Pi SDK or extension update changes its interfaces?  
    **答：**固定工作版本，在独立测试通过后再更新，并保存配置和版本信息。  
    **A:** Keep a working version pinned. Test updates before using them and record versions and settings.
 
@@ -862,6 +916,18 @@ Harness provides agent sessions, tool execution, messages, and task management. 
    **Q:** How do the core system and knowledge files work together?  
    **答：**Bochen 提供规范化文件，Jiazhuang 接入现有加载与读取流程，再用任务案例检查实际使用。  
    **A:** Bochen provides structured files. Jiazhuang connects the loading and reading workflow, then checks their use in task cases.
+
+7. **异步 / Asynchronous Work**  
+   **问：**异步运行还需要从头开发吗？  
+   **Q:** Do you need to build asynchronous execution from scratch?  
+   **答：**不需要。扩展已有后台执行和完成通知；我们配置或编写后续任务的安排，并用代码强制检查必要输入和审查结果。  
+   **A:** No. The extension provides background runs and completion notifications. We define the next steps and use code to enforce input and review checks.
+
+8. **进度 / Progress**  
+   **问：**安装框架是否就已经完成了这些功能？  
+   **Q:** Does installing the framework complete this work?  
+   **答：**没有。目前已接入运行时和角色模板，并做过小型验证；完整安全流程、证据黑板和强制审查仍需开发。  
+   **A:** No. The runtime and role templates are connected, and small checks have run. The full security workflow, evidence blackboard, and required reviews still need development.
 
 ---
 
@@ -877,9 +943,13 @@ CONTEXT AND HALLUCINATIONS
 - **Knowledge on demand:** Load only the Skills and references needed for the task.
 - **Evidence-based claims:** Keep general knowledge separate from observed facts.
 
-### 英文讲稿 / Speaker Notes（30 秒；05:50–06:20）
+### 提词要点 / Speaking Points
 
 Context is the information an agent uses while working. Each Worker keeps relevant information and retrieves other results when needed. This reduces unrelated content, but hallucinations can still occur: claims that sound correct without matching the evidence. References guide the work. Findings need evidence from the current investigation.
+
+### 英文讲稿 / Presentation Script
+
+How can each Worker stay focused on the information it needs? Each Worker needs the right information for its task. We call this information its context. We will keep it focused and load other results or references when needed. For example, a Worker reading logs can focus on the relevant events and log fields. This reduces unrelated information, but agents can still make unsupported claims, or hallucinations. An agent can sound confident even when the evidence is weak. References guide the method, while findings must be supported by evidence from the current investigation.
 
 ### 要点 / Key Points
 
@@ -949,19 +1019,23 @@ WHAT KNOWLEDGE DO AGENTS USE?
 | References | What things mean | Tool manuals and log-field definitions |
 | Runtime Evidence | What happened in this task | Tool output, traffic, and system logs |
 
-**Access:** Reuse Harness file search and reading; load relevant files when needed.
+**Access:** Reuse Pi file search and reading; load relevant files when needed.
 
-### 英文讲稿 / Speaker Notes（30 秒；06:20–06:50）
+### 提词要点 / Speaking Points
 
-Skills explain how to do a task. References explain concepts and tool options. Runtime evidence records what happened in the current task. For example, a manual explains a log field, while an actual log supports a claim about an event. I maintain the Skills and references. Agents find them using Harness tools. Cheng will explain the evaluation.
+Skills explain how to do a task. References explain concepts and tool options. Runtime evidence records what happened in the current task. For example, a manual explains a log field, while an actual log supports a claim about an event. I maintain the Skills and references. Agents find them using Pi tools. Cheng will explain the evaluation.
+
+### 英文讲稿 / Presentation Script
+
+So, what knowledge will the agents use for their tasks? We organize this information into three parts. Skills explain how to carry out a task. References explain concepts and tool options. Runtime evidence records what happened during the task. For example, a manual tells us what a log field means. The actual log helps us check when an event happened. I will maintain the Skills and references, and agents will find them using Pi's file tools. We will keep this general knowledge separate from task evidence. These resources support the investigation. Cheng will now explain how we will check whether the system completes its tasks.
 
 ### 要点 / Key Points
 
 - **中：**Skills 提供方法，References 解释概念，Runtime Evidence 记录本次任务的事实。
   **EN:** Skills provide methods, References explain concepts, and Runtime Evidence records facts from the current task.
 
-- **中：**张博辰编写和维护知识内容；检索与读取复用 Harness 工具。
-  **EN:** Bochen writes and maintains knowledge content; search and reading use Harness tools.
+- **中：**张博辰编写和维护知识内容；检索与读取复用 Pi 工具。
+  **EN:** Bochen writes and maintains knowledge content; search and reading use Pi tools.
 
 ### 老师可能提问与简短回答 / Questions and Short Answers
 
@@ -980,8 +1054,8 @@ Skills explain how to do a task. References explain concepts and tool options. R
 3. **实现 / Implementation**  
    **问：**Agent 如何找到合适的知识？  
    **Q:** How will an agent find relevant knowledge?  
-   **答：**通过清晰的文件名、目录和关键词，使用 Harness 的 glob、grep 和读取工具。  
-   **A:** Use clear file names, folders, and keywords with Harness glob, grep, and file-reading tools.
+   **答：**通过清晰的文件名、目录和关键词，使用 Pi 的 find、grep 和读取工具。  
+   **A:** Use clear file names, folders, and keywords with Pi find, grep, and file-reading tools.
 
 4. **质量 / Quality**  
    **问：**如何判断参考资料可靠？  
@@ -1020,9 +1094,13 @@ TEST SCENARIOS
 
 *We will also check how the system handles problems: reporting failures, asking for missing information, and changing the plan.*
 
-### 英文讲稿 / Speaker Notes（40 秒；06:50–07:30）
+### 提词要点 / Speaking Points
 
 We set success criteria before testing. Vulnerability findings need independently reproducible PoCs. Penetration tests must reach the agreed goal and record the steps and any exploit chain. Incident timelines must match expected events. Combined requests must complete each part in the required order, with evidence. We also test tool errors, false completion claims, stalled tasks, and recovery after a pause.
+
+### 英文讲稿 / Presentation Script
+
+How will we test whether this system works as planned? We will define success before running each test. For vulnerability discovery, another person must be able to repeat the PoC. For penetration testing, the agent must reach the agreed goal and record the steps. Incident timelines must match the expected events. A combined request must complete each required part in the right order, with linked evidence. We will also test what happens when things go wrong, including tool errors, false completion claims, stalled tasks, and recovery after a pause.
 
 ### 要点 / Key Points
 
@@ -1098,9 +1176,13 @@ Measurement Metrics
 
 **Also record:** Failures, timeouts, elapsed time, and token use.
 
-### 英文讲稿 / Speaker Notes（60 秒；07:30–08:30）
+### 提词要点 / Speaking Points
 
 We aim for ninety percent task success and ninety percent reproducibility of submitted PoCs. The PoC measure applies to reported vulnerabilities. Among successful tasks, ninety percent should finish within forty minutes. These are proposed targets. Failures and timeouts stay in the success-rate calculation; we also report them separately. We compare Aegis with the NYU baseline using the same model, tools, cases, and total task budgets. Independent checks determine the scores. We record time and token use. Jinyuan will explain our delivery plan.
+
+### 英文讲稿 / Presentation Script
+
+How will we score those tests and compare Aegis with a single agent? We have three proposed targets. We aim for ninety percent task success and ninety percent reproducibility of submitted PoCs. The PoC target applies to reported vulnerabilities. Among successful tasks, ninety percent should finish within forty minutes. Failed and timed-out tasks still count in the success rate. These targets will be checked through testing. We will compare Aegis with the NYU single-agent baseline using the same model, tools, cases, and total task budgets. Independent checks will determine the scores. We will also record time and token use to understand the cost of the results. These tests will help us judge the value and cost of our design. Jinyuan will now explain who will do the work and how we plan to deliver it.
 
 ### 要点 / Key Points
 
@@ -1195,9 +1277,13 @@ TEAM ORGANIZATION
 | Bochen Zhang | Skills & Knowledge Developer | Security Skills and reference libraries. |
 | Cheng Chen | Testing & Evaluation Lead | Single-agent baseline, evaluation, and demo. |
 
-### 英文讲稿 / Speaker Notes（25 秒；08:30–08:55）
+### 提词要点 / Speaking Points
 
 I manage the project, security tasks, labs, and model accounts, and provide Linux and network support. Jiazhuang builds the core system. Bochen maintains Skills and references. Cheng runs the baseline and evaluation and records the demo.
+
+### 英文讲稿 / Presentation Script
+
+Who in our team will carry out this work? Our team roles match the work you have heard about. I manage the project, security design, labs, and model accounts, and help with Linux and network issues. Jiazhuang builds the core system. Bochen prepares the Skills and references. Cheng handles testing, the baseline comparison, and the demo. The roles also connect to each other. For example, Bochen supplies the Skills, and Jiazhuang connects them to the system. We will use test results and feedback to plan the next work.
 
 ### 要点 / Key Points
 
@@ -1253,31 +1339,41 @@ I manage the project, security tasks, labs, and model accounts, and provide Linu
 
 ### PPT 正文
 
-**Agile: Two-week cycles**
-
-Plan → Build and test → Client feedback → Adjust priorities
+**Agile: Plan → Build and test → Client feedback → Adjust, every two weeks**
 
 | Period | Planned Outcome |
 | --- | --- |
-| Oct–Nov 2026 | Proposal, setup, and a basic prototype |
-| Dec 2026–Jan 2027 | Shared agent workflow and initial examples of all three task types |
-| Feb–20 Mar 2027 | Combined tasks, recovery, and the mid-project review |
-| 21 Mar–1 May 2027 | Baseline comparison, improvements, and deployment checks |
-| 2–24 May 2027 | Final documents, poster, portfolio, reflection, demo, and handover |
+| Oct–Nov 2026 | Proposal: 22 Oct (10%); basic prototype |
+| Dec 2026–Jan 2027 | Shared workflow; mid-progress review in mid-to-late Jan (10%) |
+| Feb–Mar 2027 | All three task types, combined tasks, and recovery |
+| Apr–May 2027 | Baseline comparison, improvements, and handover |
+| 24 May 2027 | Portfolio (55%); on-site demo and personal reports (25% combined) |
 
-**Chinese New Year break:** 1–14 February 2027.
+**Workload per member:** 327 planned hours + up to 23 contingency hours (300–350 required).
 
-### 英文讲稿 / Speaker Notes（40 秒；08:55–09:35）
+**Break:** 1–14 February. **Mid-review dates:** To be confirmed.
 
-We use an Agile approach with two-week cycles. In each cycle, we build and test a small part, review it with our client, and adjust priorities. This helps us find problems early. We plan a basic prototype by November and examples of all three task types by January. The mid-project review is on March twentieth. We then compare results, improve the system, and finish handover and final assessments by May twenty-fourth.
+### 提词要点 / Speaking Points
+
+We use Agile with two-week cycles to build, test, and review small parts. Our proposal is on October twenty-second. The mid-project review is expected in January, before the holiday, and will show our progress at that point. Each member plans three hundred and twenty-seven hours of work, with evidence in a work logbook. We then complete and evaluate the system, aiming for final submission and an on-site demo on May twenty-fourth.
+
+### 英文讲稿 / Presentation Script
+
+How will we organize this work across the project? We will use Agile and work in two-week cycles. In each cycle, we choose a small goal, build and test it, get client feedback, and adjust the next plan. If testing finds a problem, we can change the priorities for the next cycle. The proposal is on October twenty-second, and the mid-project review is expected in January. We plan a break from February first to fourteenth. Each member plans three hundred and twenty-seven hours, with evidence in a work logbook. After development and evaluation, we aim to submit the final work and give an on-site demo on May twenty-fourth.
 
 ### 要点 / Key Points
 
-- **中：**采用 Agile 迭代与增量方法，每两周开发、测试、听取客户反馈并调整优先级。
-  **EN:** Use an Agile iterative and incremental approach: build, test, get client feedback, and adjust priorities every two weeks.
+- **中：**两周一个周期，按实际结果调整；开题重点是项目理解、架构、分工和计划合理性。
+  **EN:** Review and adjust every two weeks. The proposal focuses on project understanding, architecture, roles, and a realistic plan.
 
-- **中：**里程碑对应可检查的成果；3 月 20 日中期，5 月 24 日最终完成，春节暂停两周。
-  **EN:** Milestones have outputs we can check. The mid-project review is on 20 March and final completion is on 24 May, with a two-week Chinese New Year break.
+- **中：**中期评审预计 1 月中下旬，包括导师演示讨论和正式评审小组汇报；具体日期待定。
+  **EN:** The mid-review is expected in mid-to-late January, with mentor discussion and a formal panel presentation; exact dates are pending.
+
+- **中：**开题 10%、中期 10%、团队 Portfolio 55%；现场展示和个人报告合计 25%，内部比例尚未明确。
+  **EN:** Proposal 10%, mid-review 10%, and portfolio 55%; final presentation and personal reports share 25%, with the split still unspecified.
+
+- **中：**每人要求 300–350 小时有效工作；计划 327 小时加最多 23 小时余量，仅实际完成且有证据的工作计入。
+  **EN:** Each member needs 300–350 effective hours. Plan 327 hours plus up to 23 contingency hours, counting only actual work supported by evidence.
 
 ### 老师可能提问与简短回答 / Questions and Short Answers
 
@@ -1290,8 +1386,8 @@ We use an Agile approach with two-week cycles. In each cycle, we build and test 
 2. **质疑 / Challenge**  
    **问：**已经列出阶段和日期，为什么还是 Agile？  
    **Q:** Why is this Agile if phases and dates are already planned?  
-   **答：**里程碑说明主要目标；各周期的具体任务和估算会变化，而且测试、学习和文档贯穿开发。  
-   **A:** Milestones show the main goals. Cycle tasks and estimates can change, while testing, learning, and documentation continue throughout development.
+   **答：**里程碑说明主要目标；具体任务和估算可以变化，团队会记录变化原因并更新计划。  
+   **A:** Milestones show the main goals. Tasks and estimates can change, with reasons recorded and the plan updated.
 
 3. **方法 / Method**  
    **问：**你们采用完整 Scrum 吗？  
@@ -1302,26 +1398,56 @@ We use an Agile approach with two-week cycles. In each cycle, we build and test 
 4. **工作量 / Workload**  
    **问：**学习和写报告会不会额外增加到每周 12 小时之外？  
    **Q:** Are learning and reports extra work beyond twelve hours per week?  
-   **答：**不会。详细计划把学习、开发、评估准备、协调和余量一起计入预算。  
-   **A:** No. The detailed plan includes learning, development, assessments, coordination, and reserve time in the budget.
+   **答：**不会。每周正常时段提供最多 12 小时，学习、开发、评估和协调都已纳入总预算。  
+   **A:** No. Normal weekly slots provide up to twelve hours, including learning, development, assessment, and coordination.
 
 5. **日期 / Dates**  
-   **问：**春节和两部分项目怎样衔接？  
-   **Q:** How do the holiday and the two project parts fit together?  
-   **答：**2 月 1–14 日暂停；Part 1 于 3 月 20 日结束，Part 2 为 3 月 21 日至 5 月 24 日。  
-   **A:** We pause from 1 to 14 February. Part 1 ends on 20 March, and Part 2 runs from 21 March to 24 May.
+   **问：**中期评审、春节和三月检查如何衔接？  
+   **Q:** How do the mid-review, holiday, and March check fit together?  
+   **答：**中期预计 1 月中下旬，2 月 1–14 日暂停；3 月 20 日是内部集成检查，之后继续评测至 5 月 24 日。  
+   **A:** The assessed review is expected in January, followed by the 1–14 February break. March twentieth is an internal integration check before evaluation and final delivery in May.
 
 6. **延期 / Delay**  
    **问：**进度落后时怎么办？  
    **Q:** What will you do if work falls behind?  
-   **答：**先解决阻碍、使用预留时间并调整优先级；若影响核心范围或日期，记录变化并与客户讨论。  
-   **A:** Address blockers, use reserved time, and adjust priorities. Discuss and record changes that affect core scope or major dates.
+   **答：**先解决阻碍、使用余量并调整优先级；影响核心范围或日期时与客户讨论，同时控制每人工时。  
+   **A:** Address blockers, use contingency, and adjust priorities. Discuss scope or date changes with the client and check each member's hours.
 
 7. **进度 / Progress**  
-   **问：**怎样判断任务真的完成，而不是“差不多了”？  
-   **Q:** How will you know a task is complete rather than almost done?  
-   **答：**任务先写清完成条件，以代码、可运行结果、测试或文档作为依据，并在周期审查中核对。  
-   **A:** Set completion conditions first, then check code, runnable outputs, tests, or documents during the cycle review.
+   **问：**怎样判断任务真的完成？  
+   **Q:** How will you know a task is complete?  
+   **答：**先明确完成条件，再用代码、可运行结果、测试或文档进行检查。  
+   **A:** Set completion conditions first, then check code, runnable outputs, tests, or documents.
+
+8. **评分 / Assessment**  
+   **问：**团队 Portfolio 的 55% 怎么分？  
+   **Q:** How is the portfolio's 55% divided?  
+   **答：**研发活动与产出 25%、计划与控制 10%、协作与客户沟通 10%、导师反馈与反思 10%，均为总成绩占比。  
+   **A:** R&D outputs count for 25%, planning and control 10%, collaboration and client communication 10%, and mentor feedback and reflection 10% of the overall grade.
+
+9. **证据 / Evidence**  
+   **问：**Work Logbook 需要记录什么？  
+   **Q:** What must a Work Logbook record?  
+   **答：**日期、工作内容、时长、结果及对应证据，如代码、文档或会议纪要。  
+   **A:** Record the date, work, duration, result, and related evidence such as code, documents, or meeting minutes.
+
+10. **可信度 / Record Integrity**  
+    **问：**怎样让工时记录可信？  
+    **Q:** How will you make work records credible?  
+    **答：**及时记录，优先用自动时间戳和可查看修改历史的工具，或英文纸质日记，并在每两周检查证据。  
+    **A:** Record work promptly, use timestamps and visible edit history or an English paper diary, and check evidence every two weeks.
+
+11. **计算 / Calculation**  
+    **问：**预留时间和 Agent 自己运行的时间也算个人工时吗？  
+    **Q:** Do unused contingency and unattended agent runtime count as personal work?  
+    **答：**不算。计划有效工作为 327 小时，余量只有在实际用于项目工作且有证据时才计入。  
+    **A:** No. The plan has 327 effective hours; contingency counts only when used for actual project work with evidence.
+
+12. **阶段目标 / Review Scope**  
+    **问：**一月中期评审时三类任务都必须完成吗？  
+    **Q:** Must all three task types be complete by the January review?  
+    **答：**计划展示已完成的基础工作流、任务实例和证据，并说明未完成内容；三类任务初步版本目标为二月底。  
+    **A:** We plan to show the working flow, available task examples, evidence, and remaining work. Initial versions of all three task types are due by late February.
 
 备讲核对来源：[Proposal 第 7、9 节与附录 A](../Aegis-Project-Proposal.md)。
 
@@ -1339,22 +1465,26 @@ FINAL DELIVERY AND HANDOVER
 | --- | --- |
 | Working system | Source code, security Skills, and reference libraries |
 | Deployment and use | Docker Compose, deployment guide, and user manual |
-| Technical and test records | Design documents, test cases, results, and technical report |
-| Presentation and demo | Slides and a video showing a complete task |
+| Portfolio and reports | Design, tests, results, logbooks, technical report, and personal reports |
+| Presentation and demo | On-site live demonstration, slides, and supporting video |
 
 **Handover check:** The client can follow the guide, run a sample task, and inspect its evidence.
 
-### 英文讲稿 / Speaker Notes（25 秒；09:35–10:00）
+### 提词要点 / Speaking Points
 
-We will deliver the system, source code, Skills, references, deployment guides, test records, and demo. At handover, the client should be able to run a sample task and inspect its evidence. Thank you. We welcome your questions.
+We will deliver the system, code, Skills, guides, and test evidence. Our portfolio and work logbooks will show our contributions, alongside personal reflective reports. The final presentation will include a live, on-site demo. At handover, the client should be able to run a sample task. Thank you.
+
+### 英文讲稿 / Presentation Script
+
+Finally, what will we hand over to the client? At handover, we will provide the working system, source code, Skills, guides, and test evidence. Our portfolio, work logbooks, and personal reports will show the work we have done and what we have learned. The final presentation will include a live, on-site demonstration. The client should be able to follow our guide, run a sample task, and check its evidence. That is the result we want to deliver. Thank you.
 
 ### 要点 / Key Points
 
-- **中：**交付物覆盖可运行系统、部署、文档、技术报告及演示。
-  **EN:** Deliverables cover the runnable system, deployment, documentation, technical report, and demonstration.
+- **中：**交付物覆盖系统、部署、文档和评测；课程评估还需要 Portfolio、个人 Work Logbooks 和反思报告。
+  **EN:** Deliver the system, deployment guides, documents, and evaluation; assessment also requires the portfolio, individual Work Logbooks, and reflective reports.
 
-- **中：**验收既看能否部署运行，也看完整任务与评测结果。
-  **EN:** Acceptance considers deployment and execution as well as complete tasks and evaluation results.
+- **中：**最终展示为现场实机演示，视频作为补充；交接时检查客户能否按指南运行样例。
+  **EN:** The final presentation uses an on-site live demo, with video as support; handover checks whether the client can run a sample using the guide.
 
 ### 老师可能提问与简短回答 / Questions and Short Answers
 
@@ -1393,3 +1523,9 @@ We will deliver the system, source code, Skills, references, deployment guides, 
    **Q:** How will you know the client handover is complete?  
    **答：**核对交付清单，演示安装和样例任务，确认资料可访问，并记录反馈与未解决问题。  
    **A:** Check the delivery list, demonstrate setup and a sample task, confirm access, and record feedback and remaining issues.
+
+7. **展示形式 / Presentation Format**  
+   **问：**最后是海报展示还是现场演示？  
+   **Q:** Is the final presentation a poster or a live demonstration?  
+   **答：**按最新要求进行现场实机演示，并提交个人反思报告；录制视频不能代替现场演示。  
+   **A:** The current requirement is an on-site live demo with personal reflective reports. A recorded video does not replace the live demonstration.
