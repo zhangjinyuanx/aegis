@@ -5,7 +5,11 @@
  */
 window.__ModuleLoader__.load({
   id: "@aegis/dsh-plugin-access-control",
-  factory(require) {
+  factory: (require) => {
+    var module = { exports: {} };
+    var exports = module.exports;
+    Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+
     const React = require("react");
     const ReactDOM = require("react-dom");
     const { useState, useEffect, useCallback } = React;
@@ -601,35 +605,38 @@ window.__ModuleLoader__.load({
       }
     }
 
-    return {
-      inject: ["slots"],
-      apply(ctx) {
-        mountFloatingLauncher();
+    const inject = ["slots"];
 
-        // 1. 注入到 DeepSeek Harness 会话顶部操作栏
-        ctx.slots.inject("conversation.session.header.actions", () =>
-          ctx.slots.register(
-            {
-              name: "conversation.session.header.actions",
-              id: "aegis-access-control-header-btn",
-              order: 8,
-            },
-            HeaderTriggerButton
-          )
-        );
+    function apply(ctx) {
+      mountFloatingLauncher();
 
-        // 2. 注入到输入框上方区域（欢迎页与会话页均可见）
-        ctx.slots.inject("conversation.composer.dock", () =>
-          ctx.slots.register(
-            {
-              name: "conversation.composer.dock",
-              id: "aegis-access-control-dock-btn",
-              order: 8,
-            },
-            HeaderTriggerButton
-          )
-        );
-      },
-    };
+      // 1. 注入到 DeepSeek Harness 会话顶部操作栏
+      ctx.slots.inject("conversation.session.header.actions", () =>
+        ctx.slots.register(
+          {
+            name: "conversation.session.header.actions",
+            id: "aegis-access-control-header-btn",
+            order: 8,
+          },
+          HeaderTriggerButton
+        )
+      );
+
+      // 2. 注入到输入框上方区域（欢迎页与会话页均可见）
+      ctx.slots.inject("conversation.composer.dock", () =>
+        ctx.slots.register(
+          {
+            name: "conversation.composer.dock",
+            id: "aegis-access-control-dock-btn",
+            order: 8,
+          },
+          HeaderTriggerButton
+        )
+      );
+    }
+
+    exports.apply = apply;
+    exports.inject = inject;
+    return module.exports;
   },
 });
