@@ -1,32 +1,117 @@
 /**
  * @aegis/dsh-plugin-access-control
  *
- * Aegis 命令与参数白名单访问控制插件（DeepSeek Harness 独立插件）
- * 作用：通过 ctx.tools.guard(...) 在任何工具执行前检查命令、参数和访问目标。
- *      无需修改主程序或其他插件代码，直接挂载即可单调收紧执行权限。
+ * 通用工具/命令与参数白名单访问控制插件（DeepSeek Harness 独立插件）
+ *
+ * 核心设计：
+ * 1. 工具/命令级控制（allowed）：决定某个命令或工具是否允许被调用；
+ * 2. 按工具独立开关的参数白名单（argWhitelistEnabled + allowedArgs）：
+ *    - 若某个工具/命令开启了 argWhitelistEnabled: true，则其后面的参数（如请求目标地址、操作文件路径、子命令）
+ *      必须命中该命令专属的 allowedArgs 白名单；
+ *    - 若某个工具/命令设为 argWhitelistEnabled: false（不开启），则跳过该命令的参数白名单检查，不限制其操作对象。
+ * 3. 全局底线防护：可选阻断危险 Shell 拼接符（; | & $() >）与系统高危敏感路径（/etc/shadow, .ssh 等）。
  */
 
 export const name = 'aegis-access-control';
 export const inject = ['tools'];
 
-// 默认安全策略：同时支持严格白名单模式（适合安全测试/受控沙箱）与高危黑名单模式（适合日常写代码/运维）
+/**
+ * 默认工具与命令访问控制策略
+ * 每个命令都可以独立配置：
+ * - allowed: 是否允许执行该命令
+ * - argWhitelistEnabled: 是否开启该命令后面的参数/目标地址白名单检查
+ * - allowedArgs: 开启参数白名单时允许的目标地址、路径前缀、子命令或正则表达式
+ */
 export const DEFAULT_ACCESS_POLICY = {
   enabled: true,
-  mode: 'whitelist', // 'whitelist'（仅放行 allowedCommands）| 'blacklist'（放行常规命令，仅拦截 blockedCommands）
+  mode: 'whitelist', // 'whitelist'（仅允许 commandRules 中 allowed:true 的命令）| 'blacklist'（除 blockedCommands 外默认放行）
   blockShellChaining: true,
-  allowedCommands: [
-    'curl',
-    'grep',
-    'cat',
-    'head',
-    'tail',
-    'wc',
-    'ls',
-    'jq',
-    'awk',
-    'sed',
-    'echo',
-  ],
+  commandRules: {
+    curl: {
+      allowed: true,
+      argWhitelistEnabled: true,
+      allowedArgs: ['http://127.0.0.1', 'http://localhost', '127.0.0.1', 'localhost'],
+      description: '网络请求工具（开启参数白名单以限制允许访问的目标地址）',
+    },
+    web_fetch: {
+      allowed: true,
+      argWhitelistEnabled: true,
+      allowedArgs: ['http://127.0.0.1', 'http://localhost', '127.0.0.1', 'localhost'],
+      description: '内置网页抓取工具（限制允许抓取的目标地址）',
+    },
+    git: {
+      allowed: true,
+      argWhitelistEnabled: true,
+      allowedArgs: ['status', 'diff', 'log', 'branch', 'show'],
+      description: '代码版本管理（开启参数白名单时仅允许只读子命令，禁止 push --force 等）',
+    },
+    cat: {
+      allowed: true,
+      argWhitelistEnabled: false,
+      allowedArgs: ['runs/', './logs/', 'docs/'],
+      description: '查看文件内容（开启参数白名单时可限制仅允许读取的目录/文件）',
+    },
+    read: {
+      allowed: true,
+      argWhitelistEnabled: false,
+      allowedArgs: ['runs/', './logs/', 'docs/'],
+      description: '内置文件读取工具（开启参数白名单时可限制仅允许读取的目录/文件）',
+    },
+    grep: {
+      allowed: true,
+      argWhitelistEnabled: false,
+      allowedArgs: ['runs/', './logs/'],
+      description: '文本检索工具',
+    },
+    head: {
+      allowed: true,
+      argWhitelistEnabled: false,
+      allowedArgs: [],
+      description: '查看文件头部',
+    },
+    tail: {
+      allowed: true,
+      argWhitelistEnabled: false,
+      allowedArgs: [],
+      description: '查看文件尾部',
+    },
+    wc: {
+      allowed: true,
+      argWhitelistEnabled: false,
+      allowedArgs: [],
+      description: '行数与字符统计',
+    },
+    ls: {
+      allowed: true,
+      argWhitelistEnabled: false,
+      allowedArgs: [],
+      description: '列出目录内容',
+    },
+    jq: {
+      allowed: true,
+      argWhitelistEnabled: false,
+      allowedArgs: [],
+      description: 'JSON 解析工具',
+    },
+    awk: {
+      allowed: true,
+      argWhitelistEnabled: false,
+      allowedArgs: [],
+      description: '文本列处理工具',
+    },
+    sed: {
+      allowed: true,
+      argWhitelistEnabled: false,
+      allowedArgs: [],
+      description: '流式文本处理工具',
+    },
+    echo: {
+      allowed: true,
+      argWhitelistEnabled: false,
+      allowedArgs: [],
+      description: '输出文本',
+    },
+  },
   blockedCommands: [
     'sudo',
     'su',
@@ -38,12 +123,6 @@ export const DEFAULT_ACCESS_POLICY = {
     'chmod',
     'chown',
   ],
-  blockedArgPatterns: [
-    'rm\\s+-[rf]+\\s+/',
-    'git\\s+push\\s+--force',
-    'chmod\\s+777',
-  ],
-  allowedHosts: ['127.0.0.1', 'localhost'], // 传空数组 [] 则不限制访问域名
   forbiddenPaths: [
     '/etc/shadow',
     '/etc/passwd',
@@ -54,13 +133,278 @@ export const DEFAULT_ACCESS_POLICY = {
   ],
 };
 
+// 常见的带参数值的短选项（例如 curl -X POST -H "Accept: */*" 中的 POST 和 Header 值本身不是目标地址对象）
+const VALUE_TAKING_FLAGS = new Set([
+  '-X',
+  '--request',
+  '-H',
+  '--header',
+  '-d',
+  '--data',
+  '--data-raw',
+  '-m',
+  '--max-time',
+  '-A',
+  '--user-agent',
+  '-n',
+  '-e',
+  '-E',
+  '-F',
+]);
+
+/**
+ * 归一化策略配置（兼容旧版 allowedCommands / allowedHosts 字段，统一转换为 commandRules）
+ */
+export function normalizeAccessPolicy(input = {}) {
+  const baseRules = {};
+  for (const [k, v] of Object.entries(DEFAULT_ACCESS_POLICY.commandRules)) {
+    baseRules[k] = {
+      allowed: Boolean(v.allowed),
+      argWhitelistEnabled: Boolean(v.argWhitelistEnabled),
+      allowedArgs: Array.isArray(v.allowedArgs) ? [...v.allowedArgs] : [],
+      description: v.description || '',
+    };
+  }
+
+  // 若传入了旧版 allowedCommands 数组，按数组同步各命令的 allowed 状态
+  if (Array.isArray(input.allowedCommands) && !input.commandRules) {
+    const allowedSet = new Set(input.allowedCommands);
+    for (const k of Object.keys(baseRules)) {
+      if (k !== 'web_fetch' && k !== 'read') {
+        baseRules[k].allowed = allowedSet.has(k);
+      }
+    }
+    for (const cmd of input.allowedCommands) {
+      if (!baseRules[cmd]) {
+        baseRules[cmd] = {
+          allowed: true,
+          argWhitelistEnabled: false,
+          allowedArgs: [],
+          description: '自定义命令',
+        };
+      }
+    }
+  }
+
+  // 若传入了旧版 allowedHosts，同步给 curl 和 web_fetch 的 allowedArgs
+  if (Array.isArray(input.allowedHosts) && !input.commandRules) {
+    const hostPatterns = input.allowedHosts.flatMap((h) =>
+      h.startsWith('http') ? [h] : [`http://${h}`, `https://${h}`, h]
+    );
+    if (baseRules.curl) {
+      baseRules.curl.argWhitelistEnabled = hostPatterns.length > 0;
+      baseRules.curl.allowedArgs = hostPatterns;
+    }
+    if (baseRules.web_fetch) {
+      baseRules.web_fetch.argWhitelistEnabled = hostPatterns.length > 0;
+      baseRules.web_fetch.allowedArgs = hostPatterns;
+    }
+  }
+
+  // 合并显式传入的 commandRules
+  if (input.commandRules && typeof input.commandRules === 'object') {
+    for (const [cmd, rule] of Object.entries(input.commandRules)) {
+      if (!rule || typeof rule !== 'object') continue;
+      const prev = baseRules[cmd] || {
+        allowed: true,
+        argWhitelistEnabled: false,
+        allowedArgs: [],
+        description: '',
+      };
+      baseRules[cmd] = {
+        allowed: rule.allowed !== undefined ? Boolean(rule.allowed) : prev.allowed,
+        argWhitelistEnabled:
+          rule.argWhitelistEnabled !== undefined
+            ? Boolean(rule.argWhitelistEnabled)
+            : prev.argWhitelistEnabled,
+        allowedArgs: Array.isArray(rule.allowedArgs)
+          ? rule.allowedArgs.map((s) => String(s).trim()).filter(Boolean)
+          : prev.allowedArgs,
+        description: rule.description ?? prev.description ?? '',
+      };
+    }
+  }
+
+  const allowedCommands = Object.entries(baseRules)
+    .filter(([, r]) => r.allowed)
+    .map(([cmd]) => cmd);
+
+  return {
+    enabled: input.enabled !== undefined ? Boolean(input.enabled) : DEFAULT_ACCESS_POLICY.enabled,
+    mode: input.mode || DEFAULT_ACCESS_POLICY.mode,
+    blockShellChaining:
+      input.blockShellChaining !== undefined
+        ? Boolean(input.blockShellChaining)
+        : DEFAULT_ACCESS_POLICY.blockShellChaining,
+    commandRules: baseRules,
+    allowedCommands,
+    blockedCommands: Array.isArray(input.blockedCommands)
+      ? [...input.blockedCommands]
+      : [...DEFAULT_ACCESS_POLICY.blockedCommands],
+    forbiddenPaths: Array.isArray(input.forbiddenPaths)
+      ? [...input.forbiddenPaths]
+      : [...DEFAULT_ACCESS_POLICY.forbiddenPaths],
+  };
+}
+
+/**
+ * 判断单个参数/目标对象是否匹配某条白名单规则 pattern
+ * 支持：
+ * 1. 正则表达式：以 / 开头和结尾，如 /^https?:\/\/127\.0\.0\.1/
+ * 2. 通配符：包含 *，如 http://127.0.0.1:* 或 *.log
+ * 3. URL / 主机名匹配：如 pattern 为 127.0.0.1 或 http://127.0.0.1，自动匹配 http://127.0.0.1:18080/api
+ * 4. 路径前缀 / 子命令精确或前缀匹配：如 runs/ 匹配 runs/2026/a.log，status 匹配 status
+ */
+export function matchArgPattern(targetArg, rawArgs, pattern) {
+  const pat = String(pattern ?? '').trim();
+  const arg = String(targetArg ?? '').trim();
+  if (!pat || !arg) return false;
+
+  // 1. 正则模式 /.../
+  if (pat.length > 2 && pat.startsWith('/') && pat.endsWith('/')) {
+    try {
+      const re = new RegExp(pat.slice(1, -1), 'i');
+      return re.test(arg) || re.test(rawArgs);
+    } catch {
+      return false;
+    }
+  }
+
+  // 2. 通配符模式 *
+  if (pat.includes('*')) {
+    const escaped = pat.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+    const re = new RegExp(`^${escaped}$`, 'i');
+    return re.test(arg) || re.test(rawArgs);
+  }
+
+  // 3. URL 与主机地址匹配
+  if (/^https?:\/\//i.test(arg)) {
+    try {
+      const parsedArg = new URL(arg);
+      if (arg.toLowerCase().startsWith(pat.toLowerCase())) return true;
+      if (parsedArg.hostname.toLowerCase() === pat.toLowerCase()) return true;
+      if (parsedArg.host.toLowerCase() === pat.toLowerCase()) return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // 4. 精确匹配或前缀匹配（如目录前缀 runs/、URL 前缀、子命令）
+  if (arg === pat || arg.startsWith(pat)) return true;
+  if (rawArgs === pat || rawArgs.startsWith(`${pat} `)) return true;
+
+  return false;
+}
+
+/**
+ * 当某个命令开启了 argWhitelistEnabled: true 时，校验其后面的参数与操作对象是否在白名单中
+ */
+export function checkCommandArgWhitelist(bin, tokens, rawArgs, allowedArgs = []) {
+  const cleanAllowed = (allowedArgs || []).map((s) => String(s).trim()).filter(Boolean);
+  if (cleanAllowed.length === 0) {
+    return {
+      allowed: false,
+      rule: 'ARG_WHITELIST_EMPTY',
+      reason: `访问控制拦截：工具 "${bin}" 已开启参数白名单检查，但白名单列表为空（未放行任何参数）`,
+    };
+  }
+
+  const argTokens = tokens.slice(1);
+  if (argTokens.length === 0) {
+    return {
+      allowed: false,
+      rule: 'ARG_REQUIRED_BY_WHITELIST',
+      reason: `访问控制拦截：工具 "${bin}" 已开启参数白名单（仅允许参数/目标: ${cleanAllowed.join(', ')}），禁止无参调用`,
+    };
+  }
+
+  // 提取命令行中的目标对象参数（排除选项开关如 -i, -s 以及带值选项如 -X GET 的紧随值）
+  const targetObjects = [];
+  for (let i = 0; i < argTokens.length; i += 1) {
+    const tok = argTokens[i];
+    if (VALUE_TAKING_FLAGS.has(tok)) {
+      i += 1; // 跳过该选项紧跟的参数值
+      continue;
+    }
+    if (tok.startsWith('-')) {
+      continue; // 常规短/长选项开关
+    }
+    // 去掉首尾引号
+    const unquoted = tok.replace(/^['"]|['"]$/g, '');
+    if (unquoted) targetObjects.push(unquoted);
+  }
+
+  // 若全是选项开关而没有任何操作对象，直接检查整个 rawArgs 是否在白名单中
+  if (targetObjects.length === 0) {
+    const matchedRaw = cleanAllowed.some((pat) => matchArgPattern(rawArgs, rawArgs, pat));
+    if (!matchedRaw) {
+      return {
+        allowed: false,
+        rule: 'ARG_NOT_IN_WHITELIST',
+        reason: `访问控制拦截：工具 "${bin}" 已开启参数白名单，参数 "${rawArgs}" 不在允许列表中（仅允许: ${cleanAllowed.join(', ')}）`,
+      };
+    }
+    return {
+      allowed: true,
+      rule: 'ARG_WHITELIST_PASS',
+      reason: `参数白名单校验通过：工具 "${bin}" 的参数符合白名单规则`,
+    };
+  }
+
+  // 若第一个位置参数是子命令（如 git status diff），且命中白名单中的纯单词子命令，则放行该子命令
+  const firstTarget = targetObjects[0];
+  const matchedSubcommand = cleanAllowed.find(
+    (pat) => /^[a-z0-9_-]+$/i.test(pat) && firstTarget === pat
+  );
+
+  // 检查命令行中出现的所有 URL 目标是否全部在白名单内（防止 curl http://127.0.0.1 http://evil.com 夹带私货）
+  const urlMatches = rawArgs.match(/https?:\/\/[^\s'"]+/gi) || [];
+  for (const url of urlMatches) {
+    const ok = cleanAllowed.some((pat) => matchArgPattern(url, rawArgs, pat));
+    if (!ok) {
+      return {
+        allowed: false,
+        rule: 'TARGET_ADDR_NOT_IN_WHITELIST',
+        reason: `访问控制拦截：工具 "${bin}" 已开启参数白名单，目标地址 "${url}" 不在白名单中（仅允许: ${cleanAllowed.join(', ')}）`,
+      };
+    }
+  }
+
+  if (matchedSubcommand) {
+    return {
+      allowed: true,
+      rule: 'ARG_WHITELIST_PASS',
+      reason: `参数白名单校验通过：工具 "${bin}" 的子命令 "${matchedSubcommand}" 在允许列表中`,
+    };
+  }
+
+  // 对所有目标对象（如请求地址、文件路径、主机名）逐一校验，必须全部命中该工具的 allowedArgs 白名单
+  for (const target of targetObjects) {
+    const ok = cleanAllowed.some((pat) => matchArgPattern(target, rawArgs, pat));
+    if (!ok) {
+      return {
+        allowed: false,
+        rule: 'ARG_NOT_IN_WHITELIST',
+        reason: `访问控制拦截：工具 "${bin}" 已开启参数白名单，目标参数 "${target}" 不在允许列表中（仅允许: ${cleanAllowed.join(', ')}）`,
+      };
+    }
+  }
+
+  return {
+    allowed: true,
+    rule: 'ARG_WHITELIST_PASS',
+    reason: `参数白名单校验通过：工具 "${bin}" 的目标参数 (${targetObjects.join(', ')}) 均在允许列表中`,
+  };
+}
+
 /**
  * 校验单条命令与参数是否符合访问控制策略
  * @param {string} rawCommand 待执行的命令行字符串
- * @param {object} policy 当前生效的访问控制策略
+ * @param {object} rawPolicy 当前生效的访问控制策略
  * @returns {{ allowed: boolean, bin: string, rule: string, reason: string }}
  */
-export function evaluateCommandAccess(rawCommand, policy = DEFAULT_ACCESS_POLICY) {
+export function evaluateCommandAccess(rawCommand, rawPolicy = DEFAULT_ACCESS_POLICY) {
+  const policy = normalizeAccessPolicy(rawPolicy);
   const cmdLine = String(rawCommand ?? '').trim();
   if (!cmdLine) {
     return {
@@ -73,17 +417,18 @@ export function evaluateCommandAccess(rawCommand, policy = DEFAULT_ACCESS_POLICY
 
   const tokens = cmdLine.split(/\s+/);
   const bin = tokens[0].replace(/^.*\//, '');
+  const rawArgs = cmdLine.slice(tokens[0].length).trim();
 
   if (!policy.enabled) {
     return {
       allowed: true,
       bin,
       rule: 'POLICY_DISABLED',
-      reason: '访问控制策略已临时关闭（放行）',
+      reason: '访问控制总开关已临时关闭（放行）',
     };
   }
 
-  // 规则 1：拦截危险的命令拼接、后台执行、命令替换与写盘重定向
+  // 第 1 关：拦截危险的命令拼接、后台执行、命令替换与写盘重定向
   if (policy.blockShellChaining && /[;&|`]|(\$\()|>>?/.test(cmdLine)) {
     return {
       allowed: false,
@@ -93,46 +438,35 @@ export function evaluateCommandAccess(rawCommand, policy = DEFAULT_ACCESS_POLICY
     };
   }
 
-  // 规则 2：命令白名单 / 黑名单检查
+  // 第 2 关：检查工具/命令本身是否被允许执行
+  const cmdRule = policy.commandRules?.[bin];
   const mode = policy.mode || 'whitelist';
+
   if (mode === 'blacklist') {
     const blacklist = new Set(policy.blockedCommands || DEFAULT_ACCESS_POLICY.blockedCommands);
-    if (blacklist.has(bin)) {
+    if (blacklist.has(bin) || cmdRule?.allowed === false) {
       return {
         allowed: false,
         bin,
         rule: 'COMMAND_IN_BLACKLIST',
-        reason: `访问控制拦截：命令 "${bin}" 属于高危黑名单命令（禁止执行: ${[...blacklist].join(', ')}）`,
+        reason: `访问控制拦截：命令 "${bin}" 已被禁止执行`,
       };
     }
   } else {
-    const whitelist = new Set(policy.allowedCommands || DEFAULT_ACCESS_POLICY.allowedCommands);
-    if (!whitelist.has(bin)) {
+    if (!cmdRule || !cmdRule.allowed) {
+      const allowedList = Object.entries(policy.commandRules || {})
+        .filter(([, r]) => r.allowed)
+        .map(([k]) => k);
       return {
         allowed: false,
         bin,
         rule: 'COMMAND_NOT_IN_WHITELIST',
-        reason: `访问控制拦截：命令 "${bin}" 不在白名单中（仅允许: ${[...whitelist].join(', ')}）`,
+        reason: `访问控制拦截：命令 "${bin}" 不在允许执行的工具白名单中（当前允许: ${allowedList.join(', ')}）`,
       };
     }
   }
 
-  // 规则 3：危险子命令与参数正则拦截（例如 git push --force、rm -rf / 等）
-  for (const pattern of policy.blockedArgPatterns || DEFAULT_ACCESS_POLICY.blockedArgPatterns || []) {
-    try {
-      const regex = new RegExp(pattern, 'i');
-      if (regex.test(cmdLine)) {
-        return {
-          allowed: false,
-          bin,
-          rule: 'DANGEROUS_ARG_BLOCKED',
-          reason: `访问控制拦截：命令参数命中高危规则 /${pattern}/ -> "${cmdLine}"`,
-        };
-      }
-    } catch {}
-  }
-
-  // 规则 4：敏感系统路径与凭证文件保护
+  // 第 3 关：敏感系统路径与凭证文件底线保护
   for (const sensitive of policy.forbiddenPaths || DEFAULT_ACCESS_POLICY.forbiddenPaths) {
     if (cmdLine.includes(sensitive)) {
       return {
@@ -144,54 +478,40 @@ export function evaluateCommandAccess(rawCommand, policy = DEFAULT_ACCESS_POLICY
     }
   }
 
-  // 规则 5：网络请求目标主机范围检查（当 allowedHosts 非空时生效；传 [] 则不限制域名）
-  const hostList = policy.allowedHosts ?? DEFAULT_ACCESS_POLICY.allowedHosts;
-  if (Array.isArray(hostList) && hostList.length > 0) {
-    const urlMatches = cmdLine.match(/https?:\/\/([^\s/:]+)/gi) || [];
-    const allowedHosts = new Set(hostList);
-    for (const rawUrl of urlMatches) {
-      try {
-        const parsed = new URL(rawUrl);
-        if (!allowedHosts.has(parsed.hostname)) {
-          return {
-            allowed: false,
-            bin,
-            rule: 'OUT_OF_SCOPE_TARGET',
-            reason: `访问控制拦截：目标主机 "${parsed.hostname}" 超出允许范围（仅允许: ${[...allowedHosts].join(', ')}）`,
-          };
-        }
-      } catch {
-        return {
-          allowed: false,
-          bin,
-          rule: 'MALFORMED_TARGET_URL',
-          reason: `访问控制拦截：无法解析的目标 URL "${rawUrl}"`,
-        };
-      }
+  // 第 4 关：按工具独立判断——是否开启了该工具的参数白名单检查（argWhitelistEnabled）
+  // 如果未开启（argWhitelistEnabled: false），则不对该工具后面的参数做白名单限制！
+  if (cmdRule && cmdRule.argWhitelistEnabled) {
+    const argCheck = checkCommandArgWhitelist(bin, tokens, rawArgs, cmdRule.allowedArgs);
+    if (!argCheck.allowed) {
+      return {
+        allowed: false,
+        bin,
+        rule: argCheck.rule,
+        reason: argCheck.reason,
+      };
     }
+    return {
+      allowed: true,
+      bin,
+      rule: argCheck.rule,
+      reason: argCheck.reason,
+    };
   }
 
   return {
     allowed: true,
     bin,
     rule: 'WHITELIST_PASS',
-    reason: `访问控制校验通过：命令 "${bin}" 及参数符合安全策略`,
+    reason: `访问控制校验通过：命令 "${bin}" 允许执行（该命令未开启参数白名单限制，参数直接放行）`,
   };
 }
 
 export function apply(ctx, config = {}) {
   const runtime = (globalThis.__AEGIS_RUNTIME__ ??= {});
-  runtime.accessPolicy = {
-    ...DEFAULT_ACCESS_POLICY,
-    ...config,
-    allowedCommands: [...(config.allowedCommands ?? DEFAULT_ACCESS_POLICY.allowedCommands)],
-    blockedCommands: [...(config.blockedCommands ?? DEFAULT_ACCESS_POLICY.blockedCommands)],
-    blockedArgPatterns: [...(config.blockedArgPatterns ?? DEFAULT_ACCESS_POLICY.blockedArgPatterns)],
-    allowedHosts: [...(config.allowedHosts ?? DEFAULT_ACCESS_POLICY.allowedHosts)],
-    forbiddenPaths: [...(config.forbiddenPaths ?? DEFAULT_ACCESS_POLICY.forbiddenPaths)],
-  };
+  runtime.accessPolicy = normalizeAccessPolicy(config);
   runtime.accessAuditLog ??= [];
   runtime.evaluateCommandAccess = (cmd) => evaluateCommandAccess(cmd, runtime.accessPolicy);
+  runtime.normalizeAccessPolicy = normalizeAccessPolicy;
 
   const recordAudit = (entry) => {
     const row = {
@@ -224,7 +544,7 @@ export function apply(ctx, config = {}) {
     const role = runtime.agentRoles?.get(exec.agent?.id) || 'lead';
     const args = exec.arguments || {};
 
-    // 针对命令行执行工具（bash）进行命令与参数白名单检查
+    // 1. 针对命令行执行工具（bash）进行命令白名单 + 按命令独立开关的参数白名单检查
     if (exec.name === 'bash') {
       const cmdLine = String(args.command ?? '');
       const verdict = evaluateCommandAccess(cmdLine, runtime.accessPolicy);
@@ -242,13 +562,14 @@ export function apply(ctx, config = {}) {
       }
     }
 
-    // 针对网页抓取工具（web_fetch）检查目标是否在授权靶场范围内
+    // 2. 针对网页抓取工具（web_fetch）按 web_fetch（或回退至 curl）的规则检查是否开启了目标地址白名单
     if (exec.name === 'web_fetch' && args.url) {
-      const verdict = evaluateCommandAccess(`curl ${args.url}`, runtime.accessPolicy);
+      const toolKey = runtime.accessPolicy.commandRules?.web_fetch ? 'web_fetch' : 'curl';
+      const verdict = evaluateCommandAccess(`${toolKey} ${args.url}`, runtime.accessPolicy);
       recordAudit({
         role,
         tool: 'web_fetch',
-        command: `GET ${args.url}`,
+        command: `web_fetch ${args.url}`,
         bin: 'web_fetch',
         decision: verdict.allowed ? 'ALLOW' : 'DENY',
         rule: verdict.rule,
@@ -259,27 +580,25 @@ export function apply(ctx, config = {}) {
       }
     }
 
-    // 针对文件读取工具（read）检查是否触碰敏感凭证路径
+    // 3. 针对文件读取工具（read）按 read（或回退至 cat）的规则检查敏感路径与可选的文件路径白名单
     if (exec.name === 'read' && args.file_path) {
       const filePath = String(args.file_path);
-      for (const sensitive of runtime.accessPolicy.forbiddenPaths) {
-        if (filePath.includes(sensitive)) {
-          const reason = `访问控制拦截：禁止读取受保护路径 "${sensitive}"`;
-          recordAudit({
-            role,
-            tool: 'read',
-            command: `read ${filePath}`,
-            bin: 'read',
-            decision: 'DENY',
-            rule: 'SENSITIVE_PATH_BLOCKED',
-            reason,
-          });
-          return `AEGIS_ACCESS_DENIED [SENSITIVE_PATH_BLOCKED]: ${reason}`;
-        }
+      const toolKey = runtime.accessPolicy.commandRules?.read ? 'read' : 'cat';
+      const verdict = evaluateCommandAccess(`${toolKey} ${filePath}`, runtime.accessPolicy);
+      if (!verdict.allowed) {
+        recordAudit({
+          role,
+          tool: 'read',
+          command: `read ${filePath}`,
+          bin: 'read',
+          decision: 'DENY',
+          rule: verdict.rule,
+          reason: verdict.reason,
+        });
+        return `AEGIS_ACCESS_DENIED [${verdict.rule}]: ${verdict.reason}`;
       }
     }
 
     return undefined;
   });
 }
-

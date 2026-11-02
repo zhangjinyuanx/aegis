@@ -5,36 +5,84 @@
         enabled: true
         mode: whitelist
         blockShellChaining: true
-        allowedCommands:
-          - curl
-          - grep
-          - cat
-          - head
-          - tail
-          - wc
-          - ls
-          - jq
-          - awk
-          - sed
-          - echo
-          - git
-          - node
-          - npm
-        blockedCommands:
-          - sudo
-          - su
-          - rm
-          - mkfs
-          - dd
-          - shutdown
-          - reboot
-          - chmod
-          - chown
-        blockedArgPatterns:
-          - 'rm\s+-[rf]+\s+/'
-          - 'git\s+push\s+--force'
-          - 'chmod\s+777'
-        allowedHosts: []
+        commandRules:
+          curl:
+            allowed: true
+            argWhitelistEnabled: true
+            allowedArgs:
+              - http://127.0.0.1
+              - http://localhost
+              - 127.0.0.1
+              - localhost
+          web_fetch:
+            allowed: true
+            argWhitelistEnabled: true
+            allowedArgs:
+              - http://127.0.0.1
+              - http://localhost
+              - 127.0.0.1
+              - localhost
+          git:
+            allowed: true
+            argWhitelistEnabled: true
+            allowedArgs:
+              - status
+              - diff
+              - log
+              - branch
+              - show
+          cat:
+            allowed: true
+            argWhitelistEnabled: false
+            allowedArgs:
+              - runs/
+              - ./logs/
+              - docs/
+          read:
+            allowed: true
+            argWhitelistEnabled: false
+            allowedArgs:
+              - runs/
+              - ./logs/
+              - docs/
+          grep:
+            allowed: true
+            argWhitelistEnabled: false
+            allowedArgs:
+              - runs/
+              - ./logs/
+          ls:
+            allowed: true
+            argWhitelistEnabled: false
+            allowedArgs: []
+          head:
+            allowed: true
+            argWhitelistEnabled: false
+            allowedArgs: []
+          tail:
+            allowed: true
+            argWhitelistEnabled: false
+            allowedArgs: []
+          wc:
+            allowed: true
+            argWhitelistEnabled: false
+            allowedArgs: []
+          jq:
+            allowed: true
+            argWhitelistEnabled: false
+            allowedArgs: []
+          awk:
+            allowed: true
+            argWhitelistEnabled: false
+            allowedArgs: []
+          sed:
+            allowed: true
+            argWhitelistEnabled: false
+            allowedArgs: []
+          echo:
+            allowed: true
+            argWhitelistEnabled: false
+            allowedArgs: []
         forbiddenPaths:
           - /etc/shadow
           - /etc/passwd
@@ -42,4 +90,3 @@
           - auth.json
           - .ssh
           - .env
-

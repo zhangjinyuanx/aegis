@@ -392,9 +392,21 @@ function createRuntimeActions(ctx, runtime) {
     },
 
     async updateAccessPolicy(patch = {}) {
-      if (Array.isArray(patch.allowedCommands)) runtime.accessPolicy.allowedCommands = patch.allowedCommands.map((s) => String(s).trim()).filter(Boolean);
-      if (typeof patch.enabled === 'boolean') runtime.accessPolicy.enabled = patch.enabled;
-      if (typeof patch.blockShellChaining === 'boolean') runtime.accessPolicy.blockShellChaining = patch.blockShellChaining;
+      const normalize = runtime.normalizeAccessPolicy;
+      if (normalize) {
+        runtime.accessPolicy = normalize({
+          ...runtime.accessPolicy,
+          ...patch,
+          commandRules: {
+            ...(runtime.accessPolicy?.commandRules || {}),
+            ...(patch.commandRules || {}),
+          },
+        });
+      } else {
+        if (Array.isArray(patch.allowedCommands)) runtime.accessPolicy.allowedCommands = patch.allowedCommands.map((s) => String(s).trim()).filter(Boolean);
+        if (typeof patch.enabled === 'boolean') runtime.accessPolicy.enabled = patch.enabled;
+        if (typeof patch.blockShellChaining === 'boolean') runtime.accessPolicy.blockShellChaining = patch.blockShellChaining;
+      }
       return { ok: true, accessPolicy: runtime.accessPolicy };
     },
 
