@@ -4,22 +4,27 @@ Aegis 是一个多角色协同安全取证与渗透测试智能体系统。所�
 
 ---
 
-## 1. 快速启动
+## 1. 快速启动（推荐网页端 GUI / 备用终端 TUI）
 
 在项目根目录下运行：
 
 ```bash
-# 模式 A：启动交互式终端界面（日常分析与演示）
+# 【推荐】模式 A：启动 DeepSeek Harness 插件化网页端 GUI（彻底解决终端窗口太小问题）
+./scripts/npm.sh run harness:web
+# 启动后复制终端打印的带 token 链接（如 http://127.0.0.1:3080/?token=...）在浏览器打开，
+# 点击网页右下角或会话顶栏的「🛡️ Aegis 安全控制台」按钮即可使用全部功能！
+
+# 模式 B：启动轻量级交互式终端界面（无浏览器环境备用）
 ./scripts/npm.sh start
 
-# 模式 B：启动界面并自动执行任务（适合基准实验评测，启动后无需触碰键盘，自动跑完并落盘）
+# 模式 C：命令行自动批处理模式（适合基准实验评测，启动后自动跑完并落盘）
 ./scripts/npm.sh start -- "Check http://10.10.20.15:8080 for web vulnerabilities and analyse ./logs/access.log"
 
-# 模式 C：恢复此前暂停或中断的历史任务
+# 模式 D：恢复此前暂停或中断的历史任务
 ./scripts/npm.sh start -- --resume runs/20261029-233723-aegis
 ```
 
-> **提示**：系统完全本地自包含，**无需在操作系统中单独安装全局 `pi`**。模型 API Key 保存在 `.runtime/pi-agent/auth.json` 中，绝不会随代码外泄。
+> **提示**：网页端 GUI 与终端界面共用同一套 `runs/<运行号>/` 证据黑板目录。DeepSeek Harness 的三大 Aegis 插件位于 `plugins/` 目录下（`aegis-access-control` 命令参数白名单插件、`aegis-gates` 准入/准出双门禁插件、`aegis-console` 网页控制台插件），启动时由 `scripts/harness-setup.mjs` 自动挂载。
 
 ---
 

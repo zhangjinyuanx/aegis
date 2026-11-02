@@ -1,0 +1,13 @@
+{
+  "name": "@aegis/dsh-plugin-access-control",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Aegis 命令与参数白名单访问控制插件（基于 DeepSeek Harness ctx.tools.guard）",
+  "type": "module",
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./package.json": "./package.json"
+  }
+}
+
