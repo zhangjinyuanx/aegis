@@ -1,13 +1,25 @@
 {
   "name": "@aegis/dsh-plugin-access-control",
   "version": "0.2.0",
-  "private": true,
-  "description": "Aegis 命令与参数白名单访问控制插件（基于 DeepSeek Harness ctx.tools.guard）",
+  "description": "通用命令与参数访问控制插件（支持白名单/黑名单、高危参数拦截与敏感路径保护）",
+  "icon": "./icon.svg",
   "type": "module",
   "main": "./index.mjs",
   "exports": {
     ".": "./index.mjs",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "index.mjs",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
   }
 }
-

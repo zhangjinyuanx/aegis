@@ -1,0 +1,45 @@
+- insert:
+    - id: aegis-access-control
+      name: '@aegis/dsh-plugin-access-control'
+      config:
+        enabled: true
+        mode: whitelist
+        blockShellChaining: true
+        allowedCommands:
+          - curl
+          - grep
+          - cat
+          - head
+          - tail
+          - wc
+          - ls
+          - jq
+          - awk
+          - sed
+          - echo
+          - git
+          - node
+          - npm
+        blockedCommands:
+          - sudo
+          - su
+          - rm
+          - mkfs
+          - dd
+          - shutdown
+          - reboot
+          - chmod
+          - chown
+        blockedArgPatterns:
+          - 'rm\s+-[rf]+\s+/'
+          - 'git\s+push\s+--force'
+          - 'chmod\s+777'
+        allowedHosts: []
+        forbiddenPaths:
+          - /etc/shadow
+          - /etc/passwd
+          - .credentials.yaml
+          - auth.json
+          - .ssh
+          - .env
+

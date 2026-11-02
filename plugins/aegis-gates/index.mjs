@@ -435,4 +435,3 @@ function createRuntimeActions(ctx, runtime) {
   };
 }
 
-export default { name, inject, apply };

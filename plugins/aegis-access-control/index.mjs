@@ -9,9 +9,10 @@
 export const name = 'aegis-access-control';
 export const inject = ['tools'];
 
-// 默认安全策略：命令白名单、禁止危险拼接符、敏感路径黑名单、授权靶场范围
+// 默认安全策略：同时支持严格白名单模式（适合安全测试/受控沙箱）与高危黑名单模式（适合日常写代码/运维）
 export const DEFAULT_ACCESS_POLICY = {
   enabled: true,
+  mode: 'whitelist', // 'whitelist'（仅放行 allowedCommands）| 'blacklist'（放行常规命令，仅拦截 blockedCommands）
   blockShellChaining: true,
   allowedCommands: [
     'curl',
@@ -26,20 +27,37 @@ export const DEFAULT_ACCESS_POLICY = {
     'sed',
     'echo',
   ],
-  allowedHosts: ['127.0.0.1', 'localhost'],
+  blockedCommands: [
+    'sudo',
+    'su',
+    'rm',
+    'mkfs',
+    'dd',
+    'shutdown',
+    'reboot',
+    'chmod',
+    'chown',
+  ],
+  blockedArgPatterns: [
+    'rm\\s+-[rf]+\\s+/',
+    'git\\s+push\\s+--force',
+    'chmod\\s+777',
+  ],
+  allowedHosts: ['127.0.0.1', 'localhost'], // 传空数组 [] 则不限制访问域名
   forbiddenPaths: [
     '/etc/shadow',
     '/etc/passwd',
     '.credentials.yaml',
     'auth.json',
     '.ssh',
+    '.env',
   ],
 };
 
 /**
- * 校验单条命令与参数是否符合白名单访问控制策略
+ * 校验单条命令与参数是否符合访问控制策略
  * @param {string} rawCommand 待执行的命令行字符串
- * @param {object} policy 当前生效的白名单策略
+ * @param {object} policy 当前生效的访问控制策略
  * @returns {{ allowed: boolean, bin: string, rule: string, reason: string }}
  */
 export function evaluateCommandAccess(rawCommand, policy = DEFAULT_ACCESS_POLICY) {
@@ -75,18 +93,46 @@ export function evaluateCommandAccess(rawCommand, policy = DEFAULT_ACCESS_POLICY
     };
   }
 
-  // 规则 2：命令白名单检查
-  const whitelist = new Set(policy.allowedCommands || DEFAULT_ACCESS_POLICY.allowedCommands);
-  if (!whitelist.has(bin)) {
-    return {
-      allowed: false,
-      bin,
-      rule: 'COMMAND_NOT_IN_WHITELIST',
-      reason: `访问控制拦截：命令 "${bin}" 不在白名单中（仅允许: ${[...whitelist].join(', ')}）`,
-    };
+  // 规则 2：命令白名单 / 黑名单检查
+  const mode = policy.mode || 'whitelist';
+  if (mode === 'blacklist') {
+    const blacklist = new Set(policy.blockedCommands || DEFAULT_ACCESS_POLICY.blockedCommands);
+    if (blacklist.has(bin)) {
+      return {
+        allowed: false,
+        bin,
+        rule: 'COMMAND_IN_BLACKLIST',
+        reason: `访问控制拦截：命令 "${bin}" 属于高危黑名单命令（禁止执行: ${[...blacklist].join(', ')}）`,
+      };
+    }
+  } else {
+    const whitelist = new Set(policy.allowedCommands || DEFAULT_ACCESS_POLICY.allowedCommands);
+    if (!whitelist.has(bin)) {
+      return {
+        allowed: false,
+        bin,
+        rule: 'COMMAND_NOT_IN_WHITELIST',
+        reason: `访问控制拦截：命令 "${bin}" 不在白名单中（仅允许: ${[...whitelist].join(', ')}）`,
+      };
+    }
   }
 
-  // 规则 3：敏感系统路径与凭证文件保护
+  // 规则 3：危险子命令与参数正则拦截（例如 git push --force、rm -rf / 等）
+  for (const pattern of policy.blockedArgPatterns || DEFAULT_ACCESS_POLICY.blockedArgPatterns || []) {
+    try {
+      const regex = new RegExp(pattern, 'i');
+      if (regex.test(cmdLine)) {
+        return {
+          allowed: false,
+          bin,
+          rule: 'DANGEROUS_ARG_BLOCKED',
+          reason: `访问控制拦截：命令参数命中高危规则 /${pattern}/ -> "${cmdLine}"`,
+        };
+      }
+    } catch {}
+  }
+
+  // 规则 4：敏感系统路径与凭证文件保护
   for (const sensitive of policy.forbiddenPaths || DEFAULT_ACCESS_POLICY.forbiddenPaths) {
     if (cmdLine.includes(sensitive)) {
       return {
@@ -98,27 +144,30 @@ export function evaluateCommandAccess(rawCommand, policy = DEFAULT_ACCESS_POLICY
     }
   }
 
-  // 规则 4：网络请求目标范围白名单（仅允许访问本地授权靶场）
-  const urlMatches = cmdLine.match(/https?:\/\/([^\s/:]+)/gi) || [];
-  const allowedHosts = new Set(policy.allowedHosts || DEFAULT_ACCESS_POLICY.allowedHosts);
-  for (const rawUrl of urlMatches) {
-    try {
-      const parsed = new URL(rawUrl);
-      if (!allowedHosts.has(parsed.hostname)) {
+  // 规则 5：网络请求目标主机范围检查（当 allowedHosts 非空时生效；传 [] 则不限制域名）
+  const hostList = policy.allowedHosts ?? DEFAULT_ACCESS_POLICY.allowedHosts;
+  if (Array.isArray(hostList) && hostList.length > 0) {
+    const urlMatches = cmdLine.match(/https?:\/\/([^\s/:]+)/gi) || [];
+    const allowedHosts = new Set(hostList);
+    for (const rawUrl of urlMatches) {
+      try {
+        const parsed = new URL(rawUrl);
+        if (!allowedHosts.has(parsed.hostname)) {
+          return {
+            allowed: false,
+            bin,
+            rule: 'OUT_OF_SCOPE_TARGET',
+            reason: `访问控制拦截：目标主机 "${parsed.hostname}" 超出允许范围（仅允许: ${[...allowedHosts].join(', ')}）`,
+          };
+        }
+      } catch {
         return {
           allowed: false,
           bin,
-          rule: 'OUT_OF_SCOPE_TARGET',
-          reason: `访问控制拦截：目标主机 "${parsed.hostname}" 超出授权靶场范围（仅允许: ${[...allowedHosts].join(', ')}）`,
+          rule: 'MALFORMED_TARGET_URL',
+          reason: `访问控制拦截：无法解析的目标 URL "${rawUrl}"`,
         };
       }
-    } catch {
-      return {
-        allowed: false,
-        bin,
-        rule: 'MALFORMED_TARGET_URL',
-        reason: `访问控制拦截：无法解析的目标 URL "${rawUrl}"`,
-      };
     }
   }
 
@@ -126,7 +175,7 @@ export function evaluateCommandAccess(rawCommand, policy = DEFAULT_ACCESS_POLICY
     allowed: true,
     bin,
     rule: 'WHITELIST_PASS',
-    reason: `白名单校验通过：命令 "${bin}" 及参数符合授权范围`,
+    reason: `访问控制校验通过：命令 "${bin}" 及参数符合安全策略`,
   };
 }
 
@@ -135,9 +184,11 @@ export function apply(ctx, config = {}) {
   runtime.accessPolicy = {
     ...DEFAULT_ACCESS_POLICY,
     ...config,
-    allowedCommands: [...(config.allowedCommands || DEFAULT_ACCESS_POLICY.allowedCommands)],
-    allowedHosts: [...(config.allowedHosts || DEFAULT_ACCESS_POLICY.allowedHosts)],
-    forbiddenPaths: [...(config.forbiddenPaths || DEFAULT_ACCESS_POLICY.forbiddenPaths)],
+    allowedCommands: [...(config.allowedCommands ?? DEFAULT_ACCESS_POLICY.allowedCommands)],
+    blockedCommands: [...(config.blockedCommands ?? DEFAULT_ACCESS_POLICY.blockedCommands)],
+    blockedArgPatterns: [...(config.blockedArgPatterns ?? DEFAULT_ACCESS_POLICY.blockedArgPatterns)],
+    allowedHosts: [...(config.allowedHosts ?? DEFAULT_ACCESS_POLICY.allowedHosts)],
+    forbiddenPaths: [...(config.forbiddenPaths ?? DEFAULT_ACCESS_POLICY.forbiddenPaths)],
   };
   runtime.accessAuditLog ??= [];
   runtime.evaluateCommandAccess = (cmd) => evaluateCommandAccess(cmd, runtime.accessPolicy);
@@ -232,4 +283,3 @@ export function apply(ctx, config = {}) {
   });
 }
 
-export default { name, inject, apply, evaluateCommandAccess, DEFAULT_ACCESS_POLICY };

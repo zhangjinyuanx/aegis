@@ -161,4 +161,3 @@ export function apply(ctx) {
   });
 }
 
-export default { name, inject, apply };

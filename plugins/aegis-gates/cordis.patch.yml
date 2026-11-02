@@ -1,0 +1,5 @@
+- insert:
+    - id: aegis-gates
+      name: '@aegis/dsh-plugin-gates'
+      config: {}
+
