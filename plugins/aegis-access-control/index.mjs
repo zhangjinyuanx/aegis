@@ -601,4 +601,88 @@ export function apply(ctx, config = {}) {
 
     return undefined;
   });
+
+  // 4. 自带独立 Web/Desktop GUI 后端接口（当运行在 Web 或 Desktop 模式且存在 webServer 服务时自动挂载）
+  ctx.inject(['webServer'], (webCtx) => {
+    const sendJson = (res, data, status = 200) => {
+      res.writeHead(status, {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+      });
+      res.end(JSON.stringify(data));
+    };
+
+    const readJson = async (req) => {
+      let body = '';
+      for await (const chunk of req) {
+        body += chunk;
+        if (body.length > 256 * 1024) throw new Error('Body too large');
+      }
+      return body ? JSON.parse(body) : {};
+    };
+
+    webCtx.webServer.register({
+      kind: 'prefix',
+      path: '/aegis-acl-api',
+      handler: async (req, res) => {
+        try {
+          const parsedUrl = new URL(req.url ?? '/aegis-acl-api/state', 'http://127.0.0.1');
+          const subPath = parsedUrl.pathname.replace(/^\/aegis-acl-api/, '') || '/state';
+
+          if (req.method === 'GET' && subPath === '/state') {
+            return sendJson(res, {
+              ok: true,
+              accessPolicy: runtime.accessPolicy,
+              accessAuditLog: runtime.accessAuditLog || [],
+            });
+          }
+
+          if (req.method === 'POST' && subPath === '/action') {
+            const body = await readJson(req);
+            const action = body.action;
+
+            if (action === 'update_policy') {
+              const patch = body.policy || {};
+              runtime.accessPolicy = normalizeAccessPolicy({
+                ...runtime.accessPolicy,
+                ...patch,
+                commandRules: {
+                  ...(runtime.accessPolicy?.commandRules || {}),
+                  ...(patch.commandRules || {}),
+                },
+              });
+              return sendJson(res, { ok: true, accessPolicy: runtime.accessPolicy });
+            }
+
+            if (action === 'test_command') {
+              const cmd = String(body.command ?? '');
+              const verdict = evaluateCommandAccess(cmd, runtime.accessPolicy);
+              const row = recordAudit({
+                role: 'ui-tester',
+                taskId: 'ACL-UI',
+                tool: 'bash',
+                command: cmd,
+                bin: verdict.bin,
+                decision: verdict.allowed ? 'ALLOW' : 'DENY',
+                rule: verdict.rule,
+                reason: verdict.reason,
+              });
+              return sendJson(res, { ok: true, verdict, auditRecord: row });
+            }
+
+            if (action === 'clear_audit') {
+              runtime.accessAuditLog = [];
+              return sendJson(res, { ok: true });
+            }
+
+            return sendJson(res, { ok: false, message: `Unknown action: ${action}` }, 400);
+          }
+
+          return sendJson(res, { ok: false, message: 'Not Found' }, 404);
+        } catch (err) {
+          return sendJson(res, { ok: false, message: err.message }, 500);
+        }
+      },
+    });
+  });
 }
