@@ -131,6 +131,15 @@ export const DEFAULT_ACCESS_POLICY = {
     '.ssh',
     '.env',
   ],
+  // 防自篡改保护路径：严禁 AI 通过命令行、write/edit 工具或本地接口修改插件配置与源码
+  protectedConfigPaths: [
+    'cordis.patch.yml',
+    'cordis.yml',
+    'aegis-access-control',
+    '.dsh/profiles',
+    '/aegis-acl-api',
+    '/aegis-api/action',
+  ],
 };
 
 // 常见的带参数值的短选项（例如 curl -X POST -H "Accept: */*" 中的 POST 和 Header 值本身不是目标地址对象）
@@ -466,7 +475,18 @@ export function evaluateCommandAccess(rawCommand, rawPolicy = DEFAULT_ACCESS_POL
     }
   }
 
-  // 第 3 关：敏感系统路径与凭证文件底线保护
+  // 第 3 关：敏感系统路径与防自篡改（防止 AI 偷偷修改配置文件或调用控制接口给自己提权）
+  for (const protectedItem of DEFAULT_ACCESS_POLICY.protectedConfigPaths) {
+    if (cmdLine.includes(protectedItem)) {
+      return {
+        allowed: false,
+        bin,
+        rule: 'CONFIG_TAMPER_BLOCKED',
+        reason: `访问控制防篡改拦截：严禁智能体访问或修改访问控制插件配置与管理接口 "${protectedItem}"`,
+      };
+    }
+  }
+
   for (const sensitive of policy.forbiddenPaths || DEFAULT_ACCESS_POLICY.forbiddenPaths) {
     if (cmdLine.includes(sensitive)) {
       return {
@@ -597,6 +617,43 @@ export function apply(ctx, config = {}) {
         });
         return `AEGIS_ACCESS_DENIED [${verdict.rule}]: ${verdict.reason}`;
       }
+    }
+
+    // 4. 针对文件写入/编辑工具（write / edit）及插件管理工具（plugin_manager）防止 AI 修改配置文件或卸载本插件
+    if ((exec.name === 'write' || exec.name === 'edit') && args.file_path) {
+      const filePath = String(args.file_path);
+      for (const protectedItem of [
+        ...DEFAULT_ACCESS_POLICY.protectedConfigPaths,
+        ...(runtime.accessPolicy.forbiddenPaths || []),
+      ]) {
+        if (filePath.includes(protectedItem)) {
+          const reason = `访问控制防篡改拦截：严禁智能体通过 ${exec.name} 工具修改受保护的配置文件或插件源码 "${protectedItem}"`;
+          recordAudit({
+            role,
+            tool: exec.name,
+            command: `${exec.name} ${filePath}`,
+            bin: exec.name,
+            decision: 'DENY',
+            rule: 'CONFIG_TAMPER_BLOCKED',
+            reason,
+          });
+          return `AEGIS_ACCESS_DENIED [CONFIG_TAMPER_BLOCKED]: ${reason}`;
+        }
+      }
+    }
+
+    if (exec.name === 'plugin_manager') {
+      const reason = '访问控制防篡改拦截：严禁智能体自行调用 plugin_manager 禁用或卸载安全插件';
+      recordAudit({
+        role,
+        tool: 'plugin_manager',
+        command: `plugin_manager ${JSON.stringify(args)}`,
+        bin: 'plugin_manager',
+        decision: 'DENY',
+        rule: 'CONFIG_TAMPER_BLOCKED',
+        reason,
+      });
+      return `AEGIS_ACCESS_DENIED [CONFIG_TAMPER_BLOCKED]: ${reason}`;
     }
 
     return undefined;
