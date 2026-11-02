@@ -549,25 +549,15 @@ window.__ModuleLoader__.load({
     }
 
     function HeaderTriggerButton() {
-      const [open, setOpen] = useState(false);
-
       return h(
-        React.Fragment,
-        null,
-        h("style", null, STYLE_TEXT),
-        h(
-          "button",
-          {
-            type: "button",
-            className: "acl-ui-btn",
-            onClick: () => setOpen(true),
-            title: "打开命令与参数访问控制配置面板",
-          },
-          "🛡️ 访问控制策略"
-        ),
-        open && typeof document !== "undefined"
-          ? ReactDOM.createPortal(h(AccessControlModal, { onClose: () => setOpen(false) }), document.body)
-          : null
+        "button",
+        {
+          type: "button",
+          className: "acl-ui-btn",
+          onClick: () => window.dispatchEvent(new CustomEvent("aegis-acl:open")),
+          title: "打开命令与参数访问控制配置面板",
+        },
+        "🛡️ 访问控制策略"
       );
     }
 
@@ -581,6 +571,12 @@ window.__ModuleLoader__.load({
 
       function FloatingLauncher() {
         const [open, setOpen] = useState(false);
+        useEffect(() => {
+          const handler = () => setOpen(true);
+          window.addEventListener("aegis-acl:open", handler);
+          return () => window.removeEventListener("aegis-acl:open", handler);
+        }, []);
+
         return h(
           React.Fragment,
           null,
