@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {AegisStateStore} from '../state/store.mjs';
-import {generateRunReport} from '../report/generator.mjs';
+import {AegisStateStore} from '../../../../../src/state/store.mjs';
+import {generateRunReport} from '../../../../../src/report/generator.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 export async function createWebServer({rootDir=path.resolve(here,'../..'), controllerFactory}={}) {
   let store = new AegisStateStore({rootDir,runId:randomUUID()});

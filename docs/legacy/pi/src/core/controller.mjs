@@ -13,10 +13,10 @@ import {
   createEventBus,
 } from '@earendil-works/pi-coding-agent';
 import { setupPi, root as aegisRoot, agentDir as defaultAgentDir } from '../../scripts/pi-setup.mjs';
-import { verifyAdmission, verifyAcceptance, unlockReadyTasks } from './gates.mjs';
-import { TaskMonitor, reconcileBeforeResume } from './monitor.mjs';
-import { startAuthorizedLabFixture } from './lab-fixture.mjs';
-import { generateRunReport } from '../report/generator.mjs';
+import { verifyAdmission, verifyAcceptance, unlockReadyTasks } from '../../../../../src/core/gates.mjs';
+import { TaskMonitor, reconcileBeforeResume } from '../../../../../src/core/monitor.mjs';
+import { startAuthorizedLabFixture } from '../../../../../src/core/lab-fixture.mjs';
+import { generateRunReport } from '../../../../../src/report/generator.mjs';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
