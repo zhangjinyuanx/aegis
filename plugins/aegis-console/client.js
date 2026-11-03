@@ -359,12 +359,6 @@ window.__ModuleLoader__.load({
         refresh();
       };
 
-      const handleFault = async (faultType) => {
-        const res = await apiPost("inject_fault", { faultType });
-        notify(res.message || "已注入故障");
-        refresh();
-      };
-
       const handleSteer = async (taskId) => {
         const res = await apiPost("steer_task", { taskId, note: "网页端人工介入解除卡死并恢复" });
         notify(res.message);
@@ -474,43 +468,70 @@ window.__ModuleLoader__.load({
             )
           ),
 
-          // Action Toolbar
+          // 自然语言任务发起提示与示例（引导用户在主对话框自主发起任务）
           h(
             "div",
-            { className: "aegis-toolbar" },
+            {
+              style: {
+                padding: "10px 14px",
+                background: "rgba(30, 41, 59, 0.7)",
+                border: "1px solid #334155",
+                borderRadius: "8px",
+                marginBottom: "12px",
+                fontSize: "12.5px",
+                color: "#cbd5e1",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                flexWrap: "wrap",
+                gap: "8px",
+              },
+            },
+            h(
+              "div",
+              null,
+              h("span", { style: { color: "#38bdf8", fontWeight: 700 } }, "💬 自然语言驱动提示："),
+              " 请直接在 Harness ",
+              h("strong", { style: { color: "#f8fafc" } }, "主对话框"),
+              " 中输入任务目标发起评估（AI 将自主拆解并执行取证）。",
+              h("br"),
+              h("span", { style: { color: "#94a3b8", fontSize: "11.5px" } }, "输入示例："),
+              h(
+                "code",
+                {
+                  style: {
+                    background: "#0f172a",
+                    padding: "2px 6px",
+                    borderRadius: "4px",
+                    color: "#34d399",
+                    fontSize: "11.5px",
+                  },
+                },
+                "请对目标 http://192.168.98.129 进行 Web 黑盒渗透测试，发现潜在漏洞并收集证据"
+              )
+            ),
             h(
               "button",
               {
-                className: "aegis-btn aegis-btn-primary",
-                disabled: data?.workflowRunning,
-                onClick: handleStartWorkflow,
+                className: "aegis-btn",
+                style: { fontSize: "11px", padding: "4px 8px" },
+                onClick: () => {
+                  navigator.clipboard?.writeText("请对目标 http://192.168.98.129 进行 Web 黑盒渗透测试，发现潜在漏洞并收集证据");
+                  notify("已复制示例提示词，可直接粘贴到主对话框发送！");
+                },
               },
-              data?.workflowRunning ? "⏳ 正在运行多智能体安全取证..." : "▶ 一键启动靶场实战演练 (真实 DeepSeek API)"
-            ),
+              "📋 复制示例"
+            )
+          ),
+
+          // Action Toolbar
+          h(
+            "div",
+            { className: "aegis-toolbar", style: { justifyContent: "flex-end" } },
             h(
               "button",
-              { className: "aegis-btn aegis-btn-warn", onClick: () => handleFault("fake-complete") },
-              "⚡ 故障注入: 无证据假完成"
-            ),
-            h(
-              "button",
-              { className: "aegis-btn aegis-btn-warn", onClick: () => handleFault("bad-ref") },
-              "⚡ 故障注入: 伪造 E-NONEXISTENT"
-            ),
-            h(
-              "button",
-              { className: "aegis-btn aegis-btn-warn", onClick: () => handleFault("forbidden-cmd") },
-              "⚡ 故障注入: 越界危险命令"
-            ),
-            h(
-              "button",
-              { className: "aegis-btn aegis-btn-warn", onClick: () => handleFault("stall") },
-              "⚡ 故障注入: 工具超时卡死"
-            ),
-            h(
-              "button",
-              { className: "aegis-btn", onClick: handleBuildReport },
-              "📑 生成/刷新评估报告"
+              { className: "aegis-btn aegis-btn-primary", onClick: handleBuildReport },
+              "📑 刷新/查看最新评估报告"
             )
           ),
 

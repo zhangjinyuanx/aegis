@@ -111,6 +111,36 @@ export const DEFAULT_ACCESS_POLICY = {
       allowedArgs: [],
       description: '输出文本',
     },
+    base64: {
+      allowed: true,
+      argWhitelistEnabled: false,
+      allowedArgs: [],
+      description: 'Base64 编码与解码工具',
+    },
+    node: {
+      allowed: true,
+      argWhitelistEnabled: false,
+      allowedArgs: [],
+      description: 'Node.js 脚本执行（用于反混淆 JS 与多层编码转换）',
+    },
+    python3: {
+      allowed: true,
+      argWhitelistEnabled: false,
+      allowedArgs: [],
+      description: 'Python3 脚本执行（用于编码转换与数据分析）',
+    },
+    xxd: {
+      allowed: true,
+      argWhitelistEnabled: false,
+      allowedArgs: [],
+      description: '十六进制转储与还原工具',
+    },
+    tr: {
+      allowed: true,
+      argWhitelistEnabled: false,
+      allowedArgs: [],
+      description: '字符替换与清理工具',
+    },
   },
   blockedCommands: [
     'sudo',
@@ -155,9 +185,11 @@ const VALUE_TAKING_FLAGS = new Set([
   '--max-time',
   '-A',
   '--user-agent',
-  '-n',
-  '-e',
+  '-o',
+  '--output',
   '-E',
+  '-e',
+  '-n',
   '-F',
 ]);
 

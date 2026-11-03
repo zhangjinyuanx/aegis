@@ -115,10 +115,6 @@ export function apply(ctx) {
             const result = await actions.updateAccessPolicy(body.policy || {});
             return sendJson(res, result);
           }
-          if (action === 'inject_fault') {
-            const result = await actions.injectFault(body.faultType);
-            return sendJson(res, result);
-          }
           if (action === 'steer_task') {
             const result = await actions.steerTask(body.taskId, body.note);
             return sendJson(res, result);

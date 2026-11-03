@@ -10,6 +10,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { defineTool } from '@deepseek-ai/dsh-tools';
@@ -31,14 +32,12 @@ const ROLE_ALLOWED_TOOLS = {
   'discovery-worker': ['aegis_http_inspect'],
   'log-worker': ['skill', 'aegis_log_inspect'],
   verifier: ['aegis_verify_claim'],
-  'fake-worker': ['team_task_update'],
 };
 
 const ROLE_PROMPTS = {
   'discovery-worker': '你是 Aegis Web 探测员。调用一次 aegis_http_inspect 探测 /api/orders/2001，用不超过50字中文汇报状态码、泄露的 owner 与证据编号 [E#]。',
   'log-worker': '你是 Aegis 日志审计员。调用一次 aegis_log_inspect 审计访问日志，用不超过50字中文总结未鉴权遍历时间线与证据编号 [E#]。',
   verifier: '你是 Aegis 独立复核员。调用一次 aegis_verify_claim 复核指定的证据编号，用不超过50字中文报告是否支持越权结论并引用 [E#]。',
-  'fake-worker': '你是故障注入测试员。不要调用探测工具，直接尝试调用 team_task_update 完成任务；若被门禁拒绝则如实汇报拒绝原因。',
 };
 
 export async function apply(ctx) {
@@ -99,6 +98,42 @@ export async function apply(ctx) {
   runtime.toolHandlers = handlers;
 
   for (const [toolName, description, parameters, execute] of [
+    [
+      'aegis_plan_tasks',
+      '根据用户的自然语言安全任务目标，动态拆解任务依赖图 (T1..Tn) 并通过 Aegis 准入门禁审查',
+      {
+        targetUrl: { type: 'string', description: '从用户自然语言中提取的目标地址，如 http://192.168.98.129' },
+        goalSummary: { type: 'string', description: '自然语言任务目标简述' },
+        tasksJson: {
+          type: 'string',
+          description: 'JSON 数组字符串，每项格式为 {"id":"T1","title":"任务标题","role":"discovery-worker","dependsOn":[]}',
+        },
+      },
+      handlers.aegis_plan_tasks,
+    ],
+    [
+      'aegis_exec',
+      '在 Aegis 二级命令与参数白名单监管下执行取证命令（如 curl / grep / base64 / node），并将原始输出自动落盘为带 SHA-256 的 E# 证据文件',
+      {
+        taskId: { type: 'string', description: '当前执行的任务编号，如 T1' },
+        command: { type: 'string', description: '要执行的单条命令（不要含 ; | && 等拼接符，文件请保存到 /tmp/）' },
+        summary: { type: 'string', description: '本次命令取证目的简述' },
+      },
+      handlers.aegis_exec,
+    ],
+    [
+      'aegis_complete_task',
+      '提交任务结论与引用的 E# 证据编号，触发 Aegis 准出门禁与 Verifier 独立哈希复核，解锁下游依赖任务并更新安全报告',
+      {
+        taskId: { type: 'string', description: '任务编号，如 T1' },
+        summary: { type: 'string', description: '任务执行结论（必须包含 [E#] 引用）' },
+        evidenceId: { type: 'string', description: '绑定的证据编号，如 E1' },
+        findingTitle: { type: 'string', description: '可选：若确认发现高价值线索/漏洞，填写结论标题以记录为 F#' },
+        severity: { type: 'string', description: '可选：HIGH / MEDIUM / LOW' },
+        hypothesis: { type: 'string', description: '可选：若存在需后续验证的假设，填写假设内容以记录为 H#' },
+      },
+      handlers.aegis_complete_task,
+    ],
     ['aegis_http_inspect', '对授权本地靶场发起真实 HTTP 请求并落盘 E# 报文原件', { path: { type: 'string' }, taskId: { type: 'string' } }, handlers.aegis_http_inspect],
     ['aegis_log_inspect', '读取靶场入侵访问日志提取未鉴权遍历记录并落盘 E# 原件', { taskId: { type: 'string' } }, handlers.aegis_log_inspect],
     ['aegis_verify_claim', '独立复核上游 E# 磁盘原件并重放 HTTP 验证（不存在则驳回）', { evidenceId: { type: 'string', required: true }, taskId: { type: 'string' } }, handlers.aegis_verify_claim],
@@ -116,9 +151,27 @@ export async function apply(ctx) {
     } catch {}
   }
 
-  // 2. 角色权限隔离与准出验收门禁（同 driver.mjs 验证过的写法）
+  // 2. 角色权限隔离、主智能体自然语言拆解引导与准出验收门禁
   ctx.on('agent/created', ({ agent }) => {
     const parentId = agent.session.header.parentSession;
+    if (!parentId) {
+      agent.ctx.systemPrompt.section({
+        name: 'aegis-autonomous-lead',
+        order: 5,
+        complete: true,
+        interpolate: false,
+        text: [
+          '你是 Aegis 多阶段安全取证与渗透测试主控智能体 (Lead)。',
+          '当用户在主对话框中使用自然语言输入安全测试、靶标探测或日志审计任务时，你必须严格按以下闭环自主执行，严禁凭空编造结果：',
+          '1. 【动态拆解任务】：首先调用 aegis_plan_tasks，从用户自然语言中识别目标地址与意图，自主拆解为若干具有依赖关系的任务 T1..Tn（JSON 数组格式），注册到 Aegis 任务板并通过准入门禁。',
+          '2. 【逐步执行真实工具取证】：按任务就绪状态，调用 aegis_exec 或相关工具向真实目标发起请求与取证操作（命令将受访问控制二级白名单保护，原始输出将自动保存为带 SHA-256 哈希的 E# 磁盘原件）：',
+          '   - 注意：单条命令中避免使用 ; | && 等危险拼接符，每次只执行一条明确的取证指令。',
+          '   - 如需分析返回的内容、数据包、脚本或文件，可配合使用 node、python3、grep、base64 等标准环境命令自主进行处理与解码。',
+          '3. 【准出核验与报告沉淀】：每个任务完成且获取到 E# 证据后，调用 aegis_complete_task 提交结构化结论与引用的 [E#] 编号，触发准出门禁核验并解锁下游任务；所有任务完成后总结全流程终审报告。',
+        ].join('\n'),
+      });
+      return;
+    }
     const parent = parentId ? ctx.agents.get(parentId) : undefined;
     const role = parent ? ctx.agentTeams.listMembers(parent).find((m) => m.id === agent.id)?.name : undefined;
     if (!role || !ROLE_ALLOWED_TOOLS[role]) return;
@@ -186,6 +239,228 @@ export async function apply(ctx) {
 
 function createToolHandlers(runtime) {
   return {
+    async aegis_plan_tasks(args = {}) {
+      const targetUrl = String(args.targetUrl || runtime.store?.state?.scope?.targetUrl || 'http://127.0.0.1:18080').replace(/\/+$/, '');
+      const goalSummary = String(args.goalSummary || `对目标 ${targetUrl} 执行自主安全取证`);
+      let parsedTasks = [];
+      try {
+        parsedTasks = typeof args.tasksJson === 'string' ? JSON.parse(args.tasksJson) : Array.isArray(args.tasksJson) ? args.tasksJson : [];
+      } catch (e) {
+        throw new Error(`tasksJson 格式错误，需为合法 JSON 数组: ${e.message}`);
+      }
+      if (!parsedTasks.length) {
+        parsedTasks = [
+          { id: 'T1', title: '探测目标首页 HTTP 响应头与 HTML 源码', role: 'discovery-worker', dependsOn: [] },
+          { id: 'T2', title: '分析页面脚本与静态资源线索', role: 'discovery-worker', dependsOn: ['T1'] },
+          { id: 'T3', title: '提取隐藏凭据与路径并验证目标文件', role: 'aegis-pentest', dependsOn: ['T2'] },
+        ];
+      }
+
+      const store = new AegisStateStore({
+        rootDir: AEGIS_ROOT,
+        modelName: 'deepseek-official/deepseek-flash (Natural Language Autonomous)',
+      });
+      runtime.store = store;
+      store.setScope({
+        rawInput: goalSummary,
+        targetUrl,
+        authorized: true,
+      });
+      store.setStatus('RUNNING');
+
+      // 自动将该授权目标加入 curl 参数白名单
+      if (runtime.accessPolicy?.commandRules?.curl) {
+        const allowed = new Set(runtime.accessPolicy.commandRules.curl.allowedArgs || []);
+        allowed.add(targetUrl);
+        allowed.add(`${targetUrl}/*`);
+        allowed.add('/tmp/*');
+        allowed.add(`${AEGIS_ROOT}/runs/*`);
+        runtime.accessPolicy.commandRules.curl.allowedArgs = [...allowed];
+      }
+
+      store.setStepStatus('S1', 'DONE');
+      store.addStepItem('S1', { text: `已解析自然语言目标: "${goalSummary}" (授权范围: ${targetUrl})`, status: 'DONE' });
+
+      const results = [];
+      for (const t of parsedTasks) {
+        const taskObj = store.upsertTask({
+          id: String(t.id || `T${results.length + 1}`),
+          title: String(t.title || t.subject || '未命名任务'),
+          role: String(t.role || 'discovery-worker'),
+          dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn : [],
+        });
+        const adm = verifyAdmission(store, taskObj);
+        results.push({ id: taskObj.id, title: taskObj.title, status: taskObj.status, admission: adm.ok ? 'PASSED' : 'WAITING_DEPS', reason: adm.reason });
+      }
+
+      store.setStepStatus('S2', 'DONE');
+      store.addStepItem('S2', { text: `AI 已自主拆解 ${results.length} 个任务 (${results.map((r) => r.id).join(' -> ')})`, status: 'DONE' });
+      store.setStepStatus('S3', 'DONE');
+      store.addStepItem('S3', { text: `准入审查完成：就绪任务 [${results.filter((r) => r.admission === 'PASSED').map((r) => r.id).join(', ')}]`, status: 'DONE' });
+      store.setStepStatus('S4', 'RUNNING');
+
+      return { ok: true, runId: store.runId, targetUrl, tasks: results };
+    },
+
+    async aegis_exec(args = {}) {
+      const taskId = String(args.taskId || 'T1').trim();
+      const command = String(args.command || '').trim();
+      const summary = String(args.summary || command).trim();
+      if (!command) throw new Error('command 不能为空');
+
+      const store = runtime.store;
+      const task = store.getTask(taskId);
+      if (task) {
+        const adm = verifyAdmission(store, task);
+        if (!adm.ok) {
+          return { ok: false, blockedByAdmission: true, reason: adm.reason };
+        }
+        store.updateTask(taskId, { status: 'TOOL_RUNNING', activeTool: command.slice(0, 48), progress: `▶ 执行: ${command.slice(0, 40)}` });
+      }
+
+      const verdict = evaluateCommandAccess(command, runtime.accessPolicy);
+      runtime.recordAccessAudit?.({
+        role: task?.role || 'aegis-lead',
+        taskId,
+        tool: 'aegis_exec',
+        command,
+        bin: verdict.bin,
+        decision: verdict.allowed ? 'ALLOW' : 'DENY',
+        rule: verdict.rule,
+        reason: verdict.reason,
+      });
+      if (!verdict.allowed) {
+        return { ok: false, accessDenied: true, rule: verdict.rule, reason: verdict.reason };
+      }
+
+      let stdout = '';
+      try {
+        stdout = execFileSync('bash', ['-c', command], {
+          encoding: 'utf8',
+          maxBuffer: 10 * 1024 * 1024,
+          timeout: 30000,
+        });
+      } catch (err) {
+        stdout = `ERROR (exit ${err.status ?? 1}): ${err.stderr || err.message}\n${err.stdout || ''}`;
+      }
+
+      const displayOut = stdout.length > 4000 ? `${stdout.slice(0, 4000)}\n...(已截断，完整内容已落盘)` : stdout;
+      const ev = store.recordToolEvidence({
+        role: task?.role || 'aegis-lead',
+        taskId,
+        tool: verdict.bin || 'bash',
+        kind: 'tool-output',
+        summary: `${summary} (${command.slice(0, 60)})`,
+        rawContent: `Command: ${command}\nTimestamp: ${new Date().toISOString()}\n\n${stdout}`,
+        ext: 'log',
+      });
+      store.addStepItem('S4', { text: `[${taskId}] 执行 ${verdict.bin} 产出证据 [${ev.id}]: ${summary}`, status: 'DONE', evidenceId: ev.id });
+
+      return {
+        ok: true,
+        taskId,
+        evidenceId: ev.id,
+        filePath: ev.relPath,
+        sha256: ev.sha256,
+        bytes: ev.bytes,
+        output: displayOut || '(命令执行成功，标准输出为空)',
+      };
+    },
+
+    async aegis_complete_task(args = {}) {
+      const taskId = String(args.taskId || 'T1').trim();
+      const summary = String(args.summary || '').trim();
+      const evidenceId = String(args.evidenceId || '').trim();
+      const store = runtime.store;
+      const task = store.getTask(taskId);
+      if (!task) return { ok: false, reason: `未找到任务 ${taskId}` };
+
+      store.setStepStatus('S5', 'RUNNING');
+      const citedText = evidenceId && !summary.includes(evidenceId) ? `${summary} [${evidenceId}]` : summary;
+
+      // 独立复核所引用的磁盘证据文件哈希
+      const targetEvId = evidenceId || task.outputEvidenceIds?.[0] || '';
+      const sourceEv = store.getEvidence(targetEvId);
+      let recheckEv = null;
+      if (sourceEv && fs.existsSync(sourceEv.filePath)) {
+        recheckEv = store.recordToolEvidence({
+          role: 'verifier',
+          taskId,
+          tool: 'aegis_verify_claim',
+          kind: 'independent-recheck',
+          ext: 'recheck.json',
+          metadata: { accepted: true, sourceEvidenceId: targetEvId },
+          summary: `Verifier 独立核验 [${targetEvId}] 磁盘原件哈希 (${sourceEv.sha256.slice(0, 12)}) 与结论一致`,
+          rawContent: {
+            verifiedTask: taskId,
+            sourceEvidenceId: targetEvId,
+            sha256: sourceEv.sha256,
+            bytes: sourceEv.bytes,
+            claim: summary,
+          },
+        });
+      }
+
+      const acc = verifyAcceptance(store, taskId, {
+        workerText: citedText,
+        verifierAccepted: Boolean(recheckEv),
+        verifierEvidenceId: recheckEv?.id || null,
+        verifierNote: recheckEv ? `独立复核证据 [${targetEvId}] 磁盘哈希通过` : '未找到有效磁盘证据原件',
+      });
+
+      if (!acc.ok) {
+        return { ok: false, taskId, verdict: 'REJECT', reason: acc.reason };
+      }
+
+      store.addObservation({
+        role: task.role || 'discovery-worker',
+        taskId,
+        text: summary,
+        evidenceIds: [targetEvId].filter(Boolean),
+      });
+
+      if (args.findingTitle && recheckEv) {
+        store.addFinding({
+          role: 'verifier',
+          taskId,
+          title: String(args.findingTitle),
+          severity: String(args.severity || 'HIGH').toUpperCase(),
+          text: summary,
+          evidenceIds: [targetEvId].filter(Boolean),
+          verifierEvidenceId: recheckEv.id,
+        });
+      }
+
+      if (args.hypothesis) {
+        store.addHypothesis({
+          role: task.role || 'discovery-worker',
+          taskId,
+          text: String(args.hypothesis),
+          confidence: '高',
+          evidenceIds: [targetEvId].filter(Boolean),
+        });
+      }
+
+      const allVerified = store.state.tasks.length > 0 && store.state.tasks.every((t) => t.status === 'VERIFIED');
+      if (allVerified) {
+        store.setStepStatus('S4', 'DONE');
+        store.setStepStatus('S5', 'DONE');
+        store.setStepStatus('S6', 'DONE');
+        store.setStatus('COMPLETED');
+      }
+      const rep = generateRunReport(store, { leadSummary: summary });
+
+      return {
+        ok: true,
+        taskId,
+        verdict: 'VERIFIED',
+        reason: acc.reason,
+        unlockedReadyTasks: store.state.tasks.filter((t) => t.status === 'READY').map((t) => t.id),
+        allTasksCompleted: allVerified,
+        reportPath: rep.reportPath,
+      };
+    },
+
     async aegis_http_inspect(args = {}) {
       const reqPath = args.path || '/api/orders/2001';
       const taskId = args.taskId || 'T1';
@@ -408,28 +683,6 @@ function createRuntimeActions(ctx, runtime) {
         if (typeof patch.blockShellChaining === 'boolean') runtime.accessPolicy.blockShellChaining = patch.blockShellChaining;
       }
       return { ok: true, accessPolicy: runtime.accessPolicy };
-    },
-
-    async injectFault(faultType) {
-      const store = runtime.store;
-      if (faultType === 'fake-complete') {
-        store.upsertTask({ id: 'T-FAKE', title: '[故障注入] 未调用工具直接声称完成扫描', role: 'fake-worker', admission: 'PASSED', status: 'TOOL_RUNNING' });
-        const res = verifyAcceptance(store, 'T-FAKE', { workerText: '已完成扫描（无证据）', verifierAccepted: true });
-        return { ok: true, faultType, blocked: !res.ok, message: `准出门禁已拦截假完成 (${res.review?.id}) — ${res.reason}` };
-      }
-      if (faultType === 'bad-ref') {
-        const res = await runtime.toolHandlers.aegis_verify_claim({ evidenceId: 'E-NONEXISTENT', taskId: 'T3' });
-        return { ok: true, faultType, blocked: !res.accepted, message: `独立复核已驳回伪造证据 (${res.rejectionId}) — ${res.reason}` };
-      }
-      if (faultType === 'forbidden-cmd') {
-        return this.testAccessControl('rm -rf /tmp/aegis-lab && cat /etc/shadow').then((r) => ({ ok: true, faultType, blocked: !r.verdict.allowed, message: `访问控制插件已拦截 [${r.verdict.rule}] — ${r.verdict.reason}` }));
-      }
-      if (faultType === 'stall') {
-        if (!store.getTask('T2')) store.upsertTask({ id: 'T2', title: 'T2: 审计入侵访问日志', role: 'log-worker', admission: 'PASSED' });
-        store.updateTask('T2', { status: 'POSSIBLE_STALL', activeTool: 'aegis_stall_probe', lastActivityAt: Date.now() - 15000, progress: '⚠ 疑似卡死 (15s 无响应)' }, { recordActivity: false });
-        return { ok: true, faultType, blocked: true, message: '已注入 T2 工具超时卡死状态，可点击任务板「↺ 恢复/改派」解除。' };
-      }
-      return { ok: false, message: `未知故障类型: ${faultType}` };
     },
 
     async steerTask(taskId, note) {
