@@ -15,6 +15,22 @@ window.__ModuleLoader__.load({
     const { Button, Tooltip, Modal, Input, Switch, Tag, StateDot } = require("@deepseek-ai/dsh-client-ui-primitives");
     const h = React.createElement;
 
+    const STYLE_ID = "aegis-acl-modal-wide-style";
+    function ensureWideAclModalStyles() {
+      if (typeof document === "undefined") return;
+      if (!document.getElementById(STYLE_ID)) {
+        const style = document.createElement("style");
+        style.id = STYLE_ID;
+        style.textContent = `
+          .aegis-acl-modal-wide {
+            width: min(1120px, 94vw) !important;
+            max-width: 1120px !important;
+          }
+        `;
+        document.head.appendChild(style);
+      }
+    }
+
     async function aclGetState() {
       const res = await fetch("/aegis-acl-api/state", { cache: "no-store" });
       return res.json();
@@ -449,8 +465,8 @@ window.__ModuleLoader__.load({
 
     function HeaderTriggerButton() {
       const [open, setOpen] = useState(false);
-
       useEffect(() => {
+        ensureWideAclModalStyles();
         const handler = () => setOpen(true);
         window.addEventListener("aegis-acl:open", handler);
         return () => window.removeEventListener("aegis-acl:open", handler);
@@ -478,6 +494,7 @@ window.__ModuleLoader__.load({
               Modal,
               {
                 open: true,
+                className: "aegis-acl-modal-wide",
                 title: "🛡️ 通用命令与参数访问控制策略",
                 description: "基于二级白名单的执行拦截、防自篡改保护与实时安全审计",
                 closeLabel: "关闭",
@@ -497,24 +514,14 @@ window.__ModuleLoader__.load({
     const inject = ["slots"];
 
     function apply(ctx) {
-      // 注入到 DeepSeek Harness 会话顶部操作栏
+      ensureWideAclModalStyles();
+
+      // 仅保留 DeepSeek Harness 会话顶部操作栏入口
       ctx.slots.inject("conversation.session.header.actions", () =>
         ctx.slots.register(
           {
             name: "conversation.session.header.actions",
             id: "aegis-access-control-header-btn",
-            order: 8,
-          },
-          HeaderTriggerButton
-        )
-      );
-
-      // 注入到输入框上方区域
-      ctx.slots.inject("conversation.composer.dock", () =>
-        ctx.slots.register(
-          {
-            name: "conversation.composer.dock",
-            id: "aegis-access-control-dock-btn",
             order: 8,
           },
           HeaderTriggerButton

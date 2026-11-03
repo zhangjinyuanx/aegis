@@ -15,6 +15,22 @@ window.__ModuleLoader__.load({
     const { Button, Tooltip, Modal, Tag, StateDot, Input } = require("@deepseek-ai/dsh-client-ui-primitives");
     const h = React.createElement;
 
+    const STYLE_ID = "aegis-console-modal-wide-style";
+    function ensureWideModalStyles() {
+      if (typeof document === "undefined") return;
+      if (!document.getElementById(STYLE_ID)) {
+        const style = document.createElement("style");
+        style.id = STYLE_ID;
+        style.textContent = `
+          .aegis-modal-wide {
+            width: min(1120px, 94vw) !important;
+            max-width: 1120px !important;
+          }
+        `;
+        document.head.appendChild(style);
+      }
+    }
+
     async function apiGet(path) {
       const r = await fetch(`/aegis-api${path}`, { cache: "no-store" });
       return r.json();
@@ -693,6 +709,9 @@ window.__ModuleLoader__.load({
     // Injected into DeepSeek Harness conversation header
     function AegisHeaderAction() {
       const [open, setOpen] = useState(false);
+      useEffect(() => {
+        ensureWideModalStyles();
+      }, []);
 
       return h(
         React.Fragment,
@@ -716,6 +735,7 @@ window.__ModuleLoader__.load({
               Modal,
               {
                 open: true,
+                className: "aegis-modal-wide",
                 title: "🛡️ Aegis 门禁与协同任务控制台",
                 description: "6 阶段安全评测流线、准入/准出双重门禁防线与不可篡改证据黑板",
                 closeLabel: "关闭",
@@ -735,24 +755,14 @@ window.__ModuleLoader__.load({
     const inject = ["slots"];
 
     function apply(ctx) {
-      // 1. 注入到 DeepSeek Harness 会话顶部操作栏
+      ensureWideModalStyles();
+
+      // 仅保留 DeepSeek Harness 会话顶部操作栏入口
       ctx.slots.inject("conversation.session.header.actions", () =>
         ctx.slots.register(
           {
             name: "conversation.session.header.actions",
             id: "aegis-console-header-btn",
-            order: 7,
-          },
-          AegisHeaderAction
-        )
-      );
-
-      // 2. 注入到输入框上方区域
-      ctx.slots.inject("conversation.composer.dock", () =>
-        ctx.slots.register(
-          {
-            name: "conversation.composer.dock",
-            id: "aegis-console-dock-btn",
             order: 7,
           },
           AegisHeaderAction
