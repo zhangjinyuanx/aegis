@@ -13,23 +13,25 @@ window.__ModuleLoader__.load({
 
     const React = require("react");
     const { useState, useEffect, useCallback } = React;
-    const { Button, Tooltip, Modal, Tag, Input } = require("@deepseek-ai/dsh-client-ui-primitives");
+    const { Button, Tooltip, Modal, Tag, Toast, Pill } = require("@deepseek-ai/dsh-client-ui-primitives");
     const h = React.createElement;
 
-    const STYLE_ID = "aegis-console-modal-wide-style";
+    // 宽幅 Modal 样式：三个 Aegis 插件共用同一 style id 与类名，
+    // 谁先加载谁注入，后续插件命中 getElementById 直接复用，全站仅一份。
+    const WIDE_MODAL_STYLE_ID = "aegis-wide-modal-style";
+    const WIDE_MODAL_CLASS = "aegis-modal-wide";
     function ensureWideModalStyles() {
       if (typeof document === "undefined") return;
-      if (!document.getElementById(STYLE_ID)) {
-        const style = document.createElement("style");
-        style.id = STYLE_ID;
-        style.textContent = `
-          .aegis-modal-wide {
-            width: min(1120px, 94vw) !important;
-            max-width: 1120px !important;
-          }
-        `;
-        document.head.appendChild(style);
-      }
+      if (document.getElementById(WIDE_MODAL_STYLE_ID)) return;
+      const style = document.createElement("style");
+      style.id = WIDE_MODAL_STYLE_ID;
+      style.textContent = `
+        .${WIDE_MODAL_CLASS} {
+          width: min(1120px, 94vw) !important;
+          max-width: 1120px !important;
+        }
+      `;
+      document.head.appendChild(style);
     }
 
     async function apiGet(path) {
@@ -90,11 +92,10 @@ window.__ModuleLoader__.load({
 
       const state = data?.state || {};
       const bb = state.blackboard || { evidence: [], observations: [], hypotheses: [], findings: [], reviews: [] };
-      const targetUrl = state.scope?.targetUrl || "http://192.168.98.129";
+      const targetUrl = state.scope?.targetUrl || "未设定目标";
 
       const notify = (msg) => {
-        setToast(msg);
-        setTimeout(() => setToast(""), 4000);
+        setToast(String(msg || "操作已完成"));
       };
 
       const allBbRows = [
@@ -126,7 +127,7 @@ window.__ModuleLoader__.load({
             style: {
               background: "var(--dsw-alias-bg-layer-2, #f8fafc)",
               border: "1px solid var(--dsw-alias-border-l2, #e2e8f0)",
-              borderRadius: "8px",
+              borderRadius: "var(--dsw-radius-sm, 8px)",
               padding: "8px 14px",
               display: "flex",
               alignItems: "center",
@@ -153,7 +154,7 @@ window.__ModuleLoader__.load({
                 style: {
                   background: "var(--dsw-alias-bg-layer-1, #ffffff)",
                   border: "1px solid var(--dsw-alias-border-l2, #e2e8f0)",
-                  borderRadius: "6px",
+                  borderRadius: "var(--dsw-radius-sm, 8px)",
                   padding: "4px 8px",
                   fontSize: "12px",
                   color: "var(--dsw-alias-label-primary, #0f172a)",
@@ -170,21 +171,7 @@ window.__ModuleLoader__.load({
         ),
 
         toast
-          ? h(
-              "div",
-              {
-                style: {
-                  padding: "8px 12px",
-                  borderRadius: "6px",
-                  background: "var(--dsw-alias-state-success-layer, #ecfdf5)",
-                  border: "1px solid var(--dsw-alias-state-success-border, #a7f3d0)",
-                  color: "var(--dsw-alias-state-success-primary, #059669)",
-                  fontSize: "12px",
-                  fontWeight: 500,
-                },
-              },
-              toast
-            )
+          ? h(Toast, { key: toast, text: toast, tone: "success", holdMs: 3600, onDone: () => setToast("") })
           : null,
 
         // Direct 2-Column Split: Left List + Right Inspector
@@ -208,12 +195,12 @@ window.__ModuleLoader__.load({
               { style: { display: "flex", gap: "4px", flexWrap: "wrap", marginBottom: "6px" } },
               ["ALL", "E", "F", "O", "H", "R"].map((f) =>
                 h(
-                  Button,
+                  Pill,
                   {
                     key: f,
-                    variant: bbFilter === f ? "primary" : "ghost",
-                    size: "sm",
+                    active: bbFilter === f,
                     onClick: () => setBbFilter(f),
+                    "aria-pressed": bbFilter === f,
                   },
                   f === "ALL" ? "全部" : `${f}#`
                 )
@@ -229,9 +216,9 @@ window.__ModuleLoader__.load({
                       onClick: () => item.category === "E" && loadEvidence(item.id),
                       style: {
                         padding: "10px 12px",
-                        borderRadius: "8px",
+                        borderRadius: "var(--dsw-radius-sm, 8px)",
                         border: `1px solid ${selectedEvId === item.id ? "var(--dsw-alias-state-business-primary, #2563eb)" : "var(--dsw-alias-border-l2, #e2e8f0)"}`,
-                        background: selectedEvId === item.id ? "var(--dsw-alias-state-business-layer, #eff6ff)" : "var(--dsw-alias-bg-layer-1, #ffffff)",
+                        background: selectedEvId === item.id ? "var(--dsw-alias-state-business-tertiary, #e4edfd)" : "var(--dsw-alias-bg-layer-1, #ffffff)",
                         cursor: item.category === "E" ? "pointer" : "default",
                       },
                     },
@@ -275,7 +262,7 @@ window.__ModuleLoader__.load({
               { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" } },
               h(
                 "div",
-                { style: { fontSize: "12.5px", fontWeight: 600 } },
+                { style: { fontSize: "12px", fontWeight: 600 } },
                 evDetail ? `📄 证据原件: ${evDetail.id} (${evDetail.filePath || ""})` : "请在左侧选择 E# 证据条目查看原始报文"
               ),
               evDetail && evDetail.content
@@ -307,7 +294,7 @@ window.__ModuleLoader__.load({
                   flex: 1,
                   margin: 0,
                   padding: "14px",
-                  borderRadius: "8px",
+                  borderRadius: "var(--dsw-radius-sm, 8px)",
                   background: "#0f172a",
                   color: "#f1f5f9",
                   border: "1px solid #334155",
@@ -367,7 +354,7 @@ window.__ModuleLoader__.load({
               Modal,
               {
                 open: true,
-                className: "aegis-modal-wide",
+                className: WIDE_MODAL_CLASS,
                 title: "🗂️ Aegis 证据黑板与原件检视器",
                 description: "不可篡改证据室 (Evidence Store) · 磁盘原始报文、漏洞验证链与 SHA-256 完整性指纹",
                 closeLabel: "关闭",

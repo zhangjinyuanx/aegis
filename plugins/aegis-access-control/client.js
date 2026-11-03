@@ -12,23 +12,25 @@ window.__ModuleLoader__.load({
 
     const React = require("react");
     const { useState, useEffect, useCallback } = React;
-    const { Button, Tooltip, Modal, Input, Switch, Tag, StateDot } = require("@deepseek-ai/dsh-client-ui-primitives");
+    const { Button, Tooltip, Modal, Input, Switch, Tag, StateDot, Toast } = require("@deepseek-ai/dsh-client-ui-primitives");
     const h = React.createElement;
 
-    const STYLE_ID = "aegis-acl-modal-wide-style";
+    // 宽幅 Modal 样式：三个 Aegis 插件共用同一 style id 与类名，
+    // 谁先加载谁注入，后续插件命中 getElementById 直接复用，全站仅一份。
+    const WIDE_MODAL_STYLE_ID = "aegis-wide-modal-style";
+    const WIDE_MODAL_CLASS = "aegis-modal-wide";
     function ensureWideAclModalStyles() {
       if (typeof document === "undefined") return;
-      if (!document.getElementById(STYLE_ID)) {
-        const style = document.createElement("style");
-        style.id = STYLE_ID;
-        style.textContent = `
-          .aegis-acl-modal-wide {
-            width: min(1120px, 94vw) !important;
-            max-width: 1120px !important;
-          }
-        `;
-        document.head.appendChild(style);
-      }
+      if (document.getElementById(WIDE_MODAL_STYLE_ID)) return;
+      const style = document.createElement("style");
+      style.id = WIDE_MODAL_STYLE_ID;
+      style.textContent = `
+        .${WIDE_MODAL_CLASS} {
+          width: min(1120px, 94vw) !important;
+          max-width: 1120px !important;
+        }
+      `;
+      document.head.appendChild(style);
     }
 
     async function aclGetState() {
@@ -49,12 +51,13 @@ window.__ModuleLoader__.load({
       const [policy, setPolicy] = useState(null);
       const [auditLog, setAuditLog] = useState([]);
       const [newCmd, setNewCmd] = useState("");
-      const [testCmd, setTestCmd] = useState("curl -i http://192.168.98.129/");
+      const [testCmd, setTestCmd] = useState("curl -i http://127.0.0.1/");
       const [toast, setToast] = useState("");
+      // 写入在途标记：防止用户连点 Switch 触发并发写（后到的响应会覆盖先到的）。
+      const [saving, setSaving] = useState(false);
 
       const notify = (msg) => {
-        setToast(msg);
-        setTimeout(() => setToast(""), 4000);
+        setToast(String(msg || "操作已完成"));
       };
 
       const refresh = useCallback(async () => {
@@ -69,14 +72,24 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         refresh();
-        const timer = setInterval(refresh, 2000);
+        const timer = setInterval(refresh, 1500);
         return () => clearInterval(timer);
       }, [refresh]);
 
       const updatePolicy = async (patch) => {
-        const res = await aclPostAction("update_policy", { policy: patch });
-        if (res && res.ok) {
-          setPolicy(res.accessPolicy);
+        if (saving) return;
+        setSaving(true);
+        try {
+          const res = await aclPostAction("update_policy", { policy: patch });
+          if (res && res.ok) {
+            setPolicy(res.accessPolicy);
+          } else {
+            notify((res && res.message) || "策略保存失败");
+          }
+        } catch (err) {
+          notify(`策略保存失败：${err.message}`);
+        } finally {
+          setSaving(false);
         }
       };
 
@@ -135,7 +148,7 @@ window.__ModuleLoader__.load({
             style: {
               background: "var(--dsw-alias-bg-layer-2, #f8fafc)",
               border: "1px solid var(--dsw-alias-border-l2, #e2e8f0)",
-              borderRadius: "8px",
+              borderRadius: "var(--dsw-radius-sm, 8px)",
               padding: "12px 16px",
               display: "flex",
               alignItems: "center",
@@ -158,32 +171,20 @@ window.__ModuleLoader__.load({
               checked: policy?.enabled ?? true,
               onChange: (next) => updatePolicy({ enabled: next }),
               label: "策略防护总开关",
+              disabled: saving,
             }),
             h(Switch, {
               checked: policy?.blockShellChaining ?? true,
               onChange: (next) => updatePolicy({ blockShellChaining: next }),
               label: "阻断命令拼接 (; | & $() >)",
+              disabled: saving,
             })
           )
         ),
 
         // Toast feedback
         toast
-          ? h(
-              "div",
-              {
-                style: {
-                  padding: "8px 12px",
-                  borderRadius: "6px",
-                  background: "var(--dsw-alias-state-success-layer, #ecfdf5)",
-                  border: "1px solid var(--dsw-alias-state-success-border, #a7f3d0)",
-                  color: "var(--dsw-alias-state-success-primary, #059669)",
-                  fontSize: "12px",
-                  fontWeight: 500,
-                },
-              },
-              toast
-            )
+          ? h(Toast, { key: toast, text: toast, tone: "success", holdMs: 3600, onDone: () => setToast("") })
           : null,
 
         // Section 1: Command Rules & Argument Whitelist
@@ -193,7 +194,7 @@ window.__ModuleLoader__.load({
             style: {
               background: "var(--dsw-alias-bg-layer-1, #ffffff)",
               border: "1px solid var(--dsw-alias-border-l2, #e2e8f0)",
-              borderRadius: "8px",
+              borderRadius: "var(--dsw-radius-sm, 8px)",
               padding: "14px",
             },
           },
@@ -212,10 +213,10 @@ window.__ModuleLoader__.load({
             h(
               "div",
               null,
-              h("div", { style: { fontWeight: 600, fontSize: "13.5px" } }, "1. 工具/命令级二级白名单配置"),
+              h("div", { style: { fontWeight: 600, fontSize: "13px" } }, "1. 工具/命令级二级白名单配置"),
               h(
                 "div",
-                { style: { fontSize: "11.5px", color: "var(--dsw-alias-label-tertiary, #64748b)", marginTop: "2px" } },
+                { style: { fontSize: "12px", color: "var(--dsw-alias-label-tertiary, #64748b)", marginTop: "2px" } },
                 "精细控制：① 工具是否允许执行；② 是否启用参数/对象地址二级白名单（未开启时不限制参数）。"
               )
             ),
@@ -268,6 +269,7 @@ window.__ModuleLoader__.load({
                       checked: rule.allowed ?? true,
                       onChange: (next) => updateCmdRule(cmd, { allowed: next }),
                       label: rule.allowed ? "允许执行" : "禁止执行",
+                      disabled: saving,
                     })
                   ),
                   h(
@@ -277,6 +279,7 @@ window.__ModuleLoader__.load({
                       checked: rule.argWhitelistEnabled ?? false,
                       onChange: (next) => updateCmdRule(cmd, { argWhitelistEnabled: next }),
                       label: rule.argWhitelistEnabled ? "已开启参数检查" : "不检查参数",
+                      disabled: saving,
                     })
                   ),
                   h(
@@ -286,7 +289,7 @@ window.__ModuleLoader__.load({
                       ? h(Input, {
                           style: { width: "100%", fontFamily: "monospace" },
                           defaultValue: (rule.allowedArgs || []).join(", "),
-                          placeholder: "逗号分隔允许的目标（如 http://192.168.98.129, http://127.0.0.1）",
+                          placeholder: "逗号分隔允许的目标（如 http://127.0.0.1, http://localhost:8080）",
                           onBlur: (e) => {
                             const nextArgs = e.target.value
                               .split(",")
@@ -302,7 +305,7 @@ window.__ModuleLoader__.load({
                         })
                       : h(
                           "span",
-                          { style: { color: "var(--dsw-alias-label-tertiary, #94a3b8)", fontSize: "11.5px" } },
+                          { style: { color: "var(--dsw-alias-label-tertiary, #94a3b8)", fontSize: "12px" } },
                           "放行所有参数 — 只要命令允许，不限制后续参数或目标地址"
                         )
                   )
@@ -319,11 +322,11 @@ window.__ModuleLoader__.load({
             style: {
               background: "var(--dsw-alias-bg-layer-1, #ffffff)",
               border: "1px solid var(--dsw-alias-border-l2, #e2e8f0)",
-              borderRadius: "8px",
+              borderRadius: "var(--dsw-radius-sm, 8px)",
               padding: "14px",
             },
           },
-          h("div", { style: { fontWeight: 600, fontSize: "13.5px", marginBottom: "8px" } }, "2. 实时放行与拦截效果验证"),
+          h("div", { style: { fontWeight: 600, fontSize: "13px", marginBottom: "8px" } }, "2. 实时放行与拦截效果验证"),
           h(
             "div",
             { style: { display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "10px" } },
@@ -332,9 +335,9 @@ window.__ModuleLoader__.load({
               {
                 variant: "outline",
                 size: "sm",
-                onClick: () => handleTest("curl -i http://192.168.98.129/"),
+                onClick: () => handleTest("curl -i http://127.0.0.1/"),
               },
-              "测试 192.168.98.129 (已授权目标)"
+              "测试 127.0.0.1 (已授权目标)"
             ),
             h(
               Button,
@@ -385,7 +388,7 @@ window.__ModuleLoader__.load({
             style: {
               background: "var(--dsw-alias-bg-layer-1, #ffffff)",
               border: "1px solid var(--dsw-alias-border-l2, #e2e8f0)",
-              borderRadius: "8px",
+              borderRadius: "var(--dsw-radius-sm, 8px)",
               padding: "14px",
             },
           },
@@ -399,7 +402,7 @@ window.__ModuleLoader__.load({
                 marginBottom: "8px",
               },
             },
-            h("div", { style: { fontWeight: 600, fontSize: "13.5px" } }, `3. 访问控制审计日志 (${auditLog.length})`),
+            h("div", { style: { fontWeight: 600, fontSize: "13px" } }, `3. 访问控制审计日志 (${auditLog.length})`),
             h(
               Button,
               {
@@ -494,7 +497,7 @@ window.__ModuleLoader__.load({
               Modal,
               {
                 open: true,
-                className: "aegis-acl-modal-wide",
+                className: WIDE_MODAL_CLASS,
                 title: "🛡️ 通用命令与参数访问控制策略",
                 description: "基于二级白名单的执行拦截、防自篡改保护与实时安全审计",
                 closeLabel: "关闭",

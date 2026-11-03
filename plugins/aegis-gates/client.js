@@ -13,23 +13,25 @@ window.__ModuleLoader__.load({
 
     const React = require("react");
     const { useState, useEffect, useCallback } = React;
-    const { Button, Tooltip, Modal, Tag, StateDot } = require("@deepseek-ai/dsh-client-ui-primitives");
+    const { Button, Tooltip, Modal, Tag, StateDot, Toast } = require("@deepseek-ai/dsh-client-ui-primitives");
     const h = React.createElement;
 
-    const STYLE_ID = "aegis-gates-modal-wide-style";
+    // 宽幅 Modal 样式：三个 Aegis 插件共用同一 style id 与类名，
+    // 谁先加载谁注入，后续插件命中 getElementById 直接复用，全站仅一份。
+    const WIDE_MODAL_STYLE_ID = "aegis-wide-modal-style";
+    const WIDE_MODAL_CLASS = "aegis-modal-wide";
     function ensureWideModalStyles() {
       if (typeof document === "undefined") return;
-      if (!document.getElementById(STYLE_ID)) {
-        const style = document.createElement("style");
-        style.id = STYLE_ID;
-        style.textContent = `
-          .aegis-modal-wide {
-            width: min(1120px, 94vw) !important;
-            max-width: 1120px !important;
-          }
-        `;
-        document.head.appendChild(style);
-      }
+      if (document.getElementById(WIDE_MODAL_STYLE_ID)) return;
+      const style = document.createElement("style");
+      style.id = WIDE_MODAL_STYLE_ID;
+      style.textContent = `
+        .${WIDE_MODAL_CLASS} {
+          width: min(1120px, 94vw) !important;
+          max-width: 1120px !important;
+        }
+      `;
+      document.head.appendChild(style);
     }
 
     async function apiGet(path) {
@@ -61,7 +63,7 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         refresh();
-        const timer = setInterval(refresh, 1200);
+        const timer = setInterval(refresh, 1500);
         return () => clearInterval(timer);
       }, [refresh]);
 
@@ -69,17 +71,22 @@ window.__ModuleLoader__.load({
       const steps = state.steps || [];
       const tasks = state.tasks || [];
       const metrics = state.metrics || { modelCalls: 0, costUsd: 0 };
-      const targetUrl = state.scope?.targetUrl || "http://192.168.98.129";
+      const targetUrl = state.scope?.targetUrl || "未设定目标";
 
       const notify = (msg) => {
-        setToast(msg);
-        setTimeout(() => setToast(""), 4500);
+        setToast(String(msg || "操作已完成"));
       };
 
+      // Toast 自身负责淡出计时，这里只在其 onDone 时清空状态，
+      // 避免遗留 setTimeout 在组件卸载后触发 setState。
       const handleSteer = async (taskId) => {
-        const res = await apiPost("steer_task", { taskId, note: "网页端人工介入解除卡死并恢复" });
-        notify(res.message);
-        refresh();
+        try {
+          const res = await apiPost("steer_task", { taskId, note: "网页端人工介入解除卡死并恢复" });
+          notify(res?.ok === false ? res.message || "改派失败" : res?.message || "已提交人工介入");
+          refresh();
+        } catch (err) {
+          notify(`改派请求失败：${err.message}`);
+        }
       };
 
       const handleOpenEvidence = (evidenceId) => {
@@ -110,7 +117,7 @@ window.__ModuleLoader__.load({
             style: {
               background: "var(--dsw-alias-bg-layer-2, #f8fafc)",
               border: "1px solid var(--dsw-alias-border-l2, #e2e8f0)",
-              borderRadius: "8px",
+              borderRadius: "var(--dsw-radius-sm, 8px)",
               padding: "10px 14px",
               display: "flex",
               alignItems: "center",
@@ -141,7 +148,7 @@ window.__ModuleLoader__.load({
                 style: {
                   background: "var(--dsw-alias-bg-layer-1, #ffffff)",
                   border: "1px solid var(--dsw-alias-border-l2, #e2e8f0)",
-                  borderRadius: "6px",
+                  borderRadius: "var(--dsw-radius-sm, 8px)",
                   padding: "4px 8px",
                   fontSize: "12px",
                   color: "var(--dsw-alias-label-primary, #0f172a)",
@@ -171,21 +178,7 @@ window.__ModuleLoader__.load({
         ),
 
         toast
-          ? h(
-              "div",
-              {
-                style: {
-                  padding: "8px 12px",
-                  borderRadius: "6px",
-                  background: "var(--dsw-alias-state-success-layer, #ecfdf5)",
-                  border: "1px solid var(--dsw-alias-state-success-border, #a7f3d0)",
-                  color: "var(--dsw-alias-state-success-primary, #059669)",
-                  fontSize: "12px",
-                  fontWeight: 500,
-                },
-              },
-              toast
-            )
+          ? h(Toast, { key: toast, text: toast, tone: "success", holdMs: 3600, onDone: () => setToast("") })
           : null,
 
         // 6-Stage Pipeline Stepper
@@ -215,9 +208,19 @@ window.__ModuleLoader__.load({
                   key: st.id,
                   style: {
                     padding: "8px 10px",
-                    borderRadius: "8px",
-                    border: `1px solid ${isRun ? "var(--dsw-alias-state-business-primary, #3b82f6)" : isDone ? "var(--dsw-alias-state-success-border, #a7f3d0)" : "var(--dsw-alias-border-l2, #e2e8f0)"}`,
-                    background: isRun ? "var(--dsw-alias-state-business-layer, #eff6ff)" : isDone ? "var(--dsw-alias-state-success-layer, #ecfdf5)" : "var(--dsw-alias-bg-layer-2, #f8fafc)",
+                    borderRadius: "var(--dsw-radius-sm, 8px)",
+                    border: `1px solid ${
+                      isRun
+                        ? "var(--dsw-alias-state-business-primary, #3b82f6)"
+                        : isDone
+                          ? "color-mix(in srgb, var(--dsw-alias-state-success-primary) 30%, transparent)"
+                          : "var(--dsw-alias-border-l2, #e2e8f0)"
+                    }`,
+                    background: isRun
+                      ? "var(--dsw-alias-state-business-tertiary, #e4edfd)"
+                      : isDone
+                        ? "var(--dsw-alias-state-success-tertiary, #e6faed)"
+                        : "var(--dsw-alias-bg-layer-2, #f8fafc)",
                     display: "flex",
                     flexDirection: "column",
                     gap: "2px",
@@ -225,15 +228,19 @@ window.__ModuleLoader__.load({
                 },
                 h(
                   "div",
-                  { style: { display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "11.5px", fontWeight: 600 } },
+                  { style: { display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "12px", fontWeight: 600 } },
                   h("span", { style: { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, st.title || st.id),
-                  h(StateDot, { state: isDone ? "done" : isRun ? "ongoing" : "idle", size: 10 })
+                  h(StateDot, {
+                    state: isDone ? "done" : isRun ? "ongoing" : "idle",
+                    appearance: "step",
+                    size: 14,
+                  })
                 ),
                 h(
                   "div",
                   {
                     style: {
-                      fontSize: "10.5px",
+                      fontSize: "11px",
                       color: "var(--dsw-alias-label-tertiary, #64748b)",
                       whiteSpace: "nowrap",
                       overflow: "hidden",
@@ -253,12 +260,12 @@ window.__ModuleLoader__.load({
           { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
           h(
             "div",
-            { style: { fontSize: "13.5px", fontWeight: 600 } },
+            { style: { fontSize: "13px", fontWeight: 600 } },
             `子任务与双门禁控制 (${verifiedCount} 已核验 / ${tasks.length} 总任务)`
           ),
           h(
             "div",
-            { style: { fontSize: "11.5px", color: "var(--dsw-alias-label-tertiary, #64748b)" } },
+            { style: { fontSize: "12px", color: "var(--dsw-alias-label-tertiary, #64748b)" } },
             "门禁机制：【准入授权门禁】与【准出取证核验门禁】独立把关"
           )
         ),
@@ -273,7 +280,7 @@ window.__ModuleLoader__.load({
                   textAlign: "center",
                   color: "var(--dsw-alias-label-tertiary, #64748b)",
                   border: "1px dashed var(--dsw-alias-border-l2, #cbd5e1)",
-                  borderRadius: "10px",
+                  borderRadius: "var(--dsw-radius-md, 12px)",
                   background: "var(--dsw-alias-bg-layer-2, #f8fafc)",
                 },
               },
@@ -297,7 +304,7 @@ window.__ModuleLoader__.load({
                   style: {
                     background: "var(--dsw-alias-bg-layer-1, #ffffff)",
                     border: "1px solid var(--dsw-alias-border-l2, #e2e8f0)",
-                    borderRadius: "10px",
+                    borderRadius: "var(--dsw-radius-md, 12px)",
                     padding: "12px 14px",
                     boxShadow: "0 1px 2px rgba(0, 0, 0, 0.02)",
                   },
@@ -310,7 +317,7 @@ window.__ModuleLoader__.load({
                     "div",
                     { style: { display: "flex", alignItems: "center", gap: "8px" } },
                     h(Tag, { tone: "info" }, t.id),
-                    h("span", { style: { fontSize: "13.5px", fontWeight: 600 } }, t.title)
+                    h("span", { style: { fontSize: "13px", fontWeight: 600 } }, t.title)
                   ),
                   h(
                     "div",
@@ -332,7 +339,7 @@ window.__ModuleLoader__.load({
                       display: "flex",
                       alignItems: "center",
                       gap: "8px",
-                      fontSize: "11.5px",
+                      fontSize: "12px",
                       color: "var(--dsw-alias-label-tertiary, #64748b)",
                       marginBottom: "8px",
                       flexWrap: "wrap",
@@ -380,7 +387,7 @@ window.__ModuleLoader__.load({
                   {
                     style: {
                       padding: "8px 12px",
-                      borderRadius: "6px",
+                      borderRadius: "var(--dsw-radius-sm, 8px)",
                       background: "var(--dsw-alias-bg-layer-2, #f8fafc)",
                       border: "1px solid var(--dsw-alias-border-l2, #f1f5f9)",
                       fontSize: "12px",
@@ -403,7 +410,7 @@ window.__ModuleLoader__.load({
                       ? h(
                           React.Fragment,
                           null,
-                          h("span", { style: { fontSize: "11.5px", color: "var(--dsw-alias-label-tertiary, #64748b)" } }, "产出证据原件:"),
+                          h("span", { style: { fontSize: "12px", color: "var(--dsw-alias-label-tertiary, #64748b)" } }, "产出证据原件:"),
                           (t.outputEvidenceIds || []).map((eid) =>
                             h(
                               Button,
@@ -464,7 +471,7 @@ window.__ModuleLoader__.load({
               Modal,
               {
                 open: true,
-                className: "aegis-modal-wide",
+                className: WIDE_MODAL_CLASS,
                 title: "📊 Aegis 协同任务板",
                 description: "6 阶段安全评测流线与准入/准出双重门禁防线 (Task Board)",
                 closeLabel: "关闭",
