@@ -149,6 +149,18 @@ window.__ModuleLoader__.load({
             "div",
             { style: { display: "flex", alignItems: "center", gap: "8px" } },
             h(
+              Button,
+              {
+                variant: selectedEvId === "PLAYBOOK" ? "primary" : "outline",
+                size: "sm",
+                onClick: () => {
+                  setBbFilter("ALL");
+                  loadEvidence("PLAYBOOK");
+                },
+              },
+              "💡 演练知识结晶"
+            ),
+            h(
               "select",
               {
                 style: {
@@ -193,16 +205,23 @@ window.__ModuleLoader__.load({
             h(
               "div",
               { style: { display: "flex", gap: "4px", flexWrap: "wrap", marginBottom: "6px" } },
-              ["ALL", "E", "F", "O", "H", "R"].map((f) =>
+              ["ALL", "E", "F", "O", "H", "R", "PLAYBOOK"].map((f) =>
                 h(
                   Pill,
                   {
                     key: f,
-                    active: bbFilter === f,
-                    onClick: () => setBbFilter(f),
-                    "aria-pressed": bbFilter === f,
+                    active: f === "PLAYBOOK" ? selectedEvId === "PLAYBOOK" : bbFilter === f,
+                    onClick: () => {
+                      if (f === "PLAYBOOK") {
+                        setBbFilter("ALL");
+                        loadEvidence("PLAYBOOK");
+                      } else {
+                        setBbFilter(f);
+                      }
+                    },
+                    "aria-pressed": f === "PLAYBOOK" ? selectedEvId === "PLAYBOOK" : bbFilter === f,
                   },
-                  f === "ALL" ? "全部" : `${f}#`
+                  f === "ALL" ? "全部" : f === "PLAYBOOK" ? "💡 演练结晶" : `${f}#`
                 )
               )
             ),
@@ -259,26 +278,53 @@ window.__ModuleLoader__.load({
             { style: { display: "flex", flexDirection: "column", height: "100%" } },
             h(
               "div",
-              { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" } },
+              { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", flexWrap: "wrap", gap: "6px" } },
               h(
                 "div",
                 { style: { fontSize: "12px", fontWeight: 600 } },
-                evDetail ? `📄 证据原件: ${evDetail.id} (${evDetail.filePath || ""})` : "请在左侧选择 E# 证据条目查看原始报文"
+                evDetail?.id === "PLAYBOOK"
+                  ? "💡 演练知识结晶 (Candidate Playbook · 已通过去靶机与四门禁检验)"
+                  : evDetail
+                  ? `📄 证据原件: ${evDetail.id} (${evDetail.filePath || ""})`
+                  : "请在左侧选择 E# 证据条目查看原始报文"
               ),
-              evDetail && evDetail.content
-                ? h(
-                    Button,
-                    {
-                      variant: "outline",
-                      size: "sm",
-                      onClick: () => {
-                        navigator.clipboard?.writeText(evDetail.content);
-                        notify("证据原文已复制到剪贴板！");
+              h(
+                "div",
+                { style: { display: "flex", gap: "6px" } },
+                evDetail?.id === "PLAYBOOK"
+                  ? h(
+                      Button,
+                      {
+                        variant: "primary",
+                        size: "sm",
+                        onClick: async () => {
+                          const res = await apiPost("promote_knowledge", { targetSkill: "aegis-web-inspect" });
+                          if (res && res.ok) {
+                            notify("🎉 知识结晶已成功晋升入库 (skills/aegis-web-inspect/references/playbooks.md)！");
+                            loadEvidence("PLAYBOOK");
+                          } else {
+                            notify(`晋升失败: ${res?.message || "未知原因"}`);
+                          }
+                        },
                       },
-                    },
-                    "📋 复制全文"
-                  )
-                : null
+                      "⭐ 沉淀至技能库 (Promote)"
+                    )
+                  : null,
+                evDetail && evDetail.content
+                  ? h(
+                      Button,
+                      {
+                        variant: "outline",
+                        size: "sm",
+                        onClick: () => {
+                          navigator.clipboard?.writeText(evDetail.content);
+                          notify("内容已复制到剪贴板！");
+                        },
+                      },
+                      "📋 复制全文"
+                    )
+                  : null
+              )
             ),
             evDetail?.sha256
               ? h(

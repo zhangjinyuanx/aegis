@@ -61,6 +61,37 @@ export function apply(ctx) {
             return sendJson(res, { ok: true, id: 'REPORT', filePath: 'report.md', content });
           }
 
+          if (id === 'PLAYBOOK') {
+            const playbookPath = path.join(store.runDir, 'learned-playbook.md');
+            if (!fs.existsSync(playbookPath)) {
+              try {
+                if (runtime.actions?.distillKnowledge) {
+                  const dist = await runtime.actions.distillKnowledge();
+                  if (!dist.ok) {
+                    return sendJson(res, {
+                      ok: true,
+                      id: 'PLAYBOOK',
+                      filePath: 'learned-playbook.md',
+                      status: 'EMPTY',
+                      content: `> 💡 尚未生成知识结晶：${dist.reason || '缺少通过 Verifier 独立复核的漏洞发现 (F#) 或磁盘原件 (E#)'}。\n\n根据四大门禁规则，Aegis 严格拒绝未经实证支撑的假说或模型幻觉沉淀为战术。`,
+                    });
+                  }
+                }
+              } catch {}
+            }
+            const exists = fs.existsSync(playbookPath);
+            const content = exists
+              ? fs.readFileSync(playbookPath, 'utf8')
+              : '> 尚未生成演练知识结晶。请在演练完成或验证漏洞后生成。';
+            return sendJson(res, {
+              ok: true,
+              id: 'PLAYBOOK',
+              filePath: 'learned-playbook.md',
+              status: exists ? 'READY' : 'EMPTY',
+              content,
+            });
+          }
+
           const evObj = store.readEvidenceContent(id);
           if (!evObj) {
             return sendJson(res, { ok: false, message: `未找到证据原件 ${id}` }, 404);
@@ -105,6 +136,14 @@ export function apply(ctx) {
           }
           if (action === 'build_report') {
             const result = await actions.buildReport();
+            return sendJson(res, result);
+          }
+          if (action === 'distill_knowledge') {
+            const result = await actions.distillKnowledge(body);
+            return sendJson(res, result);
+          }
+          if (action === 'promote_knowledge') {
+            const result = await actions.promoteKnowledge(body);
             return sendJson(res, result);
           }
           if (action === 'switch_run' && body.runId && runtime.rootDir) {

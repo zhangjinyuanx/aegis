@@ -21,6 +21,7 @@ import { TaskMonitor } from '../../src/core/monitor.mjs';
 import { startAuthorizedLabFixture } from '../../src/core/lab-fixture.mjs';
 import { generateRunReport } from '../../src/report/generator.mjs';
 import { evaluateCommandAccess, DEFAULT_ACCESS_POLICY, mergeAccessPolicy } from '../aegis-access-control/index.mjs';
+import { distillRunKnowledge, promotePlaybook } from '../../src/core/distill.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AEGIS_ROOT = path.resolve(__dirname, '../..');
@@ -165,6 +166,15 @@ export async function apply(ctx) {
     ['aegis_http_inspect', '对授权本地靶场发起真实 HTTP 请求并落盘 E# 报文原件', { path: { type: 'string' }, taskId: { type: 'string' } }, handlers.aegis_http_inspect],
     ['aegis_log_inspect', '读取靶场入侵访问日志提取未鉴权遍历记录并落盘 E# 原件', { taskId: { type: 'string' } }, handlers.aegis_log_inspect],
     ['aegis_verify_claim', '独立复核上游 E# 磁盘原件并重放 HTTP 验证（不存在则驳回）', { evidenceId: { type: 'string', required: true }, taskId: { type: 'string' } }, handlers.aegis_verify_claim],
+    [
+      'aegis_distill_knowledge',
+      '根据已核验的漏洞结论(F#)与证据原件(E#)执行自进化知识蒸馏，生成去靶机化的通用实战 Playbook 候选并落盘',
+      {
+        focusArea: { type: 'string', description: '可选：重点提炼方向，如 web-api-security 或 log-forensics' },
+        autoPromote: { type: 'boolean', description: '可选：是否在门禁核验后直接晋升至技能库' },
+      },
+      handlers.aegis_distill_knowledge,
+    ],
   ]) {
     safeRegister(`tool:${toolName}`, () =>
       ctx.tools.register(
@@ -467,6 +477,11 @@ function createToolHandlers(runtime) {
         store.setStepStatus('S5', 'DONE');
         store.setStepStatus('S6', 'DONE');
         store.setStatus('COMPLETED');
+        try {
+          distillRunKnowledge(store);
+        } catch (e) {
+          console.error('[aegis-gates] 自动知识蒸馏失败:', e);
+        }
       }
       const rep = generateRunReport(store, { leadSummary: summary });
 
@@ -548,6 +563,31 @@ function createToolHandlers(runtime) {
         metadata: { sourceEvidenceId: evidenceId, status: resp.status, verified },
       });
       return { accepted: verified, evidenceId: ev.id, sourceEvidenceId: evidenceId, status: resp.status, verified, filePath: ev.relPath, sha256: ev.sha256 };
+    },
+
+    async aegis_distill_knowledge(args = {}) {
+      const store = runtime.store;
+      if (!store) throw new Error('AegisStateStore 状态未初始化');
+      const res = distillRunKnowledge(store, { focusArea: args.focusArea });
+      if (!res.ok) {
+        return { ok: false, reason: res.reason };
+      }
+      let promotedInfo = null;
+      if (args.autoPromote) {
+        promotedInfo = promotePlaybook({
+          rootDir: store.rootDir,
+          runId: store.runId,
+          targetSkill: args.targetSkill || 'aegis-web-inspect',
+        });
+      }
+      return {
+        ok: true,
+        runId: store.runId,
+        playbookPath: res.relPath,
+        promoted: promotedInfo,
+        itemsCount: res.items?.length || 0,
+        summary: `已提炼 ${res.items?.length || 0} 条去靶机通用战术并落盘至 ${res.relPath}${promotedInfo ? ' (已晋升入库)' : ''}`,
+      };
     },
   };
 }
@@ -673,7 +713,12 @@ function createRuntimeActions(ctx, runtime) {
           const leadSummary = runtime.assistantReplies.get(lead.id) || `确认 ${DEFAULT_INSPECT_PATH} 存在垂直越权漏洞 [${e1Id}, ${e2Id}, ${e3Id}]`;
           verifyAcceptance(store, 'T4', { workerText: leadSummary, verifierAccepted: true });
           generateRunReport(store, { leadSummary });
-          store.addStepItem('S6', { text: `Lead 已生成终审报告 (可在网页左侧会话栏点击最新会话查看 Agent Team 完整协同记录)`, status: 'DONE' });
+          try {
+            distillRunKnowledge(store);
+          } catch (e) {
+            console.error('[aegis-gates] 自动知识蒸馏失败:', e);
+          }
+          store.addStepItem('S6', { text: `Lead 已生成终审报告并完成知识蒸馏提炼 (可在“证据黑板”查看演练结晶)`, status: 'DONE' });
           store.setStepStatus('S6', 'DONE');
           store.setStatus('COMPLETED');
         } catch (err) {
@@ -709,6 +754,21 @@ function createRuntimeActions(ctx, runtime) {
     async buildReport() {
       const res = generateRunReport(runtime.store);
       return { ok: true, reportPath: res.reportPath, content: res.markdown };
+    },
+
+    async distillKnowledge(options = {}) {
+      const store = runtime.store;
+      if (!store) return { ok: false, message: 'AegisStateStore 未初始化' };
+      return distillRunKnowledge(store, options);
+    },
+
+    async promoteKnowledge(options = {}) {
+      const store = runtime.store;
+      return promotePlaybook({
+        rootDir: store?.rootDir || AEGIS_ROOT,
+        runId: options.runId || store?.runId,
+        targetSkill: options.targetSkill || 'aegis-web-inspect',
+      });
     },
   };
 }
