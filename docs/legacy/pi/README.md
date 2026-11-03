@@ -22,3 +22,4 @@
 - 底层共享核心：`src/state/`（黑板与证据）、`src/core/gates.mjs`（双门禁）、`src/core/distill.mjs`（知识蒸馏）
 - 技能库：`skills/`（与 `.dsh/skills/` 联动）
 - 启动入口：`bash scripts/dsh.sh web`
+
