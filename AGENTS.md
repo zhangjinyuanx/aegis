@@ -25,3 +25,4 @@
    - `npm run web` 与 `npm test` 依然指向 Pi 独立网页（`node src/web/server.mjs`）和 Pi 工作流测试（`node --test tests/*.test.mjs`），保留 `harness:*` 脚本不会影响 Pi 主流程及任何单测。
 3. **修改 Pi 模块时请保持 `src/` 与 `tests/` 自包含**：
    - 对 `src/`、`tests/` 的迭代可正常进行，运行 `npm test` 即可验证 Pi 闭环（当前 15/15 通过）。
+
