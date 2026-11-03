@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { sanitizeText, distillRunKnowledge, promotePlaybook } from '../src/core/distill.mjs';
+import { sanitizeText, distillRunKnowledge, promotePlaybook, getKnowledgeCatalog } from '../src/core/distill.mjs';
 import { AegisStateStore } from '../src/state/store.mjs';
 
 test('Gate 2 (De-targetization): sanitizeText scrubs targets, IPs, ports, IDs, and secrets', () => {
@@ -121,6 +121,30 @@ test('Gate 3 & 4 (Lifecycle): distills verified findings into candidate playbook
 
     const skillDocPath = path.join(tmpRoot, 'skills', 'aegis-web-inspect', 'SKILL.md');
     assert.ok(fs.existsSync(skillDocPath), 'SKILL.md 技能说明文件必须自动就绪');
+
+    // 7. 验证查重对比与分流 (Deduplication & Triage)
+    const catalog = getKnowledgeCatalog(tmpRoot);
+    assert.strictEqual(catalog.skills.length, 1, '应能检索到刚才晋升的技能');
+    assert.ok(catalog.skills[0].existingTactics.length > 0, '应成功提取已有战术标题');
+
+    // 再次在同一知识库下蒸馏相同 IDOR 漏洞，验证查重命中 (decision !== NEW)
+    const secondDistill = distillRunKnowledge(store);
+    assert.strictEqual(secondDistill.ok, true);
+    assert.ok(
+      ['CONFIRM', 'ENRICH'].includes(secondDistill.items[0].decision),
+      '对于已有同类漏洞应判为 CONFIRM 或 ENRICH，避免无脑冗余追加'
+    );
+
+    // 验证分流至 SKILL (行为规范) 的写入
+    const skillPromote = promotePlaybook({
+      rootDir: tmpRoot,
+      runId: store.runId,
+      targetSkill: 'aegis-web-inspect',
+      targetType: 'SKILL',
+    });
+    assert.strictEqual(skillPromote.targetType, 'SKILL');
+    const updatedSkillDoc = fs.readFileSync(skillDocPath, 'utf8');
+    assert.ok(updatedSkillDoc.includes('## 实战沉淀作业准则'), 'SKILL.md 应包含提炼的行为准则');
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
