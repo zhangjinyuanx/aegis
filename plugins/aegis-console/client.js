@@ -1,7 +1,8 @@
 /**
  * @aegis/dsh-plugin-console (Native Primitives Client UI)
  *
- * 基于 DeepSeek Harness 原生 UI 组件库 (@deepseek-ai/dsh-client-ui-primitives) 构建的 Aegis 安全任务台
+ * Aegis 证据黑板与原件检视器 (@aegis/dsh-plugin-console)
+ * 纯粹呈现：不可篡改证据室 (Evidence Store) · 磁盘原始报文、漏洞验证链与 SHA-256 完整性指纹
  */
 window.__ModuleLoader__.load({
   id: "@aegis/dsh-plugin-console",
@@ -12,7 +13,7 @@ window.__ModuleLoader__.load({
 
     const React = require("react");
     const { useState, useEffect, useCallback } = React;
-    const { Button, Tooltip, Modal, Tag, StateDot } = require("@deepseek-ai/dsh-client-ui-primitives");
+    const { Button, Tooltip, Modal, Tag, Input } = require("@deepseek-ai/dsh-client-ui-primitives");
     const h = React.createElement;
 
     const STYLE_ID = "aegis-console-modal-wide-style";
@@ -45,11 +46,10 @@ window.__ModuleLoader__.load({
       return r.json();
     }
 
-    function AegisConsoleContent({ onClose }) {
-      const [tab, setTab] = useState("board");
+    function EvidenceBlackboardContent({ selectedId, onClose }) {
       const [data, setData] = useState(null);
       const [toast, setToast] = useState("");
-      const [selectedEvId, setSelectedEvId] = useState("E1");
+      const [selectedEvId, setSelectedEvId] = useState(selectedId || "E1");
       const [evDetail, setEvDetail] = useState(null);
       const [bbFilter, setBbFilter] = useState("ALL");
 
@@ -64,7 +64,7 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         refresh();
-        const timer = setInterval(refresh, 1200);
+        const timer = setInterval(refresh, 1500);
         return () => clearInterval(timer);
       }, [refresh]);
 
@@ -80,27 +80,21 @@ window.__ModuleLoader__.load({
       }, []);
 
       useEffect(() => {
-        if (tab === "blackboard" && selectedEvId) {
+        if (selectedId) {
+          setSelectedEvId(selectedId);
+          loadEvidence(selectedId);
+        } else if (selectedEvId) {
           loadEvidence(selectedEvId);
         }
-      }, [tab, selectedEvId, loadEvidence]);
+      }, [selectedId, loadEvidence]);
 
       const state = data?.state || {};
-      const steps = state.steps || [];
-      const tasks = state.tasks || [];
       const bb = state.blackboard || { evidence: [], observations: [], hypotheses: [], findings: [], reviews: [] };
-      const metrics = state.metrics || { modelCalls: 0, costUsd: 0 };
       const targetUrl = state.scope?.targetUrl || "http://192.168.98.129";
 
       const notify = (msg) => {
         setToast(msg);
-        setTimeout(() => setToast(""), 4500);
-      };
-
-      const handleSteer = async (taskId) => {
-        const res = await apiPost("steer_task", { taskId, note: "网页端人工介入解除卡死并恢复" });
-        notify(res.message);
-        refresh();
+        setTimeout(() => setToast(""), 4000);
       };
 
       const allBbRows = [
@@ -111,24 +105,21 @@ window.__ModuleLoader__.load({
         ...(bb.reviews || []).map((r) => ({ ...r, category: "R", label: r.verdict === "REJECT" ? "门禁拦截" : "门禁审查", summary: `[${r.stage} · ${r.verdict}] ${r.reason}` })),
       ].filter((r) => bbFilter === "ALL" || r.category === bbFilter);
 
-      const verifiedCount = tasks.filter((t) => t.status === "VERIFIED").length;
-
       return h(
         "div",
         {
           style: {
             display: "flex",
             flexDirection: "column",
-            gap: "14px",
+            gap: "12px",
             color: "var(--dsw-alias-label-primary, #0f172a)",
             fontSize: "13px",
             maxHeight: "78vh",
-            overflowY: "auto",
             padding: "2px",
           },
         },
 
-        // Status Summary Strip
+        // Top Status Strip
         h(
           "div",
           {
@@ -136,7 +127,7 @@ window.__ModuleLoader__.load({
               background: "var(--dsw-alias-bg-layer-2, #f8fafc)",
               border: "1px solid var(--dsw-alias-border-l2, #e2e8f0)",
               borderRadius: "8px",
-              padding: "10px 14px",
+              padding: "8px 14px",
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
@@ -146,15 +137,11 @@ window.__ModuleLoader__.load({
           },
           h(
             "div",
-            { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
-            h(StateDot, { state: state.status === "RUNNING" ? "ongoing" : state.status === "COMPLETED" ? "done" : "idle" }),
-            h(
-              Tag,
-              { tone: state.status === "RUNNING" ? "info" : state.status === "COMPLETED" ? "success" : "neutral" },
-              state.status === "RUNNING" ? "评估中 (RUNNING)" : state.status === "COMPLETED" ? "已完成 (COMPLETED)" : "就绪 (IDLE)"
-            ),
+            { style: { display: "flex", alignItems: "center", gap: "8px" } },
+            h(Tag, { tone: "info" }, `证据总数: ${bb.evidence?.length || 0} 条`),
+            h(Tag, { tone: "success" }, `漏洞发现: ${bb.findings?.length || 0} 个`),
+            h(Tag, { tone: "danger" }, `门禁审查: ${bb.reviews?.length || 0} 条`),
             h(Tag, { tone: "outline" }, `实例: ${state.runId || "-"}`),
-            h(Tag, { tone: "outline" }, `API: ${metrics.modelCalls || 0}次 ($${(metrics.costUsd || 0).toFixed(4)})`),
             h(Tag, { tone: "warning" }, `靶场: ${targetUrl}`)
           ),
           h(
@@ -178,52 +165,7 @@ window.__ModuleLoader__.load({
                 },
               },
               (data?.recentRuns || []).map((r) => h("option", { key: r, value: r }, `历史: ${r}`))
-            ),
-            h(
-              Button,
-              {
-                variant: "outline",
-                size: "sm",
-                onClick: async () => {
-                  const res = await apiPost("new_run");
-                  notify(res.message);
-                  refresh();
-                },
-              },
-              "+ 新建实例"
             )
-          )
-        ),
-
-        // Navigation Tabs Bar
-        h(
-          "div",
-          {
-            style: {
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              borderBottom: "1px solid var(--dsw-alias-border-l2, #e2e8f0)",
-              paddingBottom: "8px",
-            },
-          },
-          h(
-            Button,
-            {
-              variant: tab === "board" ? "primary" : "ghost",
-              size: "sm",
-              onClick: () => setTab("board"),
-            },
-            `📊 协同任务板 (${verifiedCount}/${tasks.length})`
-          ),
-          h(
-            Button,
-            {
-              variant: tab === "blackboard" ? "primary" : "ghost",
-              size: "sm",
-              onClick: () => setTab("blackboard"),
-            },
-            `🗂️ 证据黑板与原件 (E:${bb.evidence?.length || 0} F:${bb.findings?.length || 0} R:${bb.reviews?.length || 0})`
           )
         ),
 
@@ -245,403 +187,159 @@ window.__ModuleLoader__.load({
             )
           : null,
 
-        // TAB 1: STEPS + TASK BOARD
-        tab === "board" &&
+        // Direct 2-Column Split: Left List + Right Inspector
+        h(
+          "div",
+          {
+            style: {
+              display: "grid",
+              gridTemplateColumns: "380px 1fr",
+              gap: "14px",
+              height: "calc(78vh - 70px)",
+              minHeight: "460px",
+            },
+          },
+          // Left Column: Items List
           h(
             "div",
-            { style: { display: "flex", flexDirection: "column", gap: "14px" } },
-
-            // 6-Stage Stepper Track
+            { style: { display: "flex", flexDirection: "column", gap: "6px", overflowY: "auto", paddingRight: "6px" } },
             h(
               "div",
-              null,
-              h(
-                "div",
-                { style: { fontSize: "12px", fontWeight: 600, color: "var(--dsw-alias-label-secondary, #64748b)", marginBottom: "6px" } },
-                "安全评测流线 (6-Stage Pipeline)"
-              ),
-              h(
-                "div",
-                {
-                  style: {
-                    display: "grid",
-                    gridTemplateColumns: "repeat(6, 1fr)",
-                    gap: "8px",
-                  },
-                },
-                steps.map((st) => {
-                  const isDone = st.status === "DONE";
-                  const isRun = st.status === "RUNNING";
-                  return h(
-                    "div",
-                    {
-                      key: st.id,
-                      style: {
-                        padding: "8px 10px",
-                        borderRadius: "8px",
-                        border: `1px solid ${isRun ? "var(--dsw-alias-state-business-primary, #3b82f6)" : isDone ? "var(--dsw-alias-state-success-border, #a7f3d0)" : "var(--dsw-alias-border-l2, #e2e8f0)"}`,
-                        background: isRun ? "var(--dsw-alias-state-business-layer, #eff6ff)" : isDone ? "var(--dsw-alias-state-success-layer, #ecfdf5)" : "var(--dsw-alias-bg-layer-2, #f8fafc)",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "2px",
-                      },
-                    },
-                    h(
-                      "div",
-                      { style: { display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "11.5px", fontWeight: 600 } },
-                      h("span", { style: { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, st.title || st.id),
-                      h(StateDot, { state: isDone ? "done" : isRun ? "ongoing" : "idle", size: 10 })
-                    ),
-                    h(
-                      "div",
-                      {
-                        style: {
-                          fontSize: "10.5px",
-                          color: "var(--dsw-alias-label-tertiary, #64748b)",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        },
-                      },
-                      (st.items && st.items.length > 0 ? st.items[st.items.length - 1].text : null) || "等待前序就绪..."
-                    )
-                  );
-                })
-              )
-            ),
-
-            // Task Board Header
-            h(
-              "div",
-              { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
-              h(
-                "div",
-                { style: { fontSize: "13.5px", fontWeight: 600 } },
-                `协同任务板 (${verifiedCount} 已核验 / ${tasks.length} 总任务)`
-              ),
-              h(
-                "div",
-                { style: { fontSize: "11.5px", color: "var(--dsw-alias-label-tertiary, #64748b)" } },
-                "双门禁：【准入授权门禁】与【准出取证核验门禁】独立把关"
-              )
-            ),
-
-            // Task Cards List
-            tasks.length === 0
-              ? h(
-                  "div",
+              { style: { display: "flex", gap: "4px", flexWrap: "wrap", marginBottom: "6px" } },
+              ["ALL", "E", "F", "O", "H", "R"].map((f) =>
+                h(
+                  Button,
                   {
-                    style: {
-                      padding: "36px 20px",
-                      textAlign: "center",
-                      color: "var(--dsw-alias-label-tertiary, #64748b)",
-                      border: "1px dashed var(--dsw-alias-border-l2, #cbd5e1)",
-                      borderRadius: "10px",
-                      background: "var(--dsw-alias-bg-layer-2, #f8fafc)",
-                    },
+                    key: f,
+                    variant: bbFilter === f ? "primary" : "ghost",
+                    size: "sm",
+                    onClick: () => setBbFilter(f),
                   },
-                  h("div", { style: { fontSize: "20px", marginBottom: "6px" } }, "⏳"),
-                  h("div", { style: { fontWeight: 600, color: "var(--dsw-alias-label-primary, #334155)" } }, "暂无拆解任务"),
+                  f === "ALL" ? "全部" : `${f}#`
+                )
+              )
+            ),
+            allBbRows.length === 0
+              ? h("div", { style: { color: "var(--dsw-alias-label-tertiary, #94a3b8)", padding: "20px", textAlign: "center" } }, "证据黑板暂无此分类记录")
+              : allBbRows.map((item) =>
                   h(
                     "div",
-                    { style: { fontSize: "12px", marginTop: "4px" } },
-                    "在主聊天框输入自然语言目标，AI 将自主分解并向此任务板上报进度"
-                  )
-                )
-              : tasks.map((t) => {
-                  const isVerified = t.status === "VERIFIED";
-                  const isRunning = t.status === "TOOL_RUNNING";
-                  const isStalled = t.status === "POSSIBLE_STALL" || t.status === "REJECTED";
-
-                  return h(
-                    "div",
                     {
-                      key: t.id,
+                      key: item.id,
+                      onClick: () => item.category === "E" && loadEvidence(item.id),
                       style: {
-                        background: "var(--dsw-alias-bg-layer-1, #ffffff)",
-                        border: "1px solid var(--dsw-alias-border-l2, #e2e8f0)",
-                        borderRadius: "10px",
-                        padding: "12px 14px",
-                        boxShadow: "0 1px 2px rgba(0, 0, 0, 0.02)",
+                        padding: "10px 12px",
+                        borderRadius: "8px",
+                        border: `1px solid ${selectedEvId === item.id ? "var(--dsw-alias-state-business-primary, #2563eb)" : "var(--dsw-alias-border-l2, #e2e8f0)"}`,
+                        background: selectedEvId === item.id ? "var(--dsw-alias-state-business-layer, #eff6ff)" : "var(--dsw-alias-bg-layer-1, #ffffff)",
+                        cursor: item.category === "E" ? "pointer" : "default",
                       },
                     },
-                    // Card Top Row
                     h(
                       "div",
-                      { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" } },
+                      { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" } },
                       h(
-                        "div",
-                        { style: { display: "flex", alignItems: "center", gap: "8px" } },
-                        h(Tag, { tone: "info" }, t.id),
-                        h("span", { style: { fontSize: "13.5px", fontWeight: 600 } }, t.title)
-                      ),
-                      h(
-                        "div",
-                        { style: { display: "flex", alignItems: "center", gap: "6px" } },
-                        h(StateDot, { state: isVerified ? "done" : isRunning ? "ongoing" : isStalled ? "error" : "idle" }),
-                        h(
-                          Tag,
-                          { tone: isVerified ? "success" : isRunning ? "info" : isStalled ? "danger" : "neutral" },
-                          isVerified ? "已核验 (Verified)" : isRunning ? "执行中" : isStalled ? "需介入" : "待执行"
-                        )
-                      )
-                    ),
-
-                    // Card Meta Row: Role, Dependency, Tool, Dual Gates
-                    h(
-                      "div",
-                      {
-                        style: {
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "8px",
-                          fontSize: "11.5px",
-                          color: "var(--dsw-alias-label-tertiary, #64748b)",
-                          marginBottom: "8px",
-                          flexWrap: "wrap",
+                        Tag,
+                        {
+                          tone:
+                            item.category === "E"
+                              ? "info"
+                              : item.category === "F"
+                              ? "success"
+                              : item.category === "R"
+                              ? "danger"
+                              : "warning",
                         },
-                      },
-                      h(Tag, { tone: "neutral" }, `👤 ${t.role || "SecResearcher"}`),
-                      t.activeTool ? h(Tag, { tone: "outline" }, `🔧 工具: ${t.activeTool}`) : null,
-                      h("span", null, `🔗 依赖: ${(t.dependsOn || []).length ? t.dependsOn.join(", ") : "无依赖"}`),
-
-                      // Dual Gates Tags
-                      h(
-                        "div",
-                        { style: { marginLeft: "auto", display: "flex", gap: "6px" } },
-                        h(
-                          Tag,
-                          { tone: t.admission === "PASSED" ? "success" : t.admission === "REJECTED" ? "danger" : "neutral" },
-                          `准入: ${t.admission === "PASSED" ? "✓ PASSED" : t.admission === "REJECTED" ? "✗ REJECTED" : "○ 待审"}`
-                        ),
-                        h(
-                          Tag,
-                          {
-                            tone: t.acceptance === "PASSED" ? "success" : t.acceptance === "REJECTED" ? "danger" : "neutral",
-                            style: { cursor: t.outputEvidenceIds?.length ? "pointer" : "default" },
-                            onClick: () => {
-                              if (t.outputEvidenceIds?.length) {
-                                loadEvidence(t.outputEvidenceIds[0]);
-                                setTab("blackboard");
-                              }
-                            },
-                          },
-                          `准出: ${
-                            t.acceptance === "PASSED"
-                              ? `✓ PASSED (${(t.outputEvidenceIds || []).join(", ")})`
-                              : t.acceptance === "REJECTED"
-                              ? "✗ 打回重测"
-                              : "○ 待验"
-                          }`
-                        )
-                      )
-                    ),
-
-                    // Progress Message Box
-                    h(
-                      "div",
-                      {
-                        style: {
-                          padding: "8px 12px",
-                          borderRadius: "6px",
-                          background: "var(--dsw-alias-bg-layer-2, #f8fafc)",
-                          border: "1px solid var(--dsw-alias-border-l2, #f1f5f9)",
-                          fontSize: "12px",
-                          color: "var(--dsw-alias-label-secondary, #334155)",
-                          lineHeight: 1.45,
-                          marginBottom: "8px",
-                        },
-                      },
-                      t.progress || "任务已就绪，等待调度取证..."
-                    ),
-
-                    // Bottom Row: Evidence linking and steering
-                    h(
-                      "div",
-                      { style: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" } },
-                      h(
-                        "div",
-                        { style: { display: "flex", alignItems: "center", gap: "6px" } },
-                        (t.outputEvidenceIds || []).length > 0
-                          ? h(
-                              React.Fragment,
-                              null,
-                              h("span", { style: { fontSize: "11.5px", color: "var(--dsw-alias-label-tertiary, #64748b)" } }, "关联证据原件:"),
-                              (t.outputEvidenceIds || []).map((eid) =>
-                                h(
-                                  Button,
-                                  {
-                                    key: eid,
-                                    variant: "outline",
-                                    size: "sm",
-                                    onClick: () => {
-                                      loadEvidence(eid);
-                                      setTab("blackboard");
-                                    },
-                                  },
-                                  `📄 ${eid}`
-                                )
-                              )
-                            )
-                          : null
+                        `${item.id} · ${item.label}`
                       ),
-                      isStalled
-                        ? h(
-                            Button,
-                            { variant: "primary", size: "sm", onClick: () => handleSteer(t.id) },
-                            "↺ 人工恢复 / 改派"
-                          )
-                        : null
-                    )
-                  );
-                })
+                      h("span", { style: { fontSize: "11px", color: "var(--dsw-alias-label-tertiary, #94a3b8)" } }, item.role || "")
+                    ),
+                    h("div", { style: { fontSize: "12px", color: "var(--dsw-alias-label-secondary, #334155)", lineHeight: 1.45 } }, item.summary),
+                    item.relPath
+                      ? h(
+                          "div",
+                          { style: { fontSize: "11px", color: "var(--dsw-alias-state-business-primary, #2563eb)", marginTop: "4px", fontWeight: 500 } },
+                          `📄 磁盘原件: ${item.relPath}`
+                        )
+                      : null
+                  )
+                )
           ),
 
-        // TAB 2: EVIDENCE BLACKBOARD & RAW INSPECTOR
-        tab === "blackboard" &&
+          // Right Column: Raw Evidence Inspector
           h(
             "div",
-            {
-              style: {
-                display: "grid",
-                gridTemplateColumns: "380px 1fr",
-                gap: "14px",
-                minHeight: "460px",
-              },
-            },
-            // Left Column: Items List
+            { style: { display: "flex", flexDirection: "column", height: "100%" } },
             h(
               "div",
-              { style: { display: "flex", flexDirection: "column", gap: "6px", overflowY: "auto", paddingRight: "6px" } },
+              { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" } },
               h(
                 "div",
-                { style: { display: "flex", gap: "4px", flexWrap: "wrap", marginBottom: "6px" } },
-                ["ALL", "E", "F", "O", "H", "R"].map((f) =>
-                  h(
+                { style: { fontSize: "12.5px", fontWeight: 600 } },
+                evDetail ? `📄 证据原件: ${evDetail.id} (${evDetail.filePath || ""})` : "请在左侧选择 E# 证据条目查看原始报文"
+              ),
+              evDetail && evDetail.content
+                ? h(
                     Button,
                     {
-                      key: f,
-                      variant: bbFilter === f ? "primary" : "ghost",
+                      variant: "outline",
                       size: "sm",
-                      onClick: () => setBbFilter(f),
+                      onClick: () => {
+                        navigator.clipboard?.writeText(evDetail.content);
+                        notify("证据原文已复制到剪贴板！");
+                      },
                     },
-                    f === "ALL" ? "全部" : `${f}#`
+                    "📋 复制全文"
                   )
-                )
-              ),
-              allBbRows.length === 0
-                ? h("div", { style: { color: "var(--dsw-alias-label-tertiary, #94a3b8)", padding: "16px", textAlign: "center" } }, "黑板暂无此分类记录")
-                : allBbRows.map((item) =>
-                    h(
-                      "div",
-                      {
-                        key: item.id,
-                        onClick: () => item.category === "E" && loadEvidence(item.id),
-                        style: {
-                          padding: "10px 12px",
-                          borderRadius: "8px",
-                          border: `1px solid ${selectedEvId === item.id ? "var(--dsw-alias-state-business-primary, #2563eb)" : "var(--dsw-alias-border-l2, #e2e8f0)"}`,
-                          background: selectedEvId === item.id ? "var(--dsw-alias-state-business-layer, #eff6ff)" : "var(--dsw-alias-bg-layer-1, #ffffff)",
-                          cursor: item.category === "E" ? "pointer" : "default",
-                        },
-                      },
-                      h(
-                        "div",
-                        { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" } },
-                        h(
-                          Tag,
-                          {
-                            tone:
-                              item.category === "E"
-                                ? "info"
-                                : item.category === "F"
-                                ? "success"
-                                : item.category === "R"
-                                ? "danger"
-                                : "warning",
-                          },
-                          `${item.id} · ${item.label}`
-                        ),
-                        h("span", { style: { fontSize: "11px", color: "var(--dsw-alias-label-tertiary, #94a3b8)" } }, item.role || "")
-                      ),
-                      h("div", { style: { fontSize: "12px", color: "var(--dsw-alias-label-secondary, #334155)", lineHeight: 1.45 } }, item.summary),
-                      item.relPath
-                        ? h(
-                            "div",
-                            { style: { fontSize: "11px", color: "var(--dsw-alias-state-business-primary, #2563eb)", marginTop: "4px", fontWeight: 500 } },
-                            `📄 磁盘原件: ${item.relPath}`
-                          )
-                        : null
-                    )
-                  )
+                : null
             ),
-
-            // Right Column: Raw Evidence Inspector
-            h(
-              "div",
-              { style: { display: "flex", flexDirection: "column" } },
-              h(
-                "div",
-                { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" } },
-                h(
+            evDetail?.sha256
+              ? h(
                   "div",
-                  { style: { fontSize: "12.5px", fontWeight: 600 } },
-                  evDetail ? `📄 证据原件: ${evDetail.id} (${evDetail.filePath || ""})` : "请在左侧选择 E# 证据条目"
-                ),
-                evDetail && evDetail.content
-                  ? h(
-                      Button,
-                      {
-                        variant: "outline",
-                        size: "sm",
-                        onClick: () => {
-                          navigator.clipboard?.writeText(evDetail.content);
-                          notify("证据原文已复制到剪贴板！");
-                        },
-                      },
-                      "📋 复制全文"
-                    )
-                  : null
-              ),
-              evDetail?.sha256
-                ? h(
-                    "div",
-                    { style: { fontSize: "11px", color: "var(--dsw-alias-label-tertiary, #64748b)", marginBottom: "8px" } },
-                    `SHA-256 完整性指纹: ${evDetail.sha256}`
-                  )
-                : null,
-              h(
-                "pre",
-                {
-                  style: {
-                    flex: 1,
-                    margin: 0,
-                    padding: "14px",
-                    borderRadius: "8px",
-                    background: "#0f172a",
-                    color: "#f1f5f9",
-                    border: "1px solid #334155",
-                    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                    fontSize: "12px",
-                    lineHeight: 1.55,
-                    whiteSpace: "pre-wrap",
-                    wordBreak: "break-all",
-                    overflowY: "auto",
-                    maxHeight: "520px",
-                  },
+                  { style: { fontSize: "11px", color: "var(--dsw-alias-label-tertiary, #64748b)", marginBottom: "8px" } },
+                  `SHA-256 完整性指纹: ${evDetail.sha256}`
+                )
+              : null,
+            h(
+              "pre",
+              {
+                style: {
+                  flex: 1,
+                  margin: 0,
+                  padding: "14px",
+                  borderRadius: "8px",
+                  background: "#0f172a",
+                  color: "#f1f5f9",
+                  border: "1px solid #334155",
+                  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                  fontSize: "12px",
+                  lineHeight: "1.55",
+                  whiteSpace: "pre-wrap",
+                  wordBreak: "break-all",
+                  overflowY: "auto",
                 },
-                evDetail ? evDetail.content : "尚未选择 E# 证据原件"
-              )
+              },
+              evDetail ? evDetail.content : "尚未选择 E# 证据原件"
             )
           )
+        )
       );
     }
 
-    // Injected into DeepSeek Harness conversation header
-    function AegisHeaderAction() {
+    function EvidenceBlackboardTrigger() {
       const [open, setOpen] = useState(false);
+      const [targetEvId, setTargetEvId] = useState(null);
+
       useEffect(() => {
         ensureWideModalStyles();
+        const handler = (e) => {
+          setOpen(true);
+          if (e.detail?.id) {
+            setTargetEvId(e.detail.id);
+          }
+        };
+        window.addEventListener("aegis-evidence:open", handler);
+        return () => window.removeEventListener("aegis-evidence:open", handler);
       }, []);
 
       return h(
@@ -649,16 +347,19 @@ window.__ModuleLoader__.load({
         null,
         h(
           Tooltip,
-          { label: "打开安全任务台 (6阶段流线 / 协同任务板 / 准入准出门禁 / 证据黑板)", side: "bottom", delayMs: 400 },
+          { label: "打开证据黑板与原件检视器 (不可篡改证据室 · 原始报文与哈希)", side: "bottom", delayMs: 400 },
           h(
             Button,
             {
               variant: "outline",
               size: "sm",
-              onClick: () => setOpen(true),
+              onClick: () => {
+                setTargetEvId(null);
+                setOpen(true);
+              },
             },
-            h("span", { style: { marginRight: "4px" } }, "🛡️"),
-            "安全任务台"
+            h("span", { style: { marginRight: "4px" } }, "🗂️"),
+            "证据黑板"
           )
         ),
         open
@@ -667,8 +368,8 @@ window.__ModuleLoader__.load({
               {
                 open: true,
                 className: "aegis-modal-wide",
-                title: "🛡️ Aegis 安全任务台",
-                description: "6 阶段安全评测流线、准入/准出双重门禁防线与不可篡改证据黑板",
+                title: "🗂️ Aegis 证据黑板与原件检视器",
+                description: "不可篡改证据室 (Evidence Store) · 磁盘原始报文、漏洞验证链与 SHA-256 完整性指纹",
                 closeLabel: "关闭",
                 onClose: () => setOpen(false),
                 footer: h(
@@ -677,7 +378,7 @@ window.__ModuleLoader__.load({
                   h(Button, { variant: "primary", size: "sm", onClick: () => setOpen(false) }, "完成")
                 ),
               },
-              h(AegisConsoleContent, { onClose: () => setOpen(false) })
+              h(EvidenceBlackboardContent, { selectedId: targetEvId, onClose: () => setOpen(false) })
             )
           : null
       );
@@ -688,7 +389,6 @@ window.__ModuleLoader__.load({
     function apply(ctx) {
       ensureWideModalStyles();
 
-      // 仅保留 DeepSeek Harness 会话顶部操作栏入口
       ctx.slots.inject("conversation.session.header.actions", () =>
         ctx.slots.register(
           {
@@ -696,7 +396,7 @@ window.__ModuleLoader__.load({
             id: "aegis-console-header-btn",
             order: 7,
           },
-          AegisHeaderAction
+          EvidenceBlackboardTrigger
         )
       );
     }
