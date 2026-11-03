@@ -8,26 +8,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { AegisStateStore } from '../../src/state/store.mjs';
+import { readJsonBody, sendJson } from '../aegis-access-control/index.mjs';
 
 export const name = 'aegis-console-host';
 export const inject = ['webServer'];
-
-async function readJsonBody(req) {
-  let body = '';
-  for await (const chunk of req) {
-    body += chunk;
-    if (body.length > 512 * 1024) throw new Error('Request body too large');
-  }
-  return body ? JSON.parse(body) : {};
-}
-
-function sendJson(res, data, status = 200) {
-  res.writeHead(status, {
-    'content-type': 'application/json; charset=utf-8',
-    'cache-control': 'no-store',
-  });
-  res.end(JSON.stringify(data));
-}
 
 function listRecentRuns(rootDir) {
   const runsDir = path.join(rootDir, 'runs');

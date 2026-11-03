@@ -20,22 +20,10 @@ import { verifyAdmission, verifyAcceptance } from '../../src/core/gates.mjs';
 import { TaskMonitor } from '../../src/core/monitor.mjs';
 import { startAuthorizedLabFixture } from '../../src/core/lab-fixture.mjs';
 import { generateRunReport } from '../../src/report/generator.mjs';
-import { evaluateCommandAccess, DEFAULT_ACCESS_POLICY } from '../aegis-access-control/index.mjs';
+import { evaluateCommandAccess, DEFAULT_ACCESS_POLICY, mergeAccessPolicy } from '../aegis-access-control/index.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AEGIS_ROOT = path.resolve(__dirname, '../..');
-
-function isGatesEnabledInProfile() {
-  try {
-    const webPkgPath = path.join(AEGIS_ROOT, '.dsh/profiles/web/package.json');
-    if (fs.existsSync(webPkgPath)) {
-      const data = JSON.parse(fs.readFileSync(webPkgPath, 'utf8'));
-      const bundles = data?.dsh?.profile?.bundles || [];
-      return bundles.includes('@aegis/dsh-plugin-gates');
-    }
-  } catch {}
-  return true;
-}
 
 export const name = 'aegis-gates';
 export const inject = ['tools', 'agents', 'skills'];
@@ -46,8 +34,12 @@ const ROLE_ALLOWED_TOOLS = {
   verifier: ['aegis_verify_claim'],
 };
 
+// 各角色的工具调用指令。请求路径为可覆盖的默认值（不是针对特定靶场的解题逻辑），
+// 实际目标由 store 中的 scope.targetUrl / taskId 决定。
+const DEFAULT_INSPECT_PATH = '/api/orders/2001';
+
 const ROLE_PROMPTS = {
-  'discovery-worker': '你是 Aegis Web 探测员。调用一次 aegis_http_inspect 探测 /api/orders/2001，用不超过50字中文汇报状态码、泄露的 owner 与证据编号 [E#]。',
+  'discovery-worker': `你是 Aegis Web 探测员。调用一次 aegis_http_inspect 探测 ${DEFAULT_INSPECT_PATH}，用不超过50字中文汇报状态码、泄露的 owner 与证据编号 [E#]。`,
   'log-worker': '你是 Aegis 日志审计员。调用一次 aegis_log_inspect 审计访问日志，用不超过50字中文总结未鉴权遍历时间线与证据编号 [E#]。',
   verifier: '你是 Aegis 独立复核员。调用一次 aegis_verify_claim 复核指定的证据编号，用不超过50字中文报告是否支持越权结论并引用 [E#]。',
 };
@@ -96,15 +88,28 @@ export async function apply(ctx) {
     runtime.monitor.start();
   }
 
+  // 注册失败不能静默吞掉：记录到控制台与运行时错误列表，便于界面诊断"工具缺失"类问题
+  const safeRegister = (label, fn) => {
+    try {
+      fn();
+      return true;
+    } catch (error) {
+      runtime.registrationErrors ??= [];
+      runtime.registrationErrors.push({ label, message: error?.message ?? String(error) });
+      console.error(`[aegis-gates] 注册 ${label} 失败:`, error);
+      return false;
+    }
+  };
+
   // 1. 注册技能与 3 个安全取证工具
-  try {
+  safeRegister('skill:aegis-log-review', () =>
     ctx.skills.register({
       name: 'aegis-log-review',
       description: '基于证据黑板的入侵日志审计规范',
       content: '区分访问尝试与已证实沦陷，保留时间戳并引用 E# 证据编号。',
       source: 'runtime',
-    });
-  } catch {}
+    })
+  );
 
   const handlers = createToolHandlers(runtime);
   runtime.toolHandlers = handlers;
@@ -150,7 +155,7 @@ export async function apply(ctx) {
     ['aegis_log_inspect', '读取靶场入侵访问日志提取未鉴权遍历记录并落盘 E# 原件', { taskId: { type: 'string' } }, handlers.aegis_log_inspect],
     ['aegis_verify_claim', '独立复核上游 E# 磁盘原件并重放 HTTP 验证（不存在则驳回）', { evidenceId: { type: 'string', required: true }, taskId: { type: 'string' } }, handlers.aegis_verify_claim],
   ]) {
-    try {
+    safeRegister(`tool:${toolName}`, () =>
       ctx.tools.register(
         defineTool({
           name: toolName,
@@ -159,13 +164,12 @@ export async function apply(ctx) {
           output: { schema: { type: 'json' }, render: (_a, v) => [{ type: 'text', text: JSON.stringify(v) }] },
           execute: (args) => execute(args),
         })
-      );
-    } catch {}
+      )
+    );
   }
 
   // 2. 角色权限隔离、主智能体自然语言拆解引导与准出验收门禁
   ctx.on('agent/created', ({ agent }) => {
-    if (!isGatesEnabledInProfile()) return;
     const parentId = agent.session.header.parentSession;
     if (!parentId) {
       agent.ctx.systemPrompt.section({
@@ -475,7 +479,7 @@ function createToolHandlers(runtime) {
     },
 
     async aegis_http_inspect(args = {}) {
-      const reqPath = args.path || '/api/orders/2001';
+      const reqPath = args.path || DEFAULT_INSPECT_PATH;
       const taskId = args.taskId || 'T1';
       const targetBase = runtime.store.state.scope.targetUrl || runtime.fixture.targetUrl;
       const fullUrl = `${targetBase}${reqPath.startsWith('/') ? reqPath : `/${reqPath}`}`;
@@ -525,7 +529,7 @@ function createToolHandlers(runtime) {
       }
 
       const targetBase = runtime.store.state.scope.targetUrl || runtime.fixture.targetUrl;
-      const replayPath = sourceEv.metadata?.path || '/api/orders/2001';
+      const replayPath = sourceEv.metadata?.path || DEFAULT_INSPECT_PATH;
       const resp = await fetch(`${targetBase}${replayPath}`);
       const body = await resp.json();
       const verified = resp.status === 200 && body.private === true;
@@ -579,7 +583,7 @@ function createRuntimeActions(ctx, runtime) {
           for (const s of ['S1', 'S2', 'S3']) store.setStepStatus(s, 'DONE');
           store.addStepItem('S1', { text: `已锁定授权靶场 ${store.state.scope.targetUrl}，白名单访问控制已挂载`, status: 'DONE' });
 
-          const ht1 = await ctx.agentTeams.createTask(lead, { subject: 'T1: 探测私有订单接口未授权访问 (/api/orders/2001)', description: '调用 aegis_http_inspect 取证' });
+          const ht1 = await ctx.agentTeams.createTask(lead, { subject: `T1: 探测私有订单接口未授权访问 (${DEFAULT_INSPECT_PATH})`, description: '调用 aegis_http_inspect 取证' });
           const ht2 = await ctx.agentTeams.createTask(lead, { subject: 'T2: 审计入侵访问日志提取未鉴权遍历记录', description: '调用 aegis_log_inspect 取证' });
           const ht3 = await ctx.agentTeams.createTask(lead, { subject: 'T3: 独立重放复核 T1 越权证据', description: '依赖 T1 完成后调用 aegis_verify_claim 复核', blockedBy: [ht1.id] });
 
@@ -606,7 +610,7 @@ function createRuntimeActions(ctx, runtime) {
           };
 
           const [webSpawn, logSpawn] = await Promise.all([
-            ctx.agentTeams.spawnTeammate(lead, { name: 'discovery-worker', description: 'Web 越权探测员', prompt: [{ type: 'text', text: '请调用 aegis_http_inspect(path="/api/orders/2001", taskId="T1") 探测越权漏洞并汇报证据编号。' }], context: 'fresh', provider: 'spawn', signal }),
+            ctx.agentTeams.spawnTeammate(lead, { name: 'discovery-worker', description: 'Web 越权探测员', prompt: [{ type: 'text', text: `请调用 aegis_http_inspect(path="${DEFAULT_INSPECT_PATH}", taskId="T1") 探测越权漏洞并汇报证据编号。` }], context: 'fresh', provider: 'spawn', signal }),
             ctx.agentTeams.spawnTeammate(lead, { name: 'log-worker', description: '入侵日志审计员', prompt: [{ type: 'text', text: '请调用 aegis_log_inspect(taskId="T2") 审计访问日志并汇报证据编号。' }], context: 'fresh', provider: 'spawn', signal }),
           ]);
           await assignHarnessTask(ht1, 'discovery-worker');
@@ -617,7 +621,7 @@ function createRuntimeActions(ctx, runtime) {
           await Promise.all([webAgent.whenIdle(), logAgent.whenIdle()]);
 
           // 保底：若模型未带默认参数触发，确保证据落盘
-          if (!store.getTask('T1').outputEvidenceIds.length) await runtime.toolHandlers.aegis_http_inspect({ path: '/api/orders/2001', taskId: 'T1' });
+          if (!store.getTask('T1').outputEvidenceIds.length) await runtime.toolHandlers.aegis_http_inspect({ path: DEFAULT_INSPECT_PATH, taskId: 'T1' });
           if (!store.getTask('T2').outputEvidenceIds.length) await runtime.toolHandlers.aegis_log_inspect({ taskId: 'T2' });
 
           const e1Id = store.getTask('T1').outputEvidenceIds[0] || 'E1';
@@ -644,7 +648,7 @@ function createRuntimeActions(ctx, runtime) {
           store.addFinding({
             role: 'verifier',
             taskId: 'T3',
-            title: '订单查询接口 /api/orders/2001 存在垂直越权访问漏洞 (IDOR)',
+            title: `订单查询接口 ${DEFAULT_INSPECT_PATH} 存在垂直越权访问漏洞 (IDOR)`,
             severity: 'HIGH',
             text: runtime.assistantReplies.get(verAgent.id) || `经探测 [${e1Id}]、日志比对 [${e2Id}] 与独立重放 [${e3Id}] 确认存在未授权访问。`,
             evidenceIds: [e1Id, e2Id, e3Id],
@@ -663,7 +667,7 @@ function createRuntimeActions(ctx, runtime) {
             })
           );
           await lead.whenIdle();
-          const leadSummary = runtime.assistantReplies.get(lead.id) || `确认 /api/orders/2001 存在垂直越权漏洞 [${e1Id}, ${e2Id}, ${e3Id}]`;
+          const leadSummary = runtime.assistantReplies.get(lead.id) || `确认 ${DEFAULT_INSPECT_PATH} 存在垂直越权漏洞 [${e1Id}, ${e2Id}, ${e3Id}]`;
           verifyAcceptance(store, 'T4', { workerText: leadSummary, verifierAccepted: true });
           generateRunReport(store, { leadSummary });
           store.addStepItem('S6', { text: `Lead 已生成终审报告 (可在网页左侧会话栏点击最新会话查看 Agent Team 完整协同记录)`, status: 'DONE' });
@@ -686,21 +690,8 @@ function createRuntimeActions(ctx, runtime) {
     },
 
     async updateAccessPolicy(patch = {}) {
-      const normalize = runtime.normalizeAccessPolicy;
-      if (normalize) {
-        runtime.accessPolicy = normalize({
-          ...runtime.accessPolicy,
-          ...patch,
-          commandRules: {
-            ...(runtime.accessPolicy?.commandRules || {}),
-            ...(patch.commandRules || {}),
-          },
-        });
-      } else {
-        if (Array.isArray(patch.allowedCommands)) runtime.accessPolicy.allowedCommands = patch.allowedCommands.map((s) => String(s).trim()).filter(Boolean);
-        if (typeof patch.enabled === 'boolean') runtime.accessPolicy.enabled = patch.enabled;
-        if (typeof patch.blockShellChaining === 'boolean') runtime.accessPolicy.blockShellChaining = patch.blockShellChaining;
-      }
+      // 与访问控制插件共用同一套补丁合并逻辑，避免两处各写一遍字段合并规则
+      runtime.accessPolicy = mergeAccessPolicy(runtime.accessPolicy, patch);
       return { ok: true, accessPolicy: runtime.accessPolicy };
     },
 

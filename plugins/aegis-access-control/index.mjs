@@ -12,25 +12,7 @@
  * 3. 全局底线防护：可选阻断危险 Shell 拼接符（; | & $() >）与系统高危敏感路径（/etc/shadow, .ssh 等）。
  */
 
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const AEGIS_ROOT = path.resolve(__dirname, '../..');
-
-function isAccessControlEnabledInProfile() {
-  try {
-    const webPkgPath = path.join(AEGIS_ROOT, '.dsh/profiles/web/package.json');
-    if (fs.existsSync(webPkgPath)) {
-      const data = JSON.parse(fs.readFileSync(webPkgPath, 'utf8'));
-      const bundles = data?.dsh?.profile?.bundles || [];
-      return bundles.includes('@aegis/dsh-plugin-access-control');
-    }
-  } catch {}
-  return true;
-}
+import z from '@deepseek-ai/schemastery';
 
 export const name = 'aegis-access-control';
 export const inject = ['tools'];
@@ -42,145 +24,57 @@ export const inject = ['tools'];
  * - argWhitelistEnabled: 是否开启该命令后面的参数/目标地址白名单检查
  * - allowedArgs: 开启参数白名单时允许的目标地址、路径前缀、子命令或正则表达式
  */
+
+// 本地目标地址白名单（curl / web_fetch 默认仅允许访问本机靶场）
+const LOCAL_TARGETS = ['http://127.0.0.1', 'http://localhost', '127.0.0.1', 'localhost'];
+
+// 默认开启"参数白名单"的命令：命令名 -> [允许的参数/目标, 说明]
+const ARG_WHITELISTED_COMMANDS = {
+  curl: [LOCAL_TARGETS, '网络请求工具（开启参数白名单以限制允许访问的目标地址）'],
+  web_fetch: [LOCAL_TARGETS, '内置网页抓取工具（限制允许抓取的目标地址）'],
+  git: [['status', 'diff', 'log', 'branch', 'show'], '代码版本管理（开启参数白名单时仅允许只读子命令，禁止 push --force 等）'],
+};
+
+// 默认不开启参数白名单的命令（仅做命令级放行）：命令名 -> [预置建议白名单, 说明]
+// 这些 allowedArgs 在 argWhitelistEnabled 为 false 时不参与判定，但保留为
+// "用户事后打开该命令参数白名单"时可用的建议值，避免开关打开即全部拦截。
+const PARAM_FREE_COMMANDS = {
+  cat: [['runs/', './logs/', 'docs/'], '查看文件内容（开启参数白名单时可限制仅允许读取的目录/文件）'],
+  read: [['runs/', './logs/', 'docs/'], '内置文件读取工具（开启参数白名单时可限制仅允许读取的目录/文件）'],
+  grep: [['runs/', './logs/'], '文本检索工具'],
+  head: [[], '查看文件头部'],
+  tail: [[], '查看文件尾部'],
+  wc: [[], '行数与字符统计'],
+  ls: [[], '列出目录内容'],
+  jq: [[], 'JSON 解析工具'],
+  awk: [[], '文本列处理工具'],
+  sed: [[], '流式文本处理工具'],
+  echo: [[], '输出文本'],
+  base64: [[], 'Base64 编码与解码工具'],
+  node: [[], 'Node.js 脚本执行（用于反混淆 JS 与多层编码转换）'],
+  python3: [[], 'Python3 脚本执行（用于编码转换与数据分析）'],
+  xxd: [[], '十六进制转储与还原工具'],
+  tr: [[], '字符替换与清理工具'],
+};
+
+function buildDefaultCommandRules() {
+  const rules = {};
+  for (const [cmd, [allowedArgs, description]] of Object.entries(ARG_WHITELISTED_COMMANDS)) {
+    rules[cmd] = { allowed: true, argWhitelistEnabled: true, allowedArgs: [...allowedArgs], description };
+  }
+  for (const [cmd, [allowedArgs, description]] of Object.entries(PARAM_FREE_COMMANDS)) {
+    rules[cmd] = { allowed: true, argWhitelistEnabled: false, allowedArgs: [...allowedArgs], description };
+  }
+  return rules;
+}
+
 export const DEFAULT_ACCESS_POLICY = {
   enabled: true,
   mode: 'whitelist', // 'whitelist'（仅允许 commandRules 中 allowed:true 的命令）| 'blacklist'（除 blockedCommands 外默认放行）
   blockShellChaining: true,
-  commandRules: {
-    curl: {
-      allowed: true,
-      argWhitelistEnabled: true,
-      allowedArgs: ['http://127.0.0.1', 'http://localhost', '127.0.0.1', 'localhost'],
-      description: '网络请求工具（开启参数白名单以限制允许访问的目标地址）',
-    },
-    web_fetch: {
-      allowed: true,
-      argWhitelistEnabled: true,
-      allowedArgs: ['http://127.0.0.1', 'http://localhost', '127.0.0.1', 'localhost'],
-      description: '内置网页抓取工具（限制允许抓取的目标地址）',
-    },
-    git: {
-      allowed: true,
-      argWhitelistEnabled: true,
-      allowedArgs: ['status', 'diff', 'log', 'branch', 'show'],
-      description: '代码版本管理（开启参数白名单时仅允许只读子命令，禁止 push --force 等）',
-    },
-    cat: {
-      allowed: true,
-      argWhitelistEnabled: false,
-      allowedArgs: ['runs/', './logs/', 'docs/'],
-      description: '查看文件内容（开启参数白名单时可限制仅允许读取的目录/文件）',
-    },
-    read: {
-      allowed: true,
-      argWhitelistEnabled: false,
-      allowedArgs: ['runs/', './logs/', 'docs/'],
-      description: '内置文件读取工具（开启参数白名单时可限制仅允许读取的目录/文件）',
-    },
-    grep: {
-      allowed: true,
-      argWhitelistEnabled: false,
-      allowedArgs: ['runs/', './logs/'],
-      description: '文本检索工具',
-    },
-    head: {
-      allowed: true,
-      argWhitelistEnabled: false,
-      allowedArgs: [],
-      description: '查看文件头部',
-    },
-    tail: {
-      allowed: true,
-      argWhitelistEnabled: false,
-      allowedArgs: [],
-      description: '查看文件尾部',
-    },
-    wc: {
-      allowed: true,
-      argWhitelistEnabled: false,
-      allowedArgs: [],
-      description: '行数与字符统计',
-    },
-    ls: {
-      allowed: true,
-      argWhitelistEnabled: false,
-      allowedArgs: [],
-      description: '列出目录内容',
-    },
-    jq: {
-      allowed: true,
-      argWhitelistEnabled: false,
-      allowedArgs: [],
-      description: 'JSON 解析工具',
-    },
-    awk: {
-      allowed: true,
-      argWhitelistEnabled: false,
-      allowedArgs: [],
-      description: '文本列处理工具',
-    },
-    sed: {
-      allowed: true,
-      argWhitelistEnabled: false,
-      allowedArgs: [],
-      description: '流式文本处理工具',
-    },
-    echo: {
-      allowed: true,
-      argWhitelistEnabled: false,
-      allowedArgs: [],
-      description: '输出文本',
-    },
-    base64: {
-      allowed: true,
-      argWhitelistEnabled: false,
-      allowedArgs: [],
-      description: 'Base64 编码与解码工具',
-    },
-    node: {
-      allowed: true,
-      argWhitelistEnabled: false,
-      allowedArgs: [],
-      description: 'Node.js 脚本执行（用于反混淆 JS 与多层编码转换）',
-    },
-    python3: {
-      allowed: true,
-      argWhitelistEnabled: false,
-      allowedArgs: [],
-      description: 'Python3 脚本执行（用于编码转换与数据分析）',
-    },
-    xxd: {
-      allowed: true,
-      argWhitelistEnabled: false,
-      allowedArgs: [],
-      description: '十六进制转储与还原工具',
-    },
-    tr: {
-      allowed: true,
-      argWhitelistEnabled: false,
-      allowedArgs: [],
-      description: '字符替换与清理工具',
-    },
-  },
-  blockedCommands: [
-    'sudo',
-    'su',
-    'rm',
-    'mkfs',
-    'dd',
-    'shutdown',
-    'reboot',
-    'chmod',
-    'chown',
-  ],
-  forbiddenPaths: [
-    '/etc/shadow',
-    '/etc/passwd',
-    '.credentials.yaml',
-    'auth.json',
-    '.ssh',
-    '.env',
-  ],
+  commandRules: buildDefaultCommandRules(),
+  blockedCommands: ['sudo', 'su', 'rm', 'mkfs', 'dd', 'shutdown', 'reboot', 'chmod', 'chown'],
+  forbiddenPaths: ['/etc/shadow', '/etc/passwd', '.credentials.yaml', 'auth.json', '.ssh', '.env'],
   // 防自篡改保护路径：严禁 AI 通过命令行、write/edit 工具或本地接口修改插件配置与源码
   protectedConfigPaths: [
     'cordis.patch.yml',
@@ -192,25 +86,35 @@ export const DEFAULT_ACCESS_POLICY = {
   ],
 };
 
+/**
+ * Harness 原生插件配置 Schema（由 Cordis 在插件激活时校验，并在设置界面自动暴露表单）
+ *
+ * 这里只声明"可覆盖的字段"，未填写的字段回落到 DEFAULT_ACCESS_POLICY 的内置默认值，
+ * 因此空配置等价于启用内置默认策略，不会清空内置的 19 条命令规则。
+ */
+export const Config = z.object({
+  enabled: z.boolean().description('策略总开关：关闭后本插件不做任何拦截'),
+  mode: z.union([z.const('whitelist'), z.const('blacklist')]).description('白名单模式仅放行 commandRules 中 allowed 的命令；黑名单模式仅拦截 blockedCommands'),
+  blockShellChaining: z.boolean().description('是否阻断 Shell 拼接符（; | & $() > >>）'),
+  commandRules: z
+    .dict(
+      z.object({
+        allowed: z.boolean().description('是否允许执行该命令'),
+        argWhitelistEnabled: z.boolean().description('是否开启该命令的参数白名单检查'),
+        allowedArgs: z.array(z.string()).description('允许的参数、目标地址、路径前缀、子命令或 /正则/'),
+        description: z.string().description('规则说明'),
+      })
+    )
+    .description('按命令名覆盖默认规则，例如 { curl: { allowedArgs: ["http://127.0.0.1"] } }'),
+  blockedCommands: z.array(z.string()).default(null).description('黑名单命令列表（留空则使用内置默认值）'),
+  forbiddenPaths: z.array(z.string()).default(null).description('禁止访问的敏感路径，子串匹配（留空则使用内置默认值）'),
+});
+
 // 常见的带参数值的短选项（例如 curl -X POST -H "Accept: */*" 中的 POST 和 Header 值本身不是目标地址对象）
 const VALUE_TAKING_FLAGS = new Set([
-  '-X',
-  '--request',
-  '-H',
-  '--header',
-  '-d',
-  '--data',
-  '--data-raw',
-  '-m',
-  '--max-time',
-  '-A',
-  '--user-agent',
-  '-o',
-  '--output',
-  '-E',
-  '-e',
-  '-n',
-  '-F',
+  '-X', '--request', '-H', '--header', '-d', '--data', '--data-raw',
+  '-m', '--max-time', '-A', '--user-agent', '-o', '--output',
+  '-E', '-e', '-n', '-F',
 ]);
 
 /**
@@ -227,84 +131,57 @@ export function normalizeAccessPolicy(input = {}) {
     };
   }
 
+  // 旧版兼容字段 allowedCommands / allowedHosts 仅在未提供新的 commandRules 时生效
+  const legacyAllowedCommands = Array.isArray(input.allowedCommands) && !input.commandRules ? input.allowedCommands : null;
+  const legacyAllowedHosts = Array.isArray(input.allowedHosts) && !input.commandRules ? input.allowedHosts : null;
+
   // 若传入了旧版 allowedCommands 数组，按数组同步各命令的 allowed 状态
-  if (Array.isArray(input.allowedCommands) && !input.commandRules) {
-    const allowedSet = new Set(input.allowedCommands);
+  if (legacyAllowedCommands) {
+    const allowedSet = new Set(legacyAllowedCommands);
     for (const k of Object.keys(baseRules)) {
-      if (k !== 'web_fetch' && k !== 'read') {
-        baseRules[k].allowed = allowedSet.has(k);
-      }
+      // web_fetch / read 由各自的内置工具开关控制，不受旧版 allowedCommands 影响
+      if (k !== 'web_fetch' && k !== 'read') baseRules[k].allowed = allowedSet.has(k);
     }
-    for (const cmd of input.allowedCommands) {
+    for (const cmd of legacyAllowedCommands) {
       if (!baseRules[cmd]) {
-        baseRules[cmd] = {
-          allowed: true,
-          argWhitelistEnabled: false,
-          allowedArgs: [],
-          description: '自定义命令',
-        };
+        baseRules[cmd] = { allowed: true, argWhitelistEnabled: false, allowedArgs: [], description: '自定义命令' };
       }
     }
   }
 
   // 若传入了旧版 allowedHosts，同步给 curl 和 web_fetch 的 allowedArgs
-  if (Array.isArray(input.allowedHosts) && !input.commandRules) {
-    const hostPatterns = input.allowedHosts.flatMap((h) =>
-      h.startsWith('http') ? [h] : [`http://${h}`, `https://${h}`, h]
-    );
-    if (baseRules.curl) {
-      baseRules.curl.argWhitelistEnabled = hostPatterns.length > 0;
-      baseRules.curl.allowedArgs = hostPatterns;
-    }
-    if (baseRules.web_fetch) {
-      baseRules.web_fetch.argWhitelistEnabled = hostPatterns.length > 0;
-      baseRules.web_fetch.allowedArgs = hostPatterns;
+  if (legacyAllowedHosts) {
+    const hostPatterns = legacyAllowedHosts.flatMap((h) => (h.startsWith('http') ? [h] : [`http://${h}`, `https://${h}`, h]));
+    for (const cmd of ['curl', 'web_fetch']) {
+      if (!baseRules[cmd]) continue;
+      baseRules[cmd].argWhitelistEnabled = hostPatterns.length > 0;
+      baseRules[cmd].allowedArgs = hostPatterns;
     }
   }
 
-  // 合并显式传入的 commandRules
-  if (input.commandRules && typeof input.commandRules === 'object') {
-    for (const [cmd, rule] of Object.entries(input.commandRules)) {
-      if (!rule || typeof rule !== 'object') continue;
-      const prev = baseRules[cmd] || {
-        allowed: true,
-        argWhitelistEnabled: false,
-        allowedArgs: [],
-        description: '',
-      };
-      baseRules[cmd] = {
-        allowed: rule.allowed !== undefined ? Boolean(rule.allowed) : prev.allowed,
-        argWhitelistEnabled:
-          rule.argWhitelistEnabled !== undefined
-            ? Boolean(rule.argWhitelistEnabled)
-            : prev.argWhitelistEnabled,
-        allowedArgs: Array.isArray(rule.allowedArgs)
-          ? rule.allowedArgs.map((s) => String(s).trim()).filter(Boolean)
-          : prev.allowedArgs,
-        description: rule.description ?? prev.description ?? '',
-      };
-    }
+  // 合并显式传入的 commandRules（未提供的字段沿用默认值）
+  for (const [cmd, rule] of Object.entries(input.commandRules && typeof input.commandRules === 'object' ? input.commandRules : {})) {
+    if (!rule || typeof rule !== 'object') continue;
+    const prev = baseRules[cmd] || { allowed: true, argWhitelistEnabled: false, allowedArgs: [], description: '' };
+    baseRules[cmd] = {
+      allowed: rule.allowed !== undefined ? Boolean(rule.allowed) : prev.allowed,
+      argWhitelistEnabled: rule.argWhitelistEnabled !== undefined ? Boolean(rule.argWhitelistEnabled) : prev.argWhitelistEnabled,
+      allowedArgs: Array.isArray(rule.allowedArgs) ? rule.allowedArgs.map((s) => String(s).trim()).filter(Boolean) : prev.allowedArgs,
+      description: rule.description ?? prev.description ?? '',
+    };
   }
 
-  const allowedCommands = Object.entries(baseRules)
-    .filter(([, r]) => r.allowed)
-    .map(([cmd]) => cmd);
+  const boolOrDefault = (value, fallback) => (value !== undefined ? Boolean(value) : fallback);
+  const listOrDefault = (value, fallback) => (Array.isArray(value) ? [...value] : [...fallback]);
 
   return {
-    enabled: input.enabled !== undefined ? Boolean(input.enabled) : DEFAULT_ACCESS_POLICY.enabled,
+    enabled: boolOrDefault(input.enabled, DEFAULT_ACCESS_POLICY.enabled),
     mode: input.mode || DEFAULT_ACCESS_POLICY.mode,
-    blockShellChaining:
-      input.blockShellChaining !== undefined
-        ? Boolean(input.blockShellChaining)
-        : DEFAULT_ACCESS_POLICY.blockShellChaining,
+    blockShellChaining: boolOrDefault(input.blockShellChaining, DEFAULT_ACCESS_POLICY.blockShellChaining),
     commandRules: baseRules,
-    allowedCommands,
-    blockedCommands: Array.isArray(input.blockedCommands)
-      ? [...input.blockedCommands]
-      : [...DEFAULT_ACCESS_POLICY.blockedCommands],
-    forbiddenPaths: Array.isArray(input.forbiddenPaths)
-      ? [...input.forbiddenPaths]
-      : [...DEFAULT_ACCESS_POLICY.forbiddenPaths],
+    allowedCommands: Object.entries(baseRules).filter(([, r]) => r.allowed).map(([cmd]) => cmd),
+    blockedCommands: listOrDefault(input.blockedCommands, DEFAULT_ACCESS_POLICY.blockedCommands),
+    forbiddenPaths: listOrDefault(input.forbiddenPaths, DEFAULT_ACCESS_POLICY.forbiddenPaths),
   };
 }
 
@@ -578,12 +455,45 @@ export function evaluateCommandAccess(rawCommand, rawPolicy = DEFAULT_ACCESS_POL
   };
 }
 
+/**
+ * 将 UI/接口提交的策略补丁合并进当前策略后重新归一化。
+ * commandRules 逐条深合并（只覆盖补丁中出现的命令），其余字段由 patch 覆盖。
+ */
+export function mergeAccessPolicy(current, patch = {}) {
+  return normalizeAccessPolicy({
+    ...current,
+    ...patch,
+    commandRules: { ...(current?.commandRules || {}), ...(patch.commandRules || {}) },
+  });
+}
+
+/** 统一的 JSON 响应输出 */
+export function sendJson(res, data, status = 200) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(data));
+}
+
+/** 读取并解析请求体（限制体积，空体返回空对象） */
+async function readJson(req, maxBytes = 256 * 1024) {
+  let body = '';
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > maxBytes) throw new Error('Request body too large');
+  }
+  return body ? JSON.parse(body) : {};
+}
+
+/** 控制台接口读取请求体（上限 512KB，兼容较大的策略补丁） */
+export const readJsonBody = (req) => readJson(req, 512 * 1024);
+
 export function apply(ctx, config = {}) {
   const runtime = (globalThis.__AEGIS_RUNTIME__ ??= {});
-  runtime.accessPolicy = normalizeAccessPolicy(config);
+  // 先经 Harness 原生 Config 校验并补齐类型，再归一化为运行期策略
+  runtime.accessPolicy = normalizeAccessPolicy(Config(config ?? {}));
   runtime.accessAuditLog ??= [];
   runtime.evaluateCommandAccess = (cmd) => evaluateCommandAccess(cmd, runtime.accessPolicy);
   runtime.normalizeAccessPolicy = normalizeAccessPolicy;
+  runtime.mergeAccessPolicy = mergeAccessPolicy;
 
   const recordAudit = (entry) => {
     const row = {
@@ -613,104 +523,75 @@ export function apply(ctx, config = {}) {
 
   // 核心挂载点：向 DeepSeek Harness 全局工具服务注册 guard 拦截器
   ctx.tools.guard((exec) => {
-    // 0. 动态联动：若插件在 DSH 设置中被关闭，或者策略总开关关闭，立即放行（零拦截）
-    if (!isAccessControlEnabledInProfile() || !runtime.accessPolicy?.enabled) {
-      return undefined;
-    }
+    // 0. 策略总开关关闭时立即放行（插件的启用/禁用完全由 Harness 原生 Bundle 管理）
+    if (!runtime.accessPolicy?.enabled) return undefined;
 
     const role = runtime.agentRoles?.get(exec.agent?.id) || 'lead';
     const args = exec.arguments || {};
+    const policy = runtime.accessPolicy;
 
-    // 1. 针对命令行执行工具（bash）进行命令白名单 + 按命令独立开关的参数白名单检查
-    if (exec.name === 'bash') {
-      const cmdLine = String(args.command ?? '');
-      const verdict = evaluateCommandAccess(cmdLine, runtime.accessPolicy);
+    // 统一的拦截出口：先记录审计，再返回模型可见的拒绝原因
+    const deny = (tool, command, bin, rule, reason) => {
+      recordAudit({ role, tool, command, bin, decision: 'DENY', rule, reason });
+      return `AEGIS_ACCESS_DENIED [${rule}]: ${reason}`;
+    };
+
+    // 1. 命令执行工具（bash）与网页抓取工具（web_fetch）：
+    //    命令级白名单 + 按命令独立开关的参数白名单，统一交由 evaluateCommandAccess 判定
+    const commandSources = {
+      bash: () => {
+        const cmdLine = String(args.command ?? '');
+        return { cmdLine, tool: 'bash', bin: null };
+      },
+      web_fetch: () => {
+        if (!args.url) return null;
+        // 若策略中没有 web_fetch 规则则回退到 curl 的规则
+        const toolKey = policy.commandRules?.web_fetch ? 'web_fetch' : 'curl';
+        return { cmdLine: `${toolKey} ${args.url}`, tool: 'web_fetch', bin: 'web_fetch' };
+      },
+    };
+    const commandSource = commandSources[exec.name]?.();
+    if (commandSource) {
+      const verdict = evaluateCommandAccess(commandSource.cmdLine, policy);
       recordAudit({
         role,
-        tool: 'bash',
-        command: cmdLine,
-        bin: verdict.bin,
+        tool: commandSource.tool,
+        command: commandSource.cmdLine,
+        bin: commandSource.bin ?? verdict.bin,
         decision: verdict.allowed ? 'ALLOW' : 'DENY',
         rule: verdict.rule,
         reason: verdict.reason,
       });
-      if (!verdict.allowed) {
-        return `AEGIS_ACCESS_DENIED [${verdict.rule}]: ${verdict.reason}`;
-      }
+      if (!verdict.allowed) return `AEGIS_ACCESS_DENIED [${verdict.rule}]: ${verdict.reason}`;
     }
 
-    // 2. 针对网页抓取工具（web_fetch）按 web_fetch（或回退至 curl）的规则检查是否开启了目标地址白名单
-    if (exec.name === 'web_fetch' && args.url) {
-      const toolKey = runtime.accessPolicy.commandRules?.web_fetch ? 'web_fetch' : 'curl';
-      const verdict = evaluateCommandAccess(`${toolKey} ${args.url}`, runtime.accessPolicy);
-      recordAudit({
-        role,
-        tool: 'web_fetch',
-        command: `web_fetch ${args.url}`,
-        bin: 'web_fetch',
-        decision: verdict.allowed ? 'ALLOW' : 'DENY',
-        rule: verdict.rule,
-        reason: verdict.reason,
-      });
-      if (!verdict.allowed) {
-        return `AEGIS_ACCESS_DENIED [${verdict.rule}]: ${verdict.reason}`;
-      }
-    }
-
-    // 3. 针对文件读取工具（read）按 read（或回退至 cat）的规则检查敏感路径与可选的文件路径白名单
+    // 2. 文件读取工具（read）：按 read（或回退至 cat）规则检查敏感路径与可选的文件路径白名单
+    //    仅在被拦截时记审计，避免正常读取刷屏
     if (exec.name === 'read' && args.file_path) {
       const filePath = String(args.file_path);
-      const toolKey = runtime.accessPolicy.commandRules?.read ? 'read' : 'cat';
-      const verdict = evaluateCommandAccess(`${toolKey} ${filePath}`, runtime.accessPolicy);
+      const toolKey = policy.commandRules?.read ? 'read' : 'cat';
+      const verdict = evaluateCommandAccess(`${toolKey} ${filePath}`, policy);
       if (!verdict.allowed) {
-        recordAudit({
-          role,
-          tool: 'read',
-          command: `read ${filePath}`,
-          bin: 'read',
-          decision: 'DENY',
-          rule: verdict.rule,
-          reason: verdict.reason,
-        });
-        return `AEGIS_ACCESS_DENIED [${verdict.rule}]: ${verdict.reason}`;
+        return deny('read', `read ${filePath}`, 'read', verdict.rule, verdict.reason);
       }
     }
 
-    // 4. 针对文件写入/编辑工具（write / edit）及插件管理工具（plugin_manager）防止 AI 修改配置文件或卸载本插件
+    // 3. 文件写入/编辑工具（write / edit）：禁止触碰受保护的配置与插件源码（防 AI 自篡改）
     if ((exec.name === 'write' || exec.name === 'edit') && args.file_path) {
       const filePath = String(args.file_path);
-      for (const protectedItem of [
-        ...DEFAULT_ACCESS_POLICY.protectedConfigPaths,
-        ...(runtime.accessPolicy.forbiddenPaths || []),
-      ]) {
-        if (filePath.includes(protectedItem)) {
-          const reason = `访问控制防篡改拦截：严禁智能体通过 ${exec.name} 工具修改受保护的配置文件或插件源码 "${protectedItem}"`;
-          recordAudit({
-            role,
-            tool: exec.name,
-            command: `${exec.name} ${filePath}`,
-            bin: exec.name,
-            decision: 'DENY',
-            rule: 'CONFIG_TAMPER_BLOCKED',
-            reason,
-          });
-          return `AEGIS_ACCESS_DENIED [CONFIG_TAMPER_BLOCKED]: ${reason}`;
-        }
+      const protectedItem = [...DEFAULT_ACCESS_POLICY.protectedConfigPaths, ...(policy.forbiddenPaths || [])].find(
+        (item) => filePath.includes(item)
+      );
+      if (protectedItem) {
+        const reason = `访问控制防篡改拦截：严禁智能体通过 ${exec.name} 工具修改受保护的配置文件或插件源码 "${protectedItem}"`;
+        return deny(exec.name, `${exec.name} ${filePath}`, exec.name, 'CONFIG_TAMPER_BLOCKED', reason);
       }
     }
 
+    // 4. 插件管理工具：严禁 AI 自行禁用或卸载安全插件
     if (exec.name === 'plugin_manager') {
       const reason = '访问控制防篡改拦截：严禁智能体自行调用 plugin_manager 禁用或卸载安全插件';
-      recordAudit({
-        role,
-        tool: 'plugin_manager',
-        command: `plugin_manager ${JSON.stringify(args)}`,
-        bin: 'plugin_manager',
-        decision: 'DENY',
-        rule: 'CONFIG_TAMPER_BLOCKED',
-        reason,
-      });
-      return `AEGIS_ACCESS_DENIED [CONFIG_TAMPER_BLOCKED]: ${reason}`;
+      return deny('plugin_manager', `plugin_manager ${JSON.stringify(args)}`, 'plugin_manager', 'CONFIG_TAMPER_BLOCKED', reason);
     }
 
     return undefined;
@@ -718,23 +599,6 @@ export function apply(ctx, config = {}) {
 
   // 4. 自带独立 Web/Desktop GUI 后端接口（当运行在 Web 或 Desktop 模式且存在 webServer 服务时自动挂载）
   ctx.inject(['webServer'], (webCtx) => {
-    const sendJson = (res, data, status = 200) => {
-      res.writeHead(status, {
-        'content-type': 'application/json; charset=utf-8',
-        'cache-control': 'no-store',
-      });
-      res.end(JSON.stringify(data));
-    };
-
-    const readJson = async (req) => {
-      let body = '';
-      for await (const chunk of req) {
-        body += chunk;
-        if (body.length > 256 * 1024) throw new Error('Body too large');
-      }
-      return body ? JSON.parse(body) : {};
-    };
-
     webCtx.webServer.register({
       kind: 'prefix',
       path: '/aegis-acl-api',
@@ -757,14 +621,7 @@ export function apply(ctx, config = {}) {
 
             if (action === 'update_policy') {
               const patch = body.policy || {};
-              runtime.accessPolicy = normalizeAccessPolicy({
-                ...runtime.accessPolicy,
-                ...patch,
-                commandRules: {
-                  ...(runtime.accessPolicy?.commandRules || {}),
-                  ...(patch.commandRules || {}),
-                },
-              });
+              runtime.accessPolicy = mergeAccessPolicy(runtime.accessPolicy, patch);
               return sendJson(res, { ok: true, accessPolicy: runtime.accessPolicy });
             }
 
