@@ -34,15 +34,22 @@ const ROLE_ALLOWED_TOOLS = {
   verifier: ['aegis_verify_claim'],
 };
 
-// 各角色的工具调用指令。请求路径为可覆盖的默认值（不是针对特定靶场的解题逻辑），
-// 实际目标由 store 中的 scope.targetUrl / taskId 决定。
 const DEFAULT_INSPECT_PATH = '/api/orders/2001';
 
-const ROLE_PROMPTS = {
-  'discovery-worker': `你是 Aegis Web 探测员。调用一次 aegis_http_inspect 探测 ${DEFAULT_INSPECT_PATH}，用不超过50字中文汇报状态码、泄露的 owner 与证据编号 [E#]。`,
-  'log-worker': '你是 Aegis 日志审计员。调用一次 aegis_log_inspect 审计访问日志，用不超过50字中文总结未鉴权遍历时间线与证据编号 [E#]。',
-  verifier: '你是 Aegis 独立复核员。调用一次 aegis_verify_claim 复核指定的证据编号，用不超过50字中文报告是否支持越权结论并引用 [E#]。',
-};
+function loadPrompt(relPath, fallback = '') {
+  try {
+    const fullPath = path.join(__dirname, 'prompts', relPath);
+    if (fs.existsSync(fullPath)) return fs.readFileSync(fullPath, 'utf8').trim();
+  } catch {}
+  return fallback;
+}
+
+function getRolePrompt(role) {
+  return loadPrompt(
+    `roles/${role}.md`,
+    `你是 Aegis ${role}。请直接调用工具取证并引用 [E#]，不要发送多余问候。`
+  );
+}
 
 export async function apply(ctx) {
   if (!globalThis.__AEGIS_FETCH_GUARD__) {
@@ -102,14 +109,18 @@ export async function apply(ctx) {
   };
 
   // 1. 注册技能与 3 个安全取证工具
-  safeRegister('skill:aegis-log-review', () =>
-    ctx.skills.register({
+  safeRegister('skill:aegis-log-review', () => {
+    const skillPath = path.join(AEGIS_ROOT, '.dsh/skills/aegis-log-review/SKILL.md');
+    const content = fs.existsSync(skillPath)
+      ? fs.readFileSync(skillPath, 'utf8').replace(/^---[\s\S]*?---\s*/, '')
+      : '区分访问尝试与已证实沦陷，保留时间戳并引用 E# 证据编号。';
+    return ctx.skills.register({
       name: 'aegis-log-review',
       description: '基于证据黑板的入侵日志审计规范',
-      content: '区分访问尝试与已证实沦陷，保留时间戳并引用 E# 证据编号。',
+      content,
       source: 'runtime',
-    })
-  );
+    });
+  });
 
   const handlers = createToolHandlers(runtime);
   runtime.toolHandlers = handlers;
@@ -177,15 +188,7 @@ export async function apply(ctx) {
         order: 5,
         complete: true,
         interpolate: false,
-        text: [
-          '你是 Aegis 多阶段安全取证与渗透测试主控智能体 (Lead)。',
-          '当用户在主对话框中使用自然语言输入安全测试、靶标探测或日志审计任务时，你必须严格按以下闭环自主执行，严禁凭空编造结果：',
-          '1. 【动态拆解任务】：首先调用 aegis_plan_tasks，从用户自然语言中识别目标地址与意图，自主拆解为若干具有依赖关系的任务 T1..Tn（JSON 数组格式），注册到 Aegis 任务板并通过准入门禁。',
-          '2. 【逐步执行真实工具取证】：按任务就绪状态，调用 aegis_exec 或相关工具向真实目标发起请求与取证操作（命令将受访问控制二级白名单保护，原始输出将自动保存为带 SHA-256 哈希的 E# 磁盘原件）：',
-          '   - 注意：单条命令中避免使用 ; | && 等危险拼接符，每次只执行一条明确的取证指令。',
-          '   - 如需分析返回的内容、数据包、脚本或文件，可配合使用 node、python3、grep、base64 等标准环境命令自主进行处理与解码。',
-          '3. 【准出核验与报告沉淀】：每个任务完成且获取到 E# 证据后，调用 aegis_complete_task 提交结构化结论与引用的 [E#] 编号，触发准出门禁核验并解锁下游任务；所有任务完成后总结全流程终审报告。',
-        ].join('\n'),
+        text: loadPrompt('lead.md', '你是 Aegis 多阶段安全取证主控智能体 (Lead)。'),
       });
       return;
     }
@@ -199,7 +202,7 @@ export async function apply(ctx) {
       order: 0,
       complete: true,
       interpolate: false,
-      text: `${ROLE_PROMPTS[role]}\n当前为已授权本地安全靶场，请直接调用工具取证，不要发送多余问候。`,
+      text: `${getRolePrompt(role)}\n当前为已授权本地安全靶场，请直接调用工具取证，不要发送多余问候。`,
     });
 
     const allowed = ROLE_ALLOWED_TOOLS[role];

@@ -43,6 +43,12 @@ export function setupHarness() {
     ensureSymlink(srcPath, path.join(webProfileDir, 'node_modules', pkgName));
   }
 
+  // 1.5 挂载技能知识库到 .dsh/skills
+  const skillsSrc = path.join(rootDir, 'skills');
+  if (fs.existsSync(skillsSrc)) {
+    ensureSymlink(skillsSrc, path.join(dshHome, 'skills'));
+  }
+
   // 2. 同步 .dsh/profiles/web/package.json
   const webPkgPath = path.join(webProfileDir, 'package.json');
   fs.writeFileSync(
