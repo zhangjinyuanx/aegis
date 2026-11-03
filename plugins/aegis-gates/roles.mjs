@@ -30,3 +30,4 @@ export function getRolePrompt(role) {
   }
   return `你是角色 ${role}，请依据授权规范取证。`;
 }
+
