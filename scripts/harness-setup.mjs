@@ -45,31 +45,35 @@ export function setupHarness() {
 
   // 2. 同步 .dsh/profiles/web/package.json
   const webPkgPath = path.join(webProfileDir, 'package.json');
-  if (!fs.existsSync(webPkgPath)) {
-    fs.writeFileSync(
-      webPkgPath,
-      JSON.stringify(
-        {
-          name: 'dsh-profile-web',
-          private: true,
-          dependencies: {
-            '@deepseek-ai/dsh-experimental-agent-team-profile': '0.2.0-rc.2',
-          },
-          dsh: {
-            profile: {
-              bundles: [
-                '@deepseek-ai/dsh-base',
-                '@deepseek-ai/dsh-web-app',
-                '@deepseek-ai/dsh-experimental-agent-team-profile',
-              ],
-            },
+  fs.writeFileSync(
+    webPkgPath,
+    JSON.stringify(
+      {
+        name: 'dsh-profile-web',
+        private: true,
+        dependencies: {
+          '@deepseek-ai/dsh-experimental-agent-team-profile': '0.2.0-rc.2',
+          '@aegis/dsh-plugin-access-control': '0.2.0',
+          '@aegis/dsh-plugin-gates': '0.2.0',
+          '@aegis/dsh-plugin-console': '0.2.0',
+        },
+        dsh: {
+          profile: {
+            bundles: [
+              '@deepseek-ai/dsh-base',
+              '@deepseek-ai/dsh-web-app',
+              '@deepseek-ai/dsh-experimental-agent-team-profile',
+              '@aegis/dsh-plugin-access-control',
+              '@aegis/dsh-plugin-gates',
+              '@aegis/dsh-plugin-console',
+            ],
           },
         },
-        null,
-        2
-      ) + '\n'
-    );
-  }
+      },
+      null,
+      2
+    ) + '\n'
+  );
 
   const webCordisPath = path.join(webProfileDir, 'cordis.yml');
   if (!fs.existsSync(webCordisPath)) {
