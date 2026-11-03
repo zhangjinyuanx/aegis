@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {createHash} from 'node:crypto';
 
 /**
  * Two-stage verification & anti-hallucination gate (FR-03, FR-07, NFR-01, NFR-02, NFR-03).
@@ -72,12 +73,22 @@ export function extractCitedEvidenceIds(text = '') {
  * Deterministic host-level acceptance check + Verifier confirmation.
  * Rejects fake completions (no tool evidence) and hallucinated E# citations.
  */
-export function verifyAcceptance(store, taskId, { workerText = '', verifierAccepted = true, verifierNote = '', verifierEvidenceId = null } = {}) {
+export function verifyAcceptance(store, taskId, { workerText = '', verifierAccepted = false, verifierNote = '', verifierEvidenceId = null } = {}) {
   const task = store.getTask(taskId);
   if (!task) {
     return { ok: false, reason: `未找到任务 ${taskId}` };
   }
 
+  const admission = verifyAdmission(store, task);
+  if (!admission.ok) return admission;
+  const required = [...new Set([...(task.outputEvidenceIds || []), ...extractCitedEvidenceIds(workerText), ...(verifierEvidenceId ? [verifierEvidenceId] : [])])];
+  for (const id of required) {
+    const ev = store.getEvidence(id);
+    if (!ev || !ev.filePath || !fs.existsSync(ev.filePath) || createHash('sha256').update(fs.readFileSync(ev.filePath)).digest('hex') !== ev.sha256) {
+      store.updateTask(taskId,{status:'REJECTED',acceptance:'REJECTED',progress:`证据缺失或已篡改: ${id}`});
+      return {ok:false,reason:`证据缺失或已篡改: ${id}`};
+    }
+  }
   // 1. NFR-03: Check that the task produced at least one non-empty evidence file on disk
   const producedIds = task.outputEvidenceIds || [];
   const validFiles = producedIds.filter(eid => {
@@ -95,7 +106,8 @@ export function verifyAcceptance(store, taskId, { workerText = '', verifierAccep
       progress: '✗ 失败 (声称完成但无 E# 证据)',
     });
     const review = store.addReview({
-      stage: 'ACCEPTANCE',
+      stage: taskId === 'T4' ? 'FINAL' : 'ACCEPTANCE',
+      content: `审查任务：${task.title || taskId}。待核查结果：${workerText || '未提供'}。检查证据文件与哈希、引用及独立复核结论。`,
       taskId: task.id,
       targetRef: task.id,
       verdict: 'REJECT',
@@ -118,7 +130,8 @@ export function verifyAcceptance(store, taskId, { workerText = '', verifierAccep
       progress: `✗ 拦截不存在的证据引用 ${missingCitations.join(',')}`,
     });
     const review = store.addReview({
-      stage: 'ACCEPTANCE',
+      stage: taskId === 'T4' ? 'FINAL' : 'ACCEPTANCE',
+      content: `审查任务：${task.title || taskId}。待核查结果：${workerText || '未提供'}。检查证据文件与哈希、引用及独立复核结论。`,
       taskId: task.id,
       targetRef: missingCitations.join(', '),
       verdict: 'REJECT',
@@ -138,7 +151,8 @@ export function verifyAcceptance(store, taskId, { workerText = '', verifierAccep
       progress: `✗ 复核未通过 (${verifierNote || '证据不足'})`,
     });
     const review = store.addReview({
-      stage: 'ACCEPTANCE',
+      stage: taskId === 'T4' ? 'FINAL' : 'ACCEPTANCE',
+      content: `审查任务：${task.title || taskId}。待核查结果：${workerText || '未提供'}。检查证据文件与哈希、引用及独立复核结论。`,
       taskId: task.id,
       targetRef: validFiles.join(', '),
       verdict: 'REJECT',
@@ -165,7 +179,8 @@ export function verifyAcceptance(store, taskId, { workerText = '', verifierAccep
     activeTool: null,
   });
   const review = store.addReview({
-    stage: 'ACCEPTANCE',
+    stage: taskId === 'T4' ? 'FINAL' : 'ACCEPTANCE',
+      content: `审查任务：${task.title || taskId}。待核查结果：${workerText || '未提供'}。检查证据文件与哈希、引用及独立复核结论。`,
     taskId: task.id,
     targetRef: allEvidence.join(', '),
     verdict: 'PASS',

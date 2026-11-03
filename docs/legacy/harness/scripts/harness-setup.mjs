@@ -14,7 +14,7 @@ const rootDir = path.resolve(__dirname, '..');
 const dshHome = path.join(rootDir, '.dsh');
 const webProfileDir = path.join(dshHome, 'profiles/web');
 
-const DEFAULT_TEAM_KEY = 'sk-73d8675fa0094c979b1ae6a73865878c';
+const DEFAULT_TEAM_KEY = 'REDACTED_USE_DEEPSEEK_API_KEY';
 
 function ensureSymlink(targetDir, linkPath) {
   fs.mkdirSync(path.dirname(linkPath), { recursive: true });

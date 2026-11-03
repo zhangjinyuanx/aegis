@@ -1,3 +1,5 @@
+> 部署入口已统一：请先阅读 [用户指南](user-guide.md) 与 [Pi 统一改造记录](pi-unification.md)。下文保留迁移前的配置背景，旧 Harness 导入命令已归档，不可直接用于当前版本。
+
 # Aegis：Pi SDK + pi-subagents 部署
 
 更新：2026-10-18。当前框架选择为 **Pi SDK + pi-subagents**，选型理由见[比较记录](research/pi-extensions-vs-harness.md)。本页描述开发运行环境；完整的安全工具、证据黑板、强制审查和任务控制界面尚待实现。

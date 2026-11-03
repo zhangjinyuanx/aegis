@@ -1,61 +1,46 @@
-# Aegis: A General-Purpose Autonomous Cybersecurity Agent
+# Aegis Agent
 
-基于 **DeepSeek Harness (`@deepseek-ai/dsh`) 插件化架构**，面向漏洞挖掘、渗透测试与应急响应分析的多智能体安全协同系统。
+基于 Pi SDK 的网络安全协作原型。终端与独立网页共用 `AegisController`、证据黑板、准入准出及报告生成逻辑。
 
-Aegis 将安全控制逻辑拆分为三个完全解耦、可独立插拔的 DeepSeek Harness 原生插件（位于 `plugins/` 目录）：
-1. **通用命令与参数访问控制插件**（[`@aegis/dsh-plugin-access-control`](plugins/aegis-access-control/index.mjs)）：基于 `ctx.tools.guard` 实现命令白名单/黑名单、高危参数正则拦截、危险拼接符阻断与敏感路径保护；
-2. **双阶段门禁与证据闭环插件**（[`@aegis/dsh-plugin-gates`](plugins/aegis-gates/index.mjs)）：复用原生 `ctx.agentTeams`（`createTask` / `spawnTeammate`），实现角色级工具隔离、提案准入门禁、磁盘证据（`E#`）落盘与结案验收门禁；
-3. **网页端安全协同控制台插件**（[`@aegis/dsh-plugin-console`](plugins/aegis-console/index.mjs)）：通过 `ctx.server.route` 与前端插槽 `ctx.slots.inject` 在原生 Web / Desktop 界面中嵌入「Aegis 监控台」抽屉。
+## 安装与检查
 
----
-
-## 为什么从 Pi SDK 切换到 DeepSeek Harness 插件化架构？
-
-在完成开题答辩与第一阶段原型验证后，我们将底层运行底座从 **Pi SDK** 全面升级为 **DeepSeek Harness (`@deepseek-ai/dsh@0.2.0-rc.2`)**，核心原因有三点：
-
-1. **告别手写外层调度循环，代码精简近一半**：
-   在 Pi SDK 中，每次任务流转都需要外层代码手动创建多个 `AgentSession`、拼接上下文提示词并轮询解析输出；而 DeepSeek Harness 原生内置了对话主循环与 `ctx.agentTeams` 多智能体团队服务（原生支持任务图依赖解锁与队友消息通信），让我们彻底省去了近 300 行外层调度胶水代码，专注写安全门禁本身。
-2. **真正的“零侵入、热插拔”权限收紧机制**：
-   DeepSeek Harness 的 Cordis 插件容器提供了统一的 `ctx.tools.guard(...)` 拦截器接口。无论是增加“命令与参数白名单访问控制”还是“按角色限制可用工具”，都只需独立编写一个插件并在 `cordis.patch.yml`（或图形界面插件管理器）中挂载，**一行主程序代码都不用改**，并且天然保证“多个安全插件叠加时，权限只能单调收紧、绝不会被意外放宽”。
-3. **自带现代化 Web / Desktop 图形界面与原生界面插槽**：
-   相比纯字符终端（TUI）在展示多任务状态、长篇证据报文与白名单策略时的局促感，DeepSeek Harness 开箱即提供完整的网页端与桌面端图形界面，并支持通过 `ctx.slots.inject` 直接往顶部操作栏注入「Aegis 监控台」抽屉，无论是日常交互、动态勾选白名单命令还是答辩演示都直观得多。
-
----
-
-## 快速启动
-
-### 1. 启动 DeepSeek Harness 网页图形界面（推荐主力入口）
+要求 Node.js 22.19+ 或 24+；项目当前主要使用 JavaScript。首次运行：
 
 ```bash
-# 首次准备本地 Node.js 运行环境（若已安装可跳过）
-bash scripts/install-runtime.sh
-./scripts/npm.sh ci --ignore-scripts
-
-# 一键挂载 Aegis 三大插件并启动 DeepSeek Harness Web GUI（默认监听 3080 端口）
-./scripts/npm.sh run harness:web
+npm ci
+node scripts/pi-setup.mjs
+node scripts/pi-check.mjs
+npm test
 ```
 
-启动后在浏览器打开终端输出的带 Token 链接（例如 `http://127.0.0.1:3080/?token=...`）：
-- 点击右上角或右下角的 **「Aegis 监控台」** 按钮即可拉开实时监控抽屉；
-- 在监控台中可一键点击 **「▶ 跑通靶场」**、**「⚡ 门禁拦截演练」**，或在 **「访问控制」** 标签页实时勾选允许执行的命令白名单并测试越权拦截。
+使用自己的模型凭证，设置 `DEEPSEEK_API_KEY` 后启动。不要把密钥写进仓库。主流程当前使用 `deepseek/deepseek-flash`；ChatGPT 登录仅提供额外 Pi 模型访问，不会自动改变主流程模型。
 
-### 2. 启动终端三区域看板（保留兼容入口）
+## 网页入口
 
 ```bash
-# 终端 TUI 三区域看板模式
-./scripts/npm.sh start
+npm run web
 ```
 
----
+打开 `http://127.0.0.1:3080`。可通过 `AEGIS_WEB_PORT` 调整端口。网页提供任务状态、证据原文、审查记录、历史报告、暂停、继续、取消与人工指导。
 
-## 项目资料与文档导航
+## 终端入口
 
-- [Aegis 阶段性进展与演示指南（最新）](文档/Aegis-阶段性进展与演示指南.md)
-- [简要用户使用手册](docs/user-guide.md)
-- [团队 API 密钥与模型配置说明](文档/Aegis-团队API密钥与模型配置说明.md)
-- [文档写作与沟通风格规范](文档/Aegis-文档写作与沟通风格规范.md)
-- [文档总目录](文档/README.md)
-- [开题报告（英文 Proposal）](文档/Aegis-Project-Proposal.md)
-- [开题答辩 PPT 草稿与讲稿](文档/演示/Aegis-Agent-PPT-草稿.md)
-- [准入与准出审查方案](docs/research/task-admission-acceptance-methods.md)
-- [靶场资料](docs/labs/README.md)
+```bash
+node src/index.mjs
+```
+
+Linux 本地运行时包装器仍可使用 `./scripts/npm.sh start`。`npm run cli` 是原生 Pi CLI，不等于 Aegis 的审查流程。
+
+## 工作流与边界
+
+初始化本地订单靶场 → 固定任务图 → Web 观察与日志分析并发执行 → 独立工具复核与模型结构化审查 → 依赖任务推进 → 报告复核。
+
+- 当前只授权自动创建的本地演示目标，外部 URL 会被拒绝，未实现任意目标动态规划。
+- 工具直接使用本地 HTTP 与文件读取，尚不是 Docker 安全工具平台。
+- 没有证据、证据篡改、复核拒绝或格式错误均使流程失败，不生成预设成功报告。
+- 暂停在执行边界生效；取消发送 Pi 委派取消事件并中止主机网络请求，不能撤销已发生的读取或远端操作。
+- 进程重启后保留证据与报告，但尚无可靠的跨进程执行续接；不要将保存状态等同于继续未完成任务。
+
+历史 Harness 插件及入口见 `docs/legacy/harness/`，不参与当前运行，不再安装 Harness 依赖。
+
+详细使用见 [用户指南](docs/user-guide.md)，本次改造范围与验证见 [Pi 统一改造记录](docs/pi-unification.md)。

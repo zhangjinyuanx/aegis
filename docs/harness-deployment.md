@@ -1,3 +1,5 @@
+> 历史记录：当前统一 Pi 实现见 [改造记录](pi-unification.md) 与 [用户指南](user-guide.md)。本文命令或结论可能不适用于当前版本。
+
 # DeepSeek Harness 本地部署
 
 > 历史对照记录：当前默认运行基础已改为 [Pi SDK + pi-subagents](pi-deployment.md)。本页保留当时的 Harness 配置和测试事实；使用显式 `harness:*` 命令运行旧入口。

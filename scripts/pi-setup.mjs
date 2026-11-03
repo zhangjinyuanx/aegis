@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const agentDir = process.env.PI_CODING_AGENT_DIR || join(root, '.runtime/pi-agent');
+process.env.PI_CODING_AGENT_DIR ||= agentDir;
 
 export async function setupPi({ quiet = false } = {}) {
   await mkdir(agentDir, { recursive: true, mode: 0o700 });

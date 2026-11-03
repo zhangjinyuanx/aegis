@@ -1,3 +1,5 @@
+> 历史记录：当前统一 Pi 实现见 [改造记录](pi-unification.md) 与 [用户指南](user-guide.md)。本文命令或结论可能不适用于当前版本。
+
 # Pi 运行基础切换验证
 
 日期：2026-10-18。当前默认入口改为 Pi SDK `0.87.0` + pi-subagents `0.79.1`，使用 npm 发布包；其提交与先前实测源码一致。部署方式见 [Pi 部署](pi-deployment.md)。

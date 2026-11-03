@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {createHash} from 'node:crypto';
 
 /**
  * Three-State Progress & Stall Monitor (FR-06, M-05):
@@ -91,7 +92,7 @@ export function reconcileBeforeResume(store) {
   const missingEvidence = [];
 
   for (const ev of store.state.blackboard.evidence) {
-    if (ev.filePath && fs.existsSync(ev.filePath)) {
+    if (ev.filePath && fs.existsSync(ev.filePath) && createHash('sha256').update(fs.readFileSync(ev.filePath)).digest('hex') === ev.sha256) {
       verifiedEvidence.push(ev.id);
     } else {
       missingEvidence.push(ev.id);
