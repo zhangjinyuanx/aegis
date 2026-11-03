@@ -1,7 +1,7 @@
 /**
  * @aegis/dsh-plugin-console (Native Primitives Client UI)
  *
- * 基于 DeepSeek Harness 原生 UI 组件库 (@deepseek-ai/dsh-client-ui-primitives) 构建的 Aegis 安全控制台
+ * 基于 DeepSeek Harness 原生 UI 组件库 (@deepseek-ai/dsh-client-ui-primitives) 构建的 Aegis 安全任务台
  */
 window.__ModuleLoader__.load({
   id: "@aegis/dsh-plugin-console",
@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
 
     const React = require("react");
     const { useState, useEffect, useCallback } = React;
-    const { Button, Tooltip, Modal, Tag, StateDot, Input } = require("@deepseek-ai/dsh-client-ui-primitives");
+    const { Button, Tooltip, Modal, Tag, StateDot } = require("@deepseek-ai/dsh-client-ui-primitives");
     const h = React.createElement;
 
     const STYLE_ID = "aegis-console-modal-wide-style";
@@ -224,75 +224,6 @@ window.__ModuleLoader__.load({
               onClick: () => setTab("blackboard"),
             },
             `🗂️ 证据黑板与原件 (E:${bb.evidence?.length || 0} F:${bb.findings?.length || 0} R:${bb.reviews?.length || 0})`
-          ),
-          h(
-            Button,
-            {
-              variant: "outline",
-              size: "sm",
-              style: { marginLeft: "auto" },
-              onClick: () => window.dispatchEvent(new CustomEvent("aegis-acl:open")),
-              title: "打开命令与参数访问控制策略面板",
-            },
-            h("span", { style: { marginRight: "4px" } }, "🛡️"),
-            "访问控制策略"
-          )
-        ),
-
-        // Natural Language Guidance Prompt Banner
-        h(
-          "div",
-          {
-            style: {
-              padding: "10px 14px",
-              background: "var(--dsw-alias-bg-layer-2, #f8fafc)",
-              border: "1px solid var(--dsw-alias-border-l2, #e2e8f0)",
-              borderRadius: "8px",
-              fontSize: "12px",
-              color: "var(--dsw-alias-label-secondary, #475569)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: "8px",
-            },
-          },
-          h(
-            "div",
-            null,
-            h("span", { style: { color: "var(--dsw-alias-state-business-primary, #2563eb)", fontWeight: 600 } }, "💬 自然语言驱动："),
-            " 请直接在 Harness ",
-            h("strong", { style: { color: "var(--dsw-alias-label-primary, #0f172a)" } }, "主对话框"),
-            " 中输入任务目标发起评估（AI 将自主拆解并推进双门禁取证）。",
-            h("br"),
-            h("span", { style: { color: "var(--dsw-alias-label-tertiary, #94a3b8)", fontSize: "11px" } }, "示例："),
-            h(
-              "code",
-              {
-                style: {
-                  background: "var(--dsw-alias-bg-layer-1, #ffffff)",
-                  padding: "2px 6px",
-                  borderRadius: "4px",
-                  border: "1px solid var(--dsw-alias-border-l2, #e2e8f0)",
-                  color: "var(--dsw-alias-state-success-primary, #059669)",
-                  fontSize: "11.5px",
-                  fontFamily: "monospace",
-                },
-              },
-              "请对目标 http://192.168.98.129 进行 Web 黑盒渗透测试，发现潜在漏洞并收集证据"
-            )
-          ),
-          h(
-            Button,
-            {
-              variant: "outline",
-              size: "sm",
-              onClick: () => {
-                navigator.clipboard?.writeText("请对目标 http://192.168.98.129 进行 Web 黑盒渗透测试，发现潜在漏洞并收集证据");
-                notify("已复制示例提示词，直接粘贴到主对话框发送即可！");
-              },
-            },
-            "📋 复制示例"
           )
         ),
 
@@ -718,7 +649,7 @@ window.__ModuleLoader__.load({
         null,
         h(
           Tooltip,
-          { label: "打开 Aegis 安全控制台 (流线 / 任务板 / 准入准出门禁 / 证据黑板)", side: "bottom", delayMs: 400 },
+          { label: "打开安全任务台 (6阶段流线 / 协同任务板 / 准入准出门禁 / 证据黑板)", side: "bottom", delayMs: 400 },
           h(
             Button,
             {
@@ -727,7 +658,7 @@ window.__ModuleLoader__.load({
               onClick: () => setOpen(true),
             },
             h("span", { style: { marginRight: "4px" } }, "🛡️"),
-            "Aegis 安全控制台"
+            "安全任务台"
           )
         ),
         open
@@ -736,7 +667,7 @@ window.__ModuleLoader__.load({
               {
                 open: true,
                 className: "aegis-modal-wide",
-                title: "🛡️ Aegis 门禁与协同任务控制台",
+                title: "🛡️ Aegis 安全任务台",
                 description: "6 阶段安全评测流线、准入/准出双重门禁防线与不可篡改证据黑板",
                 closeLabel: "关闭",
                 onClose: () => setOpen(false),
