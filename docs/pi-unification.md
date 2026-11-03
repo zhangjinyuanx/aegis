@@ -34,3 +34,9 @@
 当前仍为固定任务图及合成日志演示。REVISE 会停止并记录原因，不自动补查。未接入 Docker 安全工具；未实现可验证的跨进程任务恢复。网页为独立轻量工作台，不保留 Harness 的通用聊天、插件管理或团队面板；命令策略编辑器不再提供，因为当前角色无 shell 执行权限。
 
 原有部署及研究文档的历史记录不代表新版本能力。主使用说明以 README 与 docs/user-guide.md 为准。
+
+## 团队并行合并补充说明（2026-11-03）
+
+在合并 `dd4c09b` 时，为了兼顾团队另一位成员正在并行开发与演示的 **DeepSeek Harness 通用命令与参数二级白名单访问控制插件**（`plugins/aegis-access-control`，含按工具开启的参数白名单开关、防 AI 自篡改保护与独立前端弹窗 `client.js`）：
+- **Pi 独立网页与测试主线保持不变**：`npm run web`（`src/web/server.mjs`）、`node src/index.mjs`、`npm test`（`tests/pi-workflow.test.mjs` 15 项测试）与 `node scripts/pi-check.mjs` 完全保持 `dd4c09b` 的行为。
+- **根目录并行保留 `plugins/`、`config/` 与 `scripts/dsh.sh`**：供 DeepSeek Harness 桌面端/网页端直接加载插件使用，同时在 `docs/legacy/harness/plugins/` 下也同步了最新副本。请协作者与 AI 助手（Codex 等）在后续迭代中保留根目录下的 `plugins/` 与 `harness:*` 脚本（详见根目录 `AGENTS.md`）。

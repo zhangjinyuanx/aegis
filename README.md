@@ -2,6 +2,9 @@
 
 面向漏洞挖掘、渗透测试与应急响应分析的多智能体安全协同原型系统，同时提供 **DeepSeek Harness (`@deepseek-ai/dsh`) 原生插件化架构** 与 **Pi SDK 独立网页/终端控制器** 双运行入口。
 
+> **📢 团队并行开发与合并说明（致协作者与 AI 助手 / Codex）**：
+> 本次合并完整保留了 `dd4c09b` 的 **Pi 独立网页控制台与 15 项自动化测试**（`src/web/`、`src/core/review.mjs`、`tests/pi-workflow.test.mjs`，`npm run web` 与 `npm test` 均正常可用），同时在根目录保留了队友正在并行开发与课程演示的 **DeepSeek Harness 独立插件目录**（`plugins/aegis-access-control` 二级命令+参数白名单与独立 UI、`config/`、`scripts/dsh.sh`）。**请协作者的 AI 助手在后续提交中不要删除或移动根目录下的 `plugins/`、`config/` 及 `package.json` 中的 `harness:*` 配置**（详见 [`AGENTS.md`](AGENTS.md)）。
+
 ---
 
 ## 一、DeepSeek Harness 插件化架构（`plugins/`）
