@@ -25,6 +25,18 @@ import { evaluateCommandAccess, DEFAULT_ACCESS_POLICY } from '../aegis-access-co
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AEGIS_ROOT = path.resolve(__dirname, '../..');
 
+function isGatesEnabledInProfile() {
+  try {
+    const webPkgPath = path.join(AEGIS_ROOT, '.dsh/profiles/web/package.json');
+    if (fs.existsSync(webPkgPath)) {
+      const data = JSON.parse(fs.readFileSync(webPkgPath, 'utf8'));
+      const bundles = data?.dsh?.profile?.bundles || [];
+      return bundles.includes('@aegis/dsh-plugin-gates');
+    }
+  } catch {}
+  return true;
+}
+
 export const name = 'aegis-gates';
 export const inject = ['tools', 'agents', 'agentTeams', 'skills'];
 
@@ -153,6 +165,7 @@ export async function apply(ctx) {
 
   // 2. 角色权限隔离、主智能体自然语言拆解引导与准出验收门禁
   ctx.on('agent/created', ({ agent }) => {
+    if (!isGatesEnabledInProfile()) return;
     const parentId = agent.session.header.parentSession;
     if (!parentId) {
       agent.ctx.systemPrompt.section({

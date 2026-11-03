@@ -12,6 +12,26 @@
  * 3. 全局底线防护：可选阻断危险 Shell 拼接符（; | & $() >）与系统高危敏感路径（/etc/shadow, .ssh 等）。
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const AEGIS_ROOT = path.resolve(__dirname, '../..');
+
+function isAccessControlEnabledInProfile() {
+  try {
+    const webPkgPath = path.join(AEGIS_ROOT, '.dsh/profiles/web/package.json');
+    if (fs.existsSync(webPkgPath)) {
+      const data = JSON.parse(fs.readFileSync(webPkgPath, 'utf8'));
+      const bundles = data?.dsh?.profile?.bundles || [];
+      return bundles.includes('@aegis/dsh-plugin-access-control');
+    }
+  } catch {}
+  return true;
+}
+
 export const name = 'aegis-access-control';
 export const inject = ['tools'];
 
@@ -593,6 +613,11 @@ export function apply(ctx, config = {}) {
 
   // 核心挂载点：向 DeepSeek Harness 全局工具服务注册 guard 拦截器
   ctx.tools.guard((exec) => {
+    // 0. 动态联动：若插件在 DSH 设置中被关闭，或者策略总开关关闭，立即放行（零拦截）
+    if (!isAccessControlEnabledInProfile() || !runtime.accessPolicy?.enabled) {
+      return undefined;
+    }
+
     const role = runtime.agentRoles?.get(exec.agent?.id) || 'lead';
     const args = exec.arguments || {};
 
