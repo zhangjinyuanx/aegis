@@ -110,12 +110,30 @@ export const Config = z.object({
   forbiddenPaths: z.array(z.string()).default(null).description('禁止访问的敏感路径，子串匹配（留空则使用内置默认值）'),
 });
 
-// 常见的带参数值的短选项（例如 curl -X POST -H "Accept: */*" 中的 POST 和 Header 值本身不是目标地址对象）
+// 常见的带参数值的短/长选项（例如 curl -X POST -H "Accept: */*" 中的 POST 和 Header 值本身不是目标地址对象）
 const VALUE_TAKING_FLAGS = new Set([
   '-X', '--request', '-H', '--header', '-d', '--data', '--data-raw',
   '-m', '--max-time', '-A', '--user-agent', '-o', '--output',
   '-E', '-e', '-n', '-F',
+  '-u', '--user', '-b', '--cookie', '-c', '--cookie-jar',
 ]);
+
+/**
+ * 保持引号包裹参数完整的命令行分词器
+ * 例如: curl -X POST -H "Accept: application/json" http://127.0.0.1
+ * 正确拆分为: ['curl', '-X', 'POST', '-H', '"Accept: application/json"', 'http://127.0.0.1']
+ */
+export function tokenizeCommandLine(cmd) {
+  const str = String(cmd ?? '').trim();
+  if (!str) return [];
+  const tokens = [];
+  const re = /[^\s"']+|"([^"\\]*(?:\\.[^"\\]*)*)"|'([^'\\]*(?:\\.[^'\\]*)*)'/g;
+  let match;
+  while ((match = re.exec(str)) !== null) {
+    tokens.push(match[0]);
+  }
+  return tokens.length > 0 ? tokens : str.split(/\s+/);
+}
 
 /**
  * 归一化策略配置（兼容旧版 allowedCommands / allowedHosts 字段，统一转换为 commandRules）
@@ -193,7 +211,8 @@ export function normalizeAccessPolicy(input = {}) {
  * 3. URL / 主机名匹配：如 pattern 为 127.0.0.1 或 http://127.0.0.1，自动匹配 http://127.0.0.1:18080/api
  * 4. 路径前缀 / 子命令精确或前缀匹配：如 runs/ 匹配 runs/2026/a.log，status 匹配 status
  */
-export function matchArgPattern(targetArg, rawArgs, pattern) {
+export function matchArgPattern(targetArg, rawArgsOrPattern, maybePattern) {
+  const pattern = maybePattern !== undefined ? maybePattern : rawArgsOrPattern;
   const pat = String(pattern ?? '').trim();
   const arg = String(targetArg ?? '').trim();
   if (!pat || !arg) return false;
@@ -202,7 +221,7 @@ export function matchArgPattern(targetArg, rawArgs, pattern) {
   if (pat.length > 2 && pat.startsWith('/') && pat.endsWith('/')) {
     try {
       const re = new RegExp(pat.slice(1, -1), 'i');
-      return re.test(arg) || re.test(rawArgs);
+      return re.test(arg);
     } catch {
       return false;
     }
@@ -212,7 +231,7 @@ export function matchArgPattern(targetArg, rawArgs, pattern) {
   if (pat.includes('*')) {
     const escaped = pat.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
     const re = new RegExp(`^${escaped}$`, 'i');
-    return re.test(arg) || re.test(rawArgs);
+    return re.test(arg);
   }
 
   // 3. URL 与主机地址匹配
@@ -229,7 +248,6 @@ export function matchArgPattern(targetArg, rawArgs, pattern) {
 
   // 4. 精确匹配或前缀匹配（如目录前缀 runs/、URL 前缀、子命令）
   if (arg === pat || arg.startsWith(pat)) return true;
-  if (rawArgs === pat || rawArgs.startsWith(`${pat} `)) return true;
 
   return false;
 }
@@ -274,7 +292,7 @@ export function checkCommandArgWhitelist(bin, tokens, rawArgs, allowedArgs = [])
 
   // 若全是选项开关而没有任何操作对象，直接检查整个 rawArgs 是否在白名单中
   if (targetObjects.length === 0) {
-    const matchedRaw = cleanAllowed.some((pat) => matchArgPattern(rawArgs, rawArgs, pat));
+    const matchedRaw = cleanAllowed.some((pat) => matchArgPattern(rawArgs, pat));
     if (!matchedRaw) {
       return {
         allowed: false,
@@ -289,16 +307,10 @@ export function checkCommandArgWhitelist(bin, tokens, rawArgs, allowedArgs = [])
     };
   }
 
-  // 若第一个位置参数是子命令（如 git status diff），且命中白名单中的纯单词子命令，则放行该子命令
-  const firstTarget = targetObjects[0];
-  const matchedSubcommand = cleanAllowed.find(
-    (pat) => /^[a-z0-9_-]+$/i.test(pat) && firstTarget === pat
-  );
-
   // 检查命令行中出现的所有 URL 目标是否全部在白名单内（防止 curl http://127.0.0.1 http://evil.com 夹带私货）
   const urlMatches = rawArgs.match(/https?:\/\/[^\s'"]+/gi) || [];
   for (const url of urlMatches) {
-    const ok = cleanAllowed.some((pat) => matchArgPattern(url, rawArgs, pat));
+    const ok = cleanAllowed.some((pat) => matchArgPattern(url, pat));
     if (!ok) {
       return {
         allowed: false,
@@ -307,6 +319,12 @@ export function checkCommandArgWhitelist(bin, tokens, rawArgs, allowedArgs = [])
       };
     }
   }
+
+  // 若第一个位置参数是子命令（如 git status diff），且命中白名单中的纯单词子命令，则放行该子命令
+  const firstTarget = targetObjects[0];
+  const matchedSubcommand = cleanAllowed.find(
+    (pat) => /^[a-z0-9_-]+$/i.test(pat) && firstTarget === pat
+  );
 
   if (matchedSubcommand) {
     return {
@@ -318,7 +336,7 @@ export function checkCommandArgWhitelist(bin, tokens, rawArgs, allowedArgs = [])
 
   // 对所有目标对象（如请求地址、文件路径、主机名）逐一校验，必须全部命中该工具的 allowedArgs 白名单
   for (const target of targetObjects) {
-    const ok = cleanAllowed.some((pat) => matchArgPattern(target, rawArgs, pat));
+    const ok = cleanAllowed.some((pat) => matchArgPattern(target, pat));
     if (!ok) {
       return {
         allowed: false,
@@ -353,7 +371,7 @@ export function evaluateCommandAccess(rawCommand, rawPolicy = DEFAULT_ACCESS_POL
     };
   }
 
-  const tokens = cmdLine.split(/\s+/);
+  const tokens = tokenizeCommandLine(cmdLine);
   const bin = tokens[0].replace(/^.*\//, '');
   const rawArgs = cmdLine.slice(tokens[0].length).trim();
 
