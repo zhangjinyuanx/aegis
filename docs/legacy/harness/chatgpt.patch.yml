@@ -1,0 +1,14 @@
+# Use the stored ChatGPT OAuth grant; no API key is embedded here.
+- id: llm-pi-ai
+  config:
+    providers:
+      openai-codex:
+        transport: sse
+        retryPolicy:
+          mode: normal
+          maxRetries: 0
+- id: agent-default-model
+  config:
+    provider: openai-codex
+    model: gpt-6-sol
+    reasoningEffort: low

@@ -1,0 +1,45 @@
+# Aegis DeepSeek Harness Web Profile Patch
+# 自动配置 DeepSeek 官方模型 (deepseek-flash) 并挂载 Aegis 三大安全插件：
+# 1. @aegis/dsh-plugin-access-control : 命令与参数白名单访问控制插件 (ctx.tools.guard)
+# 2. @aegis/dsh-plugin-gates          : 准入/准出双门禁、证据原件落盘与角色权限隔离插件
+# 3. @aegis/dsh-plugin-console        : 网页端 Aegis 安全协同控制台 GUI 插件
+
+- id: ui-settings-general
+  name: "@deepseek-ai/dsh-client-ui-settings-general"
+  config:
+    welcomeNoticeVersion: 2026-09-28.1
+
+- id: llm-deepseek
+  name: "@deepseek-ai/dsh-llm-deepseek-api-key"
+  config:
+    apiKeyEnv: DEEPSEEK_API_KEY
+    thinking: disabled
+    reasoningEffort: "off"
+    maxTokens: 4096
+    models:
+      - id: deepseek-flash
+        name: DeepSeek-Flash (Aegis 默认高速模型)
+        contextWindow: 128000
+        maxTokens: 4096
+      - id: deepseek-v4-pro
+        name: DeepSeek-V4-Pro
+        contextWindow: 128000
+        maxTokens: 4096
+
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: deepseek-official
+    model: deepseek-flash
+    reasoningEffort: "off"
+
+- insert:
+    - id: aegis-access-control
+      name: "@aegis/dsh-plugin-access-control"
+
+    - id: aegis-gates
+      name: "@aegis/dsh-plugin-gates"
+
+    - id: aegis-console
+      name: "@aegis/dsh-plugin-console"
+

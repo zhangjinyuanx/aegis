@@ -291,7 +291,7 @@ export class AegisStateStore extends EventEmitter {
    */
   addObservation({ role, taskId, text, evidenceIds = [] }) {
     const validIds = evidenceIds.filter(id => Boolean(this.getEvidence(id)));
-    if (validIds.length === 0) {
+    if (validIds.length !== evidenceIds.length || !validIds.length || this.getTask(taskId)?.status !== 'VERIFIED') {
       this.state.metrics.unsupportedRefsBlocked += 1;
       const review = this.addReview({
         stage: 'ACCEPTANCE',
@@ -353,7 +353,8 @@ export class AegisStateStore extends EventEmitter {
    */
   addFinding({ role = 'aegis-verifier', taskId, title, severity = 'HIGH', text, evidenceIds = [], verifierEvidenceId = null }) {
     const validIds = evidenceIds.filter(id => Boolean(this.getEvidence(id)));
-    if (validIds.length === 0) {
+    const recheck = this.getEvidence(verifierEvidenceId);
+    if (validIds.length !== evidenceIds.length || !validIds.length || this.getTask(taskId)?.status !== 'VERIFIED' || !recheck?.metadata?.accepted || recheck.kind !== 'independent-recheck') {
       this.state.metrics.unsupportedRefsBlocked += 1;
       const review = this.addReview({
         stage: 'ACCEPTANCE',
@@ -390,10 +391,11 @@ export class AegisStateStore extends EventEmitter {
   /**
    * Record an Admission, Acceptance, or Final Report review note R#.
    */
-  addReview({ stage = 'ACCEPTANCE', taskId = null, targetRef = '', verdict = 'PASS', reason = '', evidenceIds = [] }) {
+  addReview({ stage = 'ACCEPTANCE', taskId = null, targetRef = '', verdict = 'PASS', reason = '', evidenceIds = [], content = '' }) {
     const id = `R${this.state.blackboard.reviews.length + 1}`;
     const review = {
       id,
+      content: content || `${stage === 'ADMISSION' ? '核对授权范围与任务依赖' : stage === 'FINAL' ? '核对最终报告与证据引用' : '核对任务结果、原始证据与独立复核'}：${this.getTask(taskId)?.title || targetRef || taskId || '未指定对象'}。关联证据：${evidenceIds.join('、') || '无'}。`,
       stage, // ADMISSION | ACCEPTANCE | FINAL
       taskId,
       targetRef,

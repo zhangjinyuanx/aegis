@@ -71,6 +71,8 @@ async function main() {
     exitOnComplete: opts.exitOnComplete,
   });
 
+  if (['FAILED','CANCELLED'].includes(store.state.status)) process.exitCode = 1;
+
   if (opts.printSnapshot) {
     console.log(ui.renderSnapshotString({ cols: 124, rows: 36 }));
     console.log(`\n[Aegis Run Artifacts]: runs/${store.runId}/report.md | runs/${store.runId}/result.json | runs/${store.runId}/blackboard.jsonl`);

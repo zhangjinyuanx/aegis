@@ -1,0 +1,14 @@
+- insert:
+    - id: aegis-console
+      name: '@aegis/dsh-plugin-console'
+      config: {}
+- match:
+    id: server-web
+  override:
+    config:
+      plugins:
+        insert:
+          - id: aegis-console-client
+            name: '@aegis/dsh-plugin-console/client'
+            config: {}
+

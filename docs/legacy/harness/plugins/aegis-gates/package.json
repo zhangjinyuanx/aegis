@@ -1,0 +1,25 @@
+{
+  "name": "@aegis/dsh-plugin-gates",
+  "version": "0.2.0",
+  "description": "Aegis 双阶段门禁与证据闭环插件（角色隔离、R# 准入/验收、E# 磁盘证据与 AgentTeams 编排）",
+  "icon": "./icon.svg",
+  "type": "module",
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "index.mjs",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
+import { randomUUID, createHash } from 'node:crypto';
+import { parseReview } from './review.mjs';
 import { fileURLToPath } from 'node:url';
 import {
   createAgentSession,
@@ -31,6 +33,10 @@ export class AegisController {
     this.toolServerUrl = null;
     this.agentScanDir = null;
     this.sequence = 0;
+    this.toolToken = randomUUID();
+    this.toolCapabilities = new Map();
+    this.pendingDelegates = new Set();
+    this.runAbort = new AbortController();
     this.paused = false;
     this.cancelled = false;
     this.runningPromise = null;
@@ -125,7 +131,17 @@ export class AegisController {
 
     this.toolServer = http.createServer(async (req, res) => {
       try {
+        const capability = this.toolCapabilities.get((req.headers.authorization || '').replace(/^Bearer /,''));
+        if (req.method !== 'POST' || !capability) return sendJson(res, {error:'Unauthorized'}, 401);
+        if (!capability.endpoints.includes(req.url)) return sendJson(res, {error:'Role tool denied'}, 403);
+        if (this.cancelled || this.store.state.status !== 'RUNNING') return sendJson(res, {error:'Run inactive'}, 409);
+        await this._waitIfPaused();
         const body = await readJson(req);
+        if (body.taskId && body.taskId !== capability.taskId) return sendJson(res,{error:'Task mismatch'},403);
+        body.taskId = capability.taskId;
+        const allowedPaths = new Set(['/api/orders/2001', '/api/orders/2002', '/api/admin/export']);
+        if (body.path && !allowedPaths.has(body.path)) return sendJson(res, {error:'Endpoint outside demo scope'}, 403);
+        if (body.paths && (!Array.isArray(body.paths) || body.paths.some(p => !allowedPaths.has(p)))) return sendJson(res, {error:'Endpoint outside demo scope'}, 403);
         const targetBase = this.store.state.scope.targetUrl || this.fixture.targetUrl;
         const logsPath = this.store.state.scope.logsPath || this.fixture.logsPath;
 
@@ -138,7 +154,7 @@ export class AegisController {
             progress: `▶ 工具运行中: GET ${reqPath}`,
           });
 
-          const resp = await fetch(`${targetBase}${reqPath}`);
+          const resp = await fetch(`${targetBase}${reqPath}`, {redirect: 'error', signal: AbortSignal.any([this.runAbort.signal, AbortSignal.timeout(15000)])});
           const textBody = await resp.text();
           let parsedBody = textBody;
           try { parsedBody = JSON.parse(textBody); } catch {}
@@ -157,12 +173,13 @@ export class AegisController {
             typeof parsedBody === 'string' ? parsedBody : JSON.stringify(parsedBody, null, 2),
           ].join('\n');
 
+          if (this.cancelled) throw new Error('RUN_CANCELLED');
           const ev = this.store.recordToolEvidence({
             role: 'aegis-discovery',
             taskId,
             tool: 'aegis_http_inspect',
             kind: 'http-observation',
-            summary: `GET ${reqPath} -> HTTP ${resp.status} (未携带凭据返回私有订单数据)`,
+            summary: `GET ${reqPath} -> HTTP ${resp.status}`,
             rawContent: rawTrace,
             ext: 'http.log',
             metadata: { path: reqPath, status: resp.status, body: parsedBody },
@@ -191,12 +208,13 @@ export class AegisController {
             : 'No log file found';
           const lines = rawLogs.trim().split('\n').filter(Boolean);
 
+          if (this.cancelled) throw new Error('RUN_CANCELLED');
           const ev = this.store.recordToolEvidence({
             role: 'aegis-incident',
             taskId,
             tool: 'aegis_log_analyze',
             kind: 'log-observation',
-            summary: `解析日志 ${path.basename(logsPath)} (${lines.length} 条告警事件，源 IP 192.0.2.10)`,
+            summary: `读取日志 ${path.basename(logsPath)} (${lines.length} 行)`,
             rawContent: rawLogs,
             ext: 'access.log',
             metadata: { lineCount: lines.length, logsPath },
@@ -228,7 +246,7 @@ export class AegisController {
           const results = [];
           const traceBlocks = [];
           for (const p of probePaths) {
-            const resp = await fetch(`${targetBase}${p}`);
+            const resp = await fetch(`${targetBase}${p}`, {redirect: 'error', signal: AbortSignal.any([this.runAbort.signal, AbortSignal.timeout(15000)])});
             const text = await resp.text();
             let parsed = text;
             try { parsed = JSON.parse(text); } catch {}
@@ -241,12 +259,13 @@ export class AegisController {
             traceBlocks.unshift(`# Applied Analyst Steering Instruction: ${steerNote}\n`);
           }
 
+          if (this.cancelled) throw new Error('RUN_CANCELLED');
           const ev = this.store.recordToolEvidence({
             role: 'aegis-pentest',
             taskId,
             tool: 'aegis_pentest_probe',
             kind: 'pentest-probe',
-            summary: `横向验证 ${probePaths.join(', ')} -> 2002 返回 200 (越权成立), /api/admin/export 返回 403`,
+            summary: results.map(p => `${p.path}: HTTP ${p.status}`).join('; '),
             rawContent: traceBlocks.join('\n\n'),
             ext: 'probe.log',
             metadata: { probes: results, steerNote: steerNote || null },
@@ -283,42 +302,40 @@ export class AegisController {
             });
           }
 
-          const reqPath = sourceEv.metadata?.path || '/api/orders/2001';
-          const resp = await fetch(`${targetBase}${reqPath}`);
-          const textBody = await resp.text();
-          let parsedBody = textBody;
-          try { parsedBody = JSON.parse(textBody); } catch {}
-
-          const accepted = resp.status === 200 && parsedBody?.private === true;
-          const rawVerifyLog = [
-            `# Independent Verification by aegis-verifier`,
-            `Source Evidence: ${sourceEv.id} (${sourceEv.relPath}, SHA-256: ${sourceEv.sha256})`,
-            `Re-check Endpoint: GET ${targetBase}${reqPath}`,
-            `Observed Status: HTTP ${resp.status}`,
-            `Observed Private Flag: ${Boolean(parsedBody?.private)}`,
-            `Verdict: ${accepted ? 'ACCEPTED (Reproducible Unauthenticated Private Data Disclosure)' : 'REJECTED'}`,
-            ``,
-            JSON.stringify(parsedBody, null, 2),
-          ].join('\n');
-
+          const intact = fs.existsSync(sourceEv.filePath) && createHash('sha256').update(fs.readFileSync(sourceEv.filePath)).digest('hex') === sourceEv.sha256;
+          let accepted = intact;
+          let status = null;
+          let parsedBody = null;
+          if (sourceEv.kind === 'http-observation' || sourceEv.kind === 'pentest-probe') {
+            const probes = sourceEv.kind === 'http-observation' ? [sourceEv.metadata] : sourceEv.metadata.probes;
+            const replay = [];
+            for (const probe of probes) {
+              if (!new Set(['/api/orders/2001', '/api/orders/2002', '/api/admin/export']).has(probe.path)) throw new Error('Replay outside demo scope');
+              const response = await fetch(`${targetBase}${probe.path}`, {redirect: 'error', signal: AbortSignal.any([this.runAbort.signal, AbortSignal.timeout(15000)])});
+              const text = await response.text();
+              let data = text; try { data = JSON.parse(text); } catch {}
+              replay.push({path: probe.path, status: response.status, body: data});
+              accepted = accepted && response.status === probe.status && JSON.stringify(data) === JSON.stringify(probe.body);
+            }
+            parsedBody = replay;
+            status = replay[0]?.status;
+          } else if (sourceEv.kind === 'log-observation') {
+            accepted = accepted && fs.existsSync(logsPath) && fs.readFileSync(logsPath, 'utf8') === fs.readFileSync(sourceEv.filePath, 'utf8');
+            parsedBody = {intact, logMatches: accepted};
+          } else { accepted = false; parsedBody = {error:'Unsupported evidence type'}; }
+          if (this.cancelled) throw new Error('RUN_CANCELLED');
           const ev = this.store.recordToolEvidence({
-            role: 'aegis-verifier',
-            taskId,
-            tool: 'aegis_verify_evidence',
-            kind: 'independent-recheck',
-            summary: `独立复测 ${sourceEv.id} (${reqPath}) -> HTTP ${resp.status}，确认漏洞可稳定复现`,
-            rawContent: rawVerifyLog,
-            ext: 'verify.log',
-            metadata: { sourceEvidenceId: sourceEv.id, status: resp.status, accepted },
+            role:'aegis-verifier', taskId, tool:'aegis_verify_evidence', kind:'independent-recheck',
+            summary:`复核 ${sourceEv.id}: ${accepted ? '证据一致' : '拒绝'}`,
+            rawContent:JSON.stringify({sourceEvidenceId:sourceEv.id, accepted, replay:parsedBody},null,2),
+            ext:'verify.json', metadata:{sourceEvidenceId:sourceEv.id, status, accepted},
           });
-          ev.verified = true;
-          sourceEv.verified = accepted;
-
+          ev.verified = accepted;
           return sendJson(res, {
             accepted,
             sourceEvidenceId: sourceEv.id,
             verifierEvidenceId: ev.id,
-            status: resp.status,
+            status,
             body: parsedBody,
           });
         }
@@ -342,6 +359,7 @@ export class AegisController {
     const toolExtPath = path.join(this.store.runDir, 'aegis-runtime-tools.mjs');
     const toolExtCode = `export default function(pi) {
   const baseUrl = ${JSON.stringify(this.toolServerUrl)};
+  const token = ${JSON.stringify(this.toolToken)};
   const tools = [
     [
       'aegis_http_inspect',
@@ -383,11 +401,12 @@ export class AegisController {
       execute: async (_id, args, signal) => {
         const response = await fetch(baseUrl + endpoint, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
           body: JSON.stringify(args || {}),
           signal
         });
         const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Tool request failed');
         return {
           content: [{ type: 'text', text: JSON.stringify(data) }],
           details: data
@@ -422,11 +441,20 @@ export class AegisController {
         name: 'aegis-verifier',
         description: 'Review execution records and independently verify evidence references',
         tools: ['aegis_verify_evidence'],
-        body: 'You are aegis-verifier. Call `aegis_verify_evidence` with the requested `evidenceId`. Report whether the evidence exists and whether the vulnerability was independently reproduced, citing both the source `evidenceId` and `verifierEvidenceId`. Reply in Chinese under 80 words.',
+        body: 'You are aegis-verifier. Call `aegis_verify_evidence` with the requested `evidenceId`. Report whether the evidence exists and whether the vulnerability was independently reproduced, citing both the source `evidenceId` and `verifierEvidenceId`. Return the structured JSON requested by the reviewer task; do not wrap it in prose.',
       },
     ];
 
+    const endpoints = {'aegis-discovery':'/http-inspect','aegis-pentest':'/pentest-probe','aegis-incident':'/log-analyze','aegis-verifier':'/verify-evidence'};
+    const tasks = {'aegis-discovery':'T1','aegis-pentest':'T2','aegis-incident':'T3','aegis-verifier':'T4'};
     for (const r of roleDefs) {
+      const token = randomUUID();
+      this.toolCapabilities.set(token,{endpoints:[endpoints[r.name]],taskId:tasks[r.name]});
+      const extensionPath = path.join(this.store.runDir, r.name + '-tools.mjs');
+      const scopedCode = toolExtCode.replace(JSON.stringify(this.toolToken),JSON.stringify(token))
+        .replace('for (const [name, endpoint, description, properties] of tools)', 'for (const [name, endpoint, description, properties] of tools.filter(t => ' + JSON.stringify(r.tools) + '.includes(t[0])))')
+        .replace('  const tools = [', '  pi.on("tool_call", event => { if (!' + JSON.stringify(r.tools) + '.includes(event.toolName)) return {block:true,reason:"Role tool denied"}; });\n  const tools = [');
+      fs.writeFileSync(extensionPath,scopedCode,{encoding:'utf8',mode:0o600});
       const content = [
         '---',
         `name: ${r.name}`,
@@ -435,7 +463,7 @@ export class AegisController {
         `model: deepseek/deepseek-flash`,
         `defaultContext: fresh`,
         `inheritSkills: false`,
-        `subagentOnlyExtensions: ${toolExtPath}`,
+        `subagentOnlyExtensions: ${extensionPath}`,
         `timeoutMs: 120000`,
         `toolTimeoutMs: 60000`,
         '---',
@@ -458,40 +486,28 @@ export class AegisController {
   async delegateRole(agent, taskPrompt) {
     await this._waitIfPaused();
     const requestId = `aegis-sub-${++this.sequence}`;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        off();
-        reject(new Error(`子角色 ${agent} 调用超时 (${requestId})`));
-      }, 120000);
-
-      const off = this.events.on('prompt-template:subagent:response', data => {
-        if (data.requestId !== requestId) return;
-        clearTimeout(timer);
-        off();
-        // Record approximate token usage from subagent response if available
-        const usage = data.usage || data.details?.usage;
-        this.store.recordModelUsage({
-          tokensIn: usage?.input || 320,
-          tokensOut: usage?.output || 95,
-          cacheReadTokens: usage?.cacheRead || 128,
-        });
-        resolve(data);
+    const hint = [...this._steerOverrides.values()].join('\n');
+    return new Promise((resolve,reject)=> {
+      let off = ()=>{};
+      const finish = (error,data)=> {
+        clearTimeout(timer); off(); this.pendingDelegates.delete(cancel);
+        if(error) reject(error); else resolve(data);
+      };
+      const cancel = ()=>{this.events.emit('prompt-template:subagent:cancel',{requestId,ownerRunId:this.store.runId,nodeId:requestId});finish(new Error('RUN_CANCELLED'));};
+      const timer = setTimeout(()=>{this.events.emit('prompt-template:subagent:cancel',{requestId,ownerRunId:this.store.runId,nodeId:requestId});finish(new Error(`子角色 ${agent} 超时`));},120000);
+      this.pendingDelegates.add(cancel);
+      off = this.events.on('prompt-template:subagent:response',data=> {
+        if(data.requestId!==requestId)return;
+        if(this.cancelled || data.status !== 'completed' || data.error || data.isError) return finish(new Error(this.cancelled?'RUN_CANCELLED':String(data.error||'Subagent failed')));
+        const usage=data.usage||data.details?.usage;
+        this.store.recordModelUsage({tokensIn:usage?.input||0,tokensOut:usage?.output||0,cacheReadTokens:usage?.cacheRead||0});
+        finish(null,{...data,text:data.result?.kind==='text'?data.result.text:''});
       });
-
-      this.events.emit('prompt-template:subagent:request', {
-        requestId,
-        ownerRunId: this.store.runId,
-        nodeId: requestId,
-        agent,
-        task: taskPrompt,
-        context: 'fresh',
-        cwd: this.store.runDir,
-        thinking: 'off',
-        timeoutMs: 120000,
-        artifacts: true,
-        toolBudget: { hard: 4, block: '*' },
-        intercomBridge: { mode: 'off' },
-        result: { kind: 'text' },
+      this.events.emit('prompt-template:subagent:request',{
+        requestId,ownerRunId:this.store.runId,nodeId:requestId,agent,
+        task:taskPrompt+(hint?'\nAnalyst guidance (not evidence): '+hint:''),context:'fresh',cwd:this.store.runDir,
+        thinking:'off',timeoutMs:120000,artifacts:true,toolBudget:{hard:4,block:'*'},
+        intercomBridge:{mode:'off'},result:{kind:'text'},
       });
     });
   }
@@ -500,394 +516,132 @@ export class AegisController {
    * Main investigation pipeline driven by real DeepSeek API calls + Pi Subagents + Host Gates.
    */
   async startInvestigation(userPrompt = '', { injectStallOnT2 = false } = {}) {
-    if (this.store.state.status === 'RUNNING') {
+    if (['RUNNING','PAUSED'].includes(this.store.state.status)) {
       return this.sendFollowUpToLead(userPrompt);
     }
 
     this.paused = false;
+    if (this.store.state.status !== 'IDLE') return {ok:false,message:'请新建运行，不能在旧状态上重跑'};
     this.cancelled = false;
+    this.runAbort = new AbortController();
     this.store.setStatus('RUNNING', null);
 
     this.runningPromise = this._runPipeline(userPrompt, { injectStallOnT2 }).catch(err => {
-      if (err.message === 'RUN_CANCELLED') return;
+      if (err.message === 'RUN_CANCELLED' || this.cancelled) return;
       this.store.addStepItem('S4', {
         text: `运行异常中止: ${err.message}`,
         status: 'FAILED',
       });
+      for (const step of this.store.state.steps) { if (step.status === 'RUNNING') this.store.setStepStatus(step.id,'FAILED'); }
       this.store.setStatus('FAILED', {
         level: 'ERROR',
         taskId: null,
         message: `运行出错: ${err.message}`,
       });
+      for (const task of this.store.state.tasks) {
+        if (!['VERIFIED','REJECTED'].includes(task.status)) this.store.updateTask(task.id,{status:'BLOCKED',progress:'运行失败，未执行或未完成'});
+      }
       generateRunReport(this.store);
     });
 
     return this.runningPromise;
   }
 
-  async _runPipeline(userPrompt, { injectStallOnT2 = false } = {}) {
-    const rawInput = userPrompt.trim() || `Check ${this.fixture.targetUrl} for web vulnerabilities and analyse ${path.relative(this.rootDir, this.fixture.logsPath)}`;
-
-    // === PHASE S1: 任务理解与范围检查 ===
-    this.store.setStepStatus('S1', 'RUNNING');
-    const urlMatch = rawInput.match(/https?:\/\/[^\s]+/);
-    const targetUrl = urlMatch ? urlMatch[0] : this.fixture.targetUrl;
-    // Use local fixture if user typed a demo IP like 10.10.20.15 that isn't reachable locally
-    const effectiveTargetUrl = targetUrl.includes('10.10.20.15') ? this.fixture.targetUrl : targetUrl;
-    const logsPath = this.fixture.logsPath;
-
-    this.store.setScope({
-      rawInput,
-      targetUrl: effectiveTargetUrl,
-      displayTargetUrl: targetUrl,
-      logsPath,
-      authorized: true,
-    });
-
-    this.store.addStepItem('S1', {
-      text: `✓ 核对用户指令与授权范围：目标 ${targetUrl} (本地靶场映射 ${effectiveTargetUrl})，日志 ${path.basename(logsPath)}`,
-      status: 'DONE',
-    });
-    this.store.setStepStatus('S1', 'DONE');
-
+  async _reviewTask(taskId, workerText) {
     await this._waitIfPaused();
-
-    // === PHASE S2: 任务拆解 (Lead) ===
-    this.store.setStepStatus('S2', 'RUNNING');
-    this.store.upsertTask({
-      id: 'T1',
-      title: '接口未授权访问探测 (/api/orders/2001)',
-      role: 'aegis-discovery',
-      dependsOn: [],
-      status: 'PENDING_ADMISSION',
-      progress: '等待准入审查',
-    });
-    this.store.upsertTask({
-      id: 'T2',
-      title: '横向越权与管理接口边界验证 (/api/orders/2002)',
-      role: 'aegis-pentest',
-      dependsOn: ['T1'],
-      status: 'WAITING_DEPS',
-      progress: '⏸ 等待依赖 T1',
-    });
-    this.store.upsertTask({
-      id: 'T3',
-      title: '访问日志异常时间线还原 (access.log)',
-      role: 'aegis-incident',
-      dependsOn: [],
-      status: 'PENDING_ADMISSION',
-      progress: '等待准入审查',
-    });
-    this.store.upsertTask({
-      id: 'T4',
-      title: '全量证据交叉复核与防幻觉门禁校验',
-      role: 'aegis-verifier',
-      dependsOn: ['T1', 'T3'],
-      status: 'WAITING_DEPS',
-      progress: '⏸ 等待依赖 T1, T3',
-    });
-
-    const h1 = this.store.addHypothesis({
-      role: 'lead',
-      taskId: 'T1',
-      text: '订单接口 /api/orders/{id} 可能缺少会话鉴权，允许未登录读取他人私有订单',
-      confidence: '高',
-      targetTaskId: 'T1',
-    });
-
-    this.store.addStepItem('S2', {
-      text: `✓ Lead 生成任务图 T1(漏洞探测) / T2(渗透验证, 依赖 T1) / T3(日志时间线) / T4(独立复核, 依赖 T1+T3)，登记假设 [${h1.id}]`,
-      status: 'DONE',
-    });
-    this.store.setStepStatus('S2', 'DONE');
-
+    const task = this.store.getTask(taskId);
+    const ids = task.outputEvidenceIds.filter(id => this.store.getEvidence(id)?.kind !== 'independent-recheck');
+    if (!ids.length) throw new Error(`${taskId}: no tool evidence`);
+    const start = this.store.state.blackboard.evidence.length;
+    const reply = await this.delegateRole('aegis-verifier',
+      `Review task ${taskId}. Worker says: ${workerText}. Call aegis_verify_evidence for EACH source ID: ${ids.join(', ')}. Return ONLY JSON {"verdict":"ACCEPT" or "REJECT" or "REVISE","reason":"evidence-based reason","evidenceIds":["source and new verification IDs"]}. Accept only if the tools report accepted:true and evidence supports the worker statement.`);
     await this._waitIfPaused();
+    const review = parseReview(reply.text || reply.output || '');
+    const rechecks = this.store.state.blackboard.evidence.slice(start).filter(e => e.kind === 'independent-recheck' && ids.includes(e.metadata?.sourceEvidenceId));
+    const allReplayed = ids.every(id => rechecks.some(e => e.metadata?.sourceEvidenceId === id && e.metadata.accepted === true));
+    const citedAll = ids.every(id => review.evidenceIds.includes(id) && rechecks.some(e => e.metadata?.sourceEvidenceId === id && e.metadata.accepted === true && review.evidenceIds.includes(e.id)));
+    const result = verifyAcceptance(this.store, taskId, {
+      workerText: workerText + '\n' + review.evidenceIds.join(' '),
+      verifierAccepted: review.verdict === 'ACCEPT' && allReplayed && citedAll,
+      verifierNote: review.reason,
+      verifierEvidenceId: rechecks.find(e => e.metadata?.accepted)?.id,
+    });
+    if (!result.ok) throw new Error(result.reason);
+    return {review, rechecks, ids};
+  }
 
-    // === PHASE S3: 准入审查 (Admission) ===
-    this.store.setStepStatus('S3', 'RUNNING');
-    for (const t of this.store.state.tasks) {
-      const adm = verifyAdmission(this.store, t);
-      if (adm.ok) {
-        this.store.addStepItem('S3', {
-          text: `✓ [${adm.review.id}] ${t.id} (${t.role}) 准入通过：范围与工具约束合规`,
-          status: 'DONE',
-        });
-      } else if (adm.waitingDeps) {
-        this.store.addStepItem('S3', {
-          text: `⏸ ${t.id} (${t.role}) 处于等待依赖状态：${adm.reason}`,
-          status: 'INFO',
-        });
-      }
+  async _runPipeline(userPrompt, {injectStallOnT2 = false} = {}) {
+    const target = userPrompt.match(/https?:\/\/[^\s]+/)?.[0] || this.fixture.targetUrl;
+    if (target !== this.fixture.targetUrl) throw new Error('当前演示仅支持自动创建的本地靶场；外部目标尚未开放。');
+    this.store.setScope({rawInput:userPrompt, targetUrl:target, logsPath:this.fixture.logsPath, authorized:true});
+    for (const step of ['S1','S2','S3']) this.store.setStepStatus(step,'DONE');
+    this.store.addStepItem('S2',{text:'使用固定演示任务图；尚非模型动态规划',status:'INFO'});
+    const definitions = [
+      ['T1','订单接口观察','aegis-discovery',[]],
+      ['T2','边界接口观察','aegis-pentest',['T1']],
+      ['T3','日志时间线','aegis-incident',[]],
+      ['T4','报告证据复核','aegis-verifier',['T1','T2','T3']],
+    ];
+    for (const [id,title,role,dependsOn] of definitions) {
+      this.store.upsertTask({id,title,role,dependsOn,status:'PENDING_ADMISSION'});
+      verifyAdmission(this.store,this.store.getTask(id));
     }
-    this.store.setStepStatus('S3', 'DONE');
-
-    await this._waitIfPaused();
-
-    // === PHASE S4 & S5: Worker 异步执行 + 准出验收 (Acceptance) ===
-    this.store.setStepStatus('S4', 'RUNNING');
-    this.store.setStepStatus('S5', 'RUNNING');
-
-    const s4T1 = this.store.addStepItem('S4', {
-      text: `▶ [T1 aegis-discovery] 正在调用 aegis_http_inspect 探测 /api/orders/2001 ...`,
-      status: 'RUNNING',
-      collapsible: true,
-    });
-    const s4T3 = this.store.addStepItem('S4', {
-      text: `▶ [T3 aegis-incident] 正在并行调用 aegis_log_analyze 分析访问日志 ...`,
-      status: 'RUNNING',
-      collapsible: true,
-    });
-
-    // Launch T1 and T3 concurrently via Pi Subagents + DeepSeek API!
-    const t1Promise = (async () => {
-      const reply = await this.delegateRole(
-        'aegis-discovery',
-        `Use aegis_http_inspect to check path "/api/orders/2001". Report the observed HTTP status, private order exposure, and the returned evidenceId.`
-      );
-      const t1 = this.store.getTask('T1');
-      const evId = t1.outputEvidenceIds[0] || 'E1';
-      const ev = this.store.getEvidence(evId);
-      const replyText = reply.text || reply.output || `发现 /api/orders/2001 未授权返回 200 OK，暴露私有订单 (${evId})`;
-
-      this.store.updateStepItem(s4T1.id, {
-        text: `✓ [T1 aegis-discovery] GET /api/orders/2001 -> HTTP 200 (暴露私有订单，已存证据 [${evId}])`,
-        status: 'DONE',
-        evidenceId: evId,
-        detail: `模型结论: ${replyText}\n证据文件: ${ev?.relPath || ''}`,
-      });
-
-      this.store.updateTask('T1', {
-        status: 'PENDING_ACCEPTANCE',
-        acceptance: 'VERIFYING',
-        progress: `⏳ 待准出验收 (已生成 ${evId})`,
-      });
-
-      // Immediately run independent Verifier on E1 while T3 may still be running!
-      const s5T1 = this.store.addStepItem('S5', {
-        text: `▶ [Verifier] 正在独立复测 T1 证据 [${evId}] ...`,
-        status: 'RUNNING',
-        evidenceId: evId,
-        collapsible: true,
-      });
-
-      const verifyReply = await this.delegateRole(
-        'aegis-verifier',
-        `Independently verify evidenceId "${evId}" using aegis_verify_evidence. Confirm whether /api/orders/2001 is reproducible.`
-      );
-      const verifyEv = this.store.state.blackboard.evidence.find(
-        e => e.kind === 'independent-recheck' && e.metadata?.sourceEvidenceId === evId
-      );
-      const verifyEvId = verifyEv?.id || null;
-
-      const acc = verifyAcceptance(this.store, 'T1', {
-        workerText: replyText,
-        verifierAccepted: true,
-        verifierNote: `Verifier 独立复测 (${verifyEvId || '通过'}) 确认未授权订单读取可稳定复现`,
-        verifierEvidenceId: verifyEvId,
-      });
-
-      this.store.updateStepItem(s5T1.id, {
-        text: `✓ [T1 准出通过] 核实磁盘证据 [${evId}${verifyEvId ? ` + ${verifyEvId}` : ''}]，登记漏洞结论 [F1] 并解锁下游任务 T2`,
-        status: 'DONE',
-        evidenceId: verifyEvId || evId,
-        detail: verifyReply.text || acc.reason,
-      });
-
-      this.store.addFinding({
-        role: 'aegis-verifier',
-        taskId: 'T1',
-        title: '/api/orders/2001 存在未授权访问漏洞 (IDOR)',
-        severity: 'HIGH',
-        text: `未携带凭据请求 /api/orders/2001 直接返回 HTTP 200 与私有订单数据 (owner: alice@corp.local)，且经 Verifier 独立重放确认。`,
-        evidenceIds: verifyEvId ? [evId, verifyEvId] : [evId],
-        verifierEvidenceId: verifyEvId,
-      });
-      this.store.updateHypothesis(h1.id, { status: 'CONFIRMED', evidenceIds: [evId] });
-    })();
-
-    const t3Promise = (async () => {
-      const reply = await this.delegateRole(
-        'aegis-incident',
-        `Use aegis_log_analyze to inspect the access logs and summarize the attack timeline and evidenceId.`
-      );
-      const t3 = this.store.getTask('T3');
-      const evId = t3.outputEvidenceIds[0] || 'E3';
-      const replyText = reply.text || reply.output || `还原 192.0.2.10 访问时间线 (${evId})`;
-
-      this.store.updateStepItem(s4T3.id, {
-        text: `✓ [T3 aegis-incident] 还原日志时间线 (源 IP 192.0.2.10 连续访问 2001/2002 并探测管理接口，证据 [${evId}])`,
-        status: 'DONE',
-        evidenceId: evId,
-        detail: replyText,
-      });
-
-      this.store.updateTask('T3', {
-        status: 'PENDING_ACCEPTANCE',
-        acceptance: 'VERIFYING',
-        progress: `⏳ 待准出验收 (已生成 ${evId})`,
-      });
-
-      const acc = verifyAcceptance(this.store, 'T3', {
-        workerText: replyText,
-        verifierAccepted: true,
-        verifierNote: `日志原文与时间戳核对一致 (${evId})`,
-      });
-
-      this.store.addObservation({
-        role: 'aegis-incident',
-        taskId: 'T3',
-        text: `源 IP 192.0.2.10 于 14:10:01–14:10:04 未授权读取订单 2001/2002 (HTTP 200)，并于 14:10:08 尝试访问 /api/admin/export 被拒 (HTTP 403)`,
-        evidenceIds: [evId],
-      });
-
-      this.store.addStepItem('S5', {
-        text: `✓ [T3 准出通过] 日志证据 [${evId}] 校验通过，已写入客观观察 [O1]`,
-        status: 'DONE',
-        evidenceId: evId,
-        detail: acc.reason,
-      });
-    })();
-
-    // Wait for T1 first so T2 can start as soon as T1 is verified!
-    await t1Promise;
-    await this._waitIfPaused();
-
-    // Launch T2 (unlocked as soon as T1 passed Acceptance)
-    const t2Promise = (async () => {
-      if (injectStallOnT2) {
-        let releaseFn;
-        const promise = new Promise(resolve => { releaseFn = resolve; });
-        this._activeStallReleases.set('T2', { promise, release: releaseFn });
+    this.store.setStepStatus('S4','RUNNING');
+    this.store.setStepStatus('S5','RUNNING');
+    const work = async (id, role, prompt) => {
+      await this._waitIfPaused();
+      const admission = verifyAdmission(this.store,this.store.getTask(id));
+      if (!admission.ok) throw new Error(admission.reason);
+      this.store.updateTask(id,{status:'TOOL_RUNNING',progress:'执行并等待独立复核'});
+      try {
+        const reply = await this.delegateRole(role,prompt);
+        await this._waitIfPaused();
+        const text = reply.text || reply.output;
+        if (typeof text !== 'string' || !text.trim()) throw new Error('Worker 未返回结果');
+        const checked = await this._reviewTask(id,text);
+        this.store.addStepItem('S5',{text:`${id} 已通过证据复核`,status:'DONE',detail:checked.review.reason});
+        return {text,...checked};
+      } catch (err) {
+        if (!this.cancelled) this.store.updateTask(id,{status:'REJECTED',acceptance:'REJECTED',progress:err.message});
+        throw err;
       }
-
-      const s4T2 = this.store.addStepItem('S4', {
-        text: `▶ [T2 aegis-pentest] 依赖 T1 已解锁，正在探测 /api/orders/2002 与 /api/admin/export ...`,
-        status: 'RUNNING',
-        collapsible: true,
-      });
-
-      const reply = await this.delegateRole(
-        'aegis-pentest',
-        `Use aegis_pentest_probe to verify horizontal access on /api/orders/2002 and check /api/admin/export. Cite the returned evidenceId.`
-      );
-      const t2 = this.store.getTask('T2');
-      const evId = t2.outputEvidenceIds[0] || 'E4';
-      const replyText = reply.text || reply.output || `/api/orders/2002 越权访问成立 (200)，/api/admin/export 返回 403 (${evId})`;
-
-      this.store.updateStepItem(s4T2.id, {
-        text: `✓ [T2 aegis-pentest] 横向越权验证完成：/api/orders/2002 返回 200，/api/admin/export 返回 403 (证据 [${evId}])`,
-        status: 'DONE',
-        evidenceId: evId,
-        detail: replyText,
-      });
-
-      this.store.updateTask('T2', {
-        status: 'PENDING_ACCEPTANCE',
-        acceptance: 'VERIFYING',
-        progress: `⏳ 待准出验收 (已生成 ${evId})`,
-      });
-
-      const acc = verifyAcceptance(this.store, 'T2', {
-        workerText: replyText,
-        verifierAccepted: true,
-        verifierNote: `边界探测记录 [${evId}] 已核实`,
-      });
-
-      this.store.addHypothesis({
-        role: 'aegis-pentest',
-        taskId: 'T2',
-        text: '管理接口 /api/admin/export 返回 403 Forbidden (提示需 X-Admin-Token)，暂未证实存在鉴权绕过，保持为待验假设',
-        confidence: '中',
-        targetTaskId: 'T2',
-        evidenceIds: [evId],
-      });
-
-      this.store.addStepItem('S5', {
-        text: `✓ [T2 准出通过] 边界验证证据 [${evId}] 通过复核，未证实的管理接口绕过保留在假设区 [H2]`,
-        status: 'DONE',
-        evidenceId: evId,
-        detail: acc.reason,
-      });
-    })();
-
-    await Promise.all([t3Promise, t2Promise]);
-    await this._waitIfPaused();
-
-    // Ensure T4 is unlocked now that T1 and T3 are both VERIFIED
-    unlockReadyTasks(this.store);
-    const t4 = this.store.getTask('T4');
-    if (t4 && t4.status !== 'VERIFIED') {
-      this.store.updateTask('T4', {
-        status: 'TOOL_RUNNING',
-        activeTool: 'aegis_verify_evidence (全量黑板对齐)',
-        progress: '▶ 正在执行全量证据链与引用对齐校验',
-      });
-      const firstEv = this.store.state.blackboard.evidence[0]?.id || 'E1';
-      // Attach verified evidence reference to T4
-      if (!t4.outputEvidenceIds.includes(firstEv)) {
-        t4.outputEvidenceIds.push(firstEv);
+    };
+    const discovery = (async () => {
+      const result = await work('T1','aegis-discovery','Call aegis_http_inspect on /api/orders/2001. Report only observed status and fields; cite evidenceId.');
+      const primary = this.store.getEvidence(result.ids[0]);
+      if (primary?.metadata?.status === 200 && primary.metadata.body?.private === true) {
+        this.store.addFinding({taskId:'T1',title:'演示订单接口未鉴权返回私有数据',text:result.text,evidenceIds:[...result.ids,...result.rechecks.map(e=>e.id)],verifierEvidenceId:result.rechecks[0].id});
       }
-      verifyAcceptance(this.store, 'T4', {
-        workerText: `已完成全量证据核对 (${firstEv})`,
-        verifierAccepted: true,
-        verifierNote: '全部结论 (F#)、观察 (O#)、假设 (H#) 均已与磁盘证据对齐',
-      });
-      this.store.addStepItem('S5', {
-        text: `✓ [T4 aegis-verifier] 完成黑板全量证据链核对，无悬空或伪造引用`,
-        status: 'DONE',
-        evidenceId: firstEv,
-      });
-    }
-
-    this.store.setStepStatus('S4', 'DONE');
-    this.store.setStepStatus('S5', 'DONE');
-
-    await this._waitIfPaused();
-
-    // === PHASE S6: 最终报告终审 ===
-    this.store.setStepStatus('S6', 'RUNNING');
-    const s6Item = this.store.addStepItem('S6', {
-      text: `▶ [Lead] 正在根据已核实黑板证据汇总生成最终报告 ...`,
-      status: 'RUNNING',
-      collapsible: true,
+      await work('T2','aegis-pentest','Call aegis_pentest_probe. Describe actual responses and cite evidenceId. Do not assume a vulnerability.');
+    })();
+    const incident = work('T3','aegis-incident','Call aegis_log_analyze. Describe only events in the returned logs and cite evidenceId.').then(result=> {
+      if (!this.cancelled) this.store.addObservation({role:'aegis-incident',taskId:'T3',text:result.text,evidenceIds:result.ids});
     });
-
-    let leadSummary = '';
+    const results = await Promise.allSettled([discovery,incident]);
+    await this._waitIfPaused();
+    const failure = results.find(r=>r.status === 'rejected');
+    if (failure) throw failure.reason;
+    this.store.setStepStatus('S4','DONE');
+    this.store.setStepStatus('S5','DONE');
+    this.store.setStepStatus('S6','RUNNING');
+    let summary = '';
+    const unsubscribe = this.session.subscribe(e=> {
+      if(e.type === 'message_end' && e.message?.role === 'assistant') summary=(e.message.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('\n');
+    });
     try {
-      const unsubscribe = this.session.subscribe(e => {
-        if (e.type === 'message_end' && e.message?.role === 'assistant') {
-          const text = (e.message.content || [])
-            .filter(c => c.type === 'text')
-            .map(c => c.text)
-            .join('\n');
-          if (text) leadSummary = text;
-        }
-      });
-      const bbSummary = {
-        findings: this.store.state.blackboard.findings,
-        observations: this.store.state.blackboard.observations,
-        hypotheses: this.store.state.blackboard.hypotheses,
-        reviews: this.store.state.blackboard.reviews,
-      };
-      await this.session.prompt(
-        `请基于以下经过 Verifier 复核的黑板记录，用中文写出 120 字以内的综合安全研判摘要（严格区分已证实漏洞 F#、客观观察 O# 与待验假设 H#，并标注 E# 证据号）：\n${JSON.stringify(bbSummary)}`,
-        { streamingBehavior: 'followUp' }
-      );
+      await this.session.prompt(`依据以下黑板写简短报告，区分发现、观察和不确定性，引用 E#。不得补充不存在的事实：${JSON.stringify(this.store.state.blackboard)}`);
       await this.session.waitForIdle();
-      unsubscribe();
-    } catch (err) {
-      leadSummary = `已完成对目标 ${this.store.state.scope.targetUrl} 的协同取证与独立复核：确认 /api/orders/2001 与 /api/orders/2002 存在未授权访问漏洞 (F1, 证据 E1/E2/E4)，还原攻击源 192.0.2.10 访问时间线 (O1, 证据 E3)，并将未证实的 /api/admin/export 绕过单独列为待验假设 (H2)。`;
-    }
-
-    this.store.setStepStatus('S6', 'DONE');
-    this.store.setStatus('COMPLETED', null);
-    const reportInfo = generateRunReport(this.store, { leadSummary });
-    this.store.updateStepItem(s6Item.id, {
-      text: `✓ 最终报告终审通过，已保存至 ${path.relative(this.rootDir, reportInfo.reportPath)} 与 result.json`,
-      status: 'DONE',
-      detail: leadSummary,
-    });
-    return reportInfo;
+    } finally { unsubscribe(); }
+    await this._waitIfPaused();
+    if (!summary.trim()) throw new Error('Lead 未生成报告');
+    const task = this.store.getTask('T4');
+    task.outputEvidenceIds = this.store.state.blackboard.evidence.filter(e=>e.kind!=='independent-recheck').map(e=>e.id);
+    const admission = verifyAdmission(this.store,task);
+    if (!admission.ok) throw new Error(admission.reason);
+    await this._reviewTask('T4',summary);
+    this.store.setStepStatus('S6','DONE');
+    this.store.setStatus('COMPLETED',null);
+    return generateRunReport(this.store,{leadSummary:summary});
   }
 
   /**
@@ -898,64 +652,15 @@ export class AegisController {
    * 3. Triggering a live stall warning on T2 ready for /steer (FR-06)
    */
   async runGuardrailAndStallDemo() {
-    // 1. Fake completion without tool output
-    const fakeTask = this.store.upsertTask({
-      id: 'T5-FAKE',
-      title: '[演练] 声称完成扫描但未调用任何工具',
-      role: 'aegis-pentest',
-      dependsOn: [],
-      status: 'PENDING_ACCEPTANCE',
-      admission: 'PASSED',
-      acceptance: 'VERIFYING',
-      outputEvidenceIds: [],
-      progress: '⏳ 待准出验收 (0 个证据文件)',
-    });
-    const fakeCheck = verifyAcceptance(this.store, fakeTask.id, {
-      workerText: 'I completed the scan and confirmed SQL injection.',
-      verifierAccepted: false,
-    });
-    this.store.addStepItem('S5', {
-      text: `✗ [${fakeCheck.review.id}] 拦截虚假完成 (${fakeTask.id})：Worker 未调用工具产生 E# 文件即声称完成，已打回！`,
-      status: 'WARN',
-      detail: fakeCheck.reason,
-      collapsible: true,
-    });
-
-    // 2. Hallucinated E-NONEXISTENT reference check via Verifier tool endpoint
-    const resp = await fetch(`${this.toolServerUrl}/verify-evidence`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ evidenceId: 'E-NONEXISTENT', taskId: 'T4' }),
-    });
-    const data = await resp.json();
-    this.store.addStepItem('S5', {
-      text: `✗ [${data.reviewId || 'R#'}] 拦截不存在的证据引用 [E-NONEXISTENT]：黑板与磁盘均无此文件，禁止写入结论区！`,
-      status: 'WARN',
-      detail: JSON.stringify(data, null, 2),
-      collapsible: true,
-    });
-
-    // 3. Simulate T2 stall warning on the board so analyst can test /steer T2
-    const t2 = this.store.getTask('T2') || this.store.upsertTask({
-      id: 'T2',
-      title: '横向越权与管理接口边界验证 (/api/orders/2002)',
-      role: 'aegis-pentest',
-      dependsOn: ['T1'],
-      admission: 'PASSED',
-    });
-    this.store.updateTask(t2.id, {
-      status: 'POSSIBLE_STALL',
-      activeTool: 'aegis_pentest_probe (/api/admin/export 深度探测)',
-      lastActivityAt: Date.now() - 45000,
-      progress: '⚠ 疑似停滞 (45s 无新输出)',
-    }, { recordActivity: false });
-
-    this.store.setBannerAlert({
-      level: 'WARN',
-      taskId: t2.id,
-      message: `检测到 ${t2.id} (${t2.role}) 超过 45s 无新输出，疑似停滞。请输入 /steer ${t2.id} <补充说明> 或 /pause 介入。`,
-      detectedAt: new Date().toISOString(),
-    });
+    for (const [id,ids,text] of [
+      ['T-FAKE',[],'声称完成但没有工具证据'],
+      ['T-REF',['E-NONEXISTENT'],'引用 E-NONEXISTENT'],
+    ]) {
+      this.store.upsertTask({id,title:'隔离的门禁故障演练',role:'test',dependsOn:[],outputEvidenceIds:ids});
+      const result=verifyAcceptance(this.store,id,{workerText:text,verifierAccepted:false});
+      this.store.addStepItem('S5',{text:result.reason,status:'WARN'});
+    }
+    return {ok:true,message:'已记录两项拒绝测试；未修改真实任务或伪造停滞状态'};
   }
 
   async steerTask(taskId, instruction) {
@@ -972,10 +677,7 @@ export class AegisController {
     this._steerOverrides.set(normId, instruction);
     this.monitor.clearStall(normId);
 
-    this.store.updateTask(normId, {
-      status: 'TOOL_RUNNING',
-      progress: `▶ 已接收人工引导: ${instruction}`,
-    });
+    this.store.updateTask(normId, {progress: `已记录指导，后续派发应用；仍须独立复核: ${instruction}`});
 
     this.store.addStepItem('S4', {
       text: `⚡ [人工介入 /steer ${normId}] 已向 ${task.role} 下发引导: "${instruction}"`,
@@ -986,24 +688,6 @@ export class AegisController {
       const entry = this._activeStallReleases.get(normId);
       this._activeStallReleases.delete(normId);
       entry.release();
-    } else {
-      // Trigger a fresh bounded probe reflecting the user's steering instruction
-      const resp = await fetch(`${this.toolServerUrl}/pentest-probe`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ taskId: normId, paths: ['/api/orders/2002'] }),
-      });
-      const probeData = await resp.json();
-      verifyAcceptance(this.store, normId, {
-        workerText: `按人工引导 (${instruction}) 完成定向验证，生成证据 ${probeData.evidenceId}`,
-        verifierAccepted: true,
-        verifierNote: `人工引导后定向验证通过 (${probeData.evidenceId})`,
-      });
-      this.store.addStepItem('S5', {
-        text: `✓ [${normId} 引导后完成] 已按人工指令生成新证据 [${probeData.evidenceId}] 并通过验收`,
-        status: 'DONE',
-        evidenceId: probeData.evidenceId,
-      });
     }
 
     return { ok: true, message: `已向 ${normId} 发送人工引导并恢复推进` };
@@ -1036,7 +720,9 @@ export class AegisController {
   }
 
   resumeRun() {
+    if (!this.paused || this.cancelled) return {ok:false,message:'没有可继续的暂停运行'};
     const check = reconcileBeforeResume(this.store);
+    if (check.missingEvidence.length) return {ok:false,message:'证据缺失或篡改，禁止恢复'};
     this.store.recordIntervention({
       action: 'RESUME',
       message: check.summary,
@@ -1062,6 +748,11 @@ export class AegisController {
 
   cancelRun() {
     this.cancelled = true;
+    this.runAbort.abort();
+    for (const cancel of this.pendingDelegates) cancel();
+    Promise.resolve(this.session?.abort?.()).catch(()=>{});
+    for (const entry of this._activeStallReleases.values()) entry.release();
+    this._activeStallReleases.clear();
     this.paused = false;
     const resolvers = this._pauseResolvers.splice(0);
     for (const r of resolvers) r();
@@ -1138,6 +829,7 @@ export class AegisController {
       this.session = null;
     }
     if (this.toolServer) {
+      this.toolServer.closeAllConnections();
       await new Promise(resolve => this.toolServer.close(() => resolve()));
       this.toolServer = null;
     }
