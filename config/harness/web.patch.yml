@@ -33,13 +33,3 @@
     model: deepseek-flash
     reasoningEffort: "off"
 
-- insert:
-    - id: aegis-access-control
-      name: "@aegis/dsh-plugin-access-control"
-
-    - id: aegis-gates
-      name: "@aegis/dsh-plugin-gates"
-
-    - id: aegis-console
-      name: "@aegis/dsh-plugin-console"
-

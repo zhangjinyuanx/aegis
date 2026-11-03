@@ -38,7 +38,7 @@ function isGatesEnabledInProfile() {
 }
 
 export const name = 'aegis-gates';
-export const inject = ['tools', 'agents', 'agentTeams', 'skills'];
+export const inject = ['tools', 'agents', 'skills'];
 
 const ROLE_ALLOWED_TOOLS = {
   'discovery-worker': ['aegis_http_inspect'],
@@ -186,7 +186,7 @@ export async function apply(ctx) {
       return;
     }
     const parent = parentId ? ctx.agents.get(parentId) : undefined;
-    const role = parent ? ctx.agentTeams.listMembers(parent).find((m) => m.id === agent.id)?.name : undefined;
+    const role = parent && ctx.agentTeams ? ctx.agentTeams.listMembers(parent).find((m) => m.id === agent.id)?.name : undefined;
     if (!role || !ROLE_ALLOWED_TOOLS[role]) return;
 
     runtime.agentRoles.set(agent.id, role);
@@ -551,6 +551,12 @@ function createRuntimeActions(ctx, runtime) {
      * 使用 DeepSeek Harness 原生 ctx.agentTeams 派发队友与依赖任务，并自动挂载到网页左侧会话栏！
      */
     async startWorkflow() {
+      if (!ctx.agentTeams) {
+        return {
+          ok: false,
+          message: '未检测到 Agent Teams 插件（已被停用或未安装）。请在 Settings -> Installed 中启用 Agent Teams 后重试多智能体协同流水线。',
+        };
+      }
       if (runtime.workflowRunning) return { ok: false, message: '当前已有安全评估流程正在运行中' };
       runtime.workflowRunning = true;
       const store = runtime.store;
