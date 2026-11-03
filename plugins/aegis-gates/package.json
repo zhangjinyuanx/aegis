@@ -8,6 +8,10 @@
   "exports": {
     ".": "./index.mjs",
     "./client": "./client.js",
+    "./tools": "./tools/index.mjs",
+    "./tools/*": "./tools/*.mjs",
+    "./workflow": "./workflow.mjs",
+    "./roles": "./roles.mjs",
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./locale/*.json": "./locale/*.json"
@@ -15,6 +19,10 @@
   "files": [
     "index.mjs",
     "client.js",
+    "tools",
+    "workflow.mjs",
+    "roles.mjs",
+    "prompts",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg"
