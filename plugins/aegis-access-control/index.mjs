@@ -25,13 +25,14 @@ export const inject = ['tools'];
  * - allowedArgs: 开启参数白名单时允许的目标地址、路径前缀、子命令或正则表达式
  */
 
-// 本地目标地址白名单（curl / web_fetch 默认仅允许访问本机靶场）
-const LOCAL_TARGETS = ['http://127.0.0.1', 'http://localhost', '127.0.0.1', 'localhost'];
+// 本地目标地址白名单（curl / web_fetch / nmap 默认允许访问本机与本地虚拟网段靶场）
+const LOCAL_TARGETS = ['http://127.0.0.1', 'http://localhost', '127.0.0.1', 'localhost', '192.168.98.', 'http://192.168.98.'];
 
 // 默认开启"参数白名单"的命令：命令名 -> [允许的参数/目标, 说明]
 const ARG_WHITELISTED_COMMANDS = {
   curl: [LOCAL_TARGETS, '网络请求工具（开启参数白名单以限制允许访问的目标地址）'],
   web_fetch: [LOCAL_TARGETS, '内置网页抓取工具（限制允许抓取的目标地址）'],
+  nmap: [LOCAL_TARGETS, '网络与端口扫描工具（限制允许扫描的目标地址）'],
   git: [['status', 'diff', 'log', 'branch', 'show'], '代码版本管理（开启参数白名单时仅允许只读子命令，禁止 push --force 等）'],
 };
 
@@ -39,6 +40,10 @@ const ARG_WHITELISTED_COMMANDS = {
 // 这些 allowedArgs 在 argWhitelistEnabled 为 false 时不参与判定，但保留为
 // "用户事后打开该命令参数白名单"时可用的建议值，避免开关打开即全部拦截。
 const PARAM_FREE_COMMANDS = {
+  searchsploit: [['-m', '--json', '--cve', '-p', '-w', '-t'], 'Exploit-DB 漏洞库本地检索工具'],
+  sqlmap: [LOCAL_TARGETS, 'SQL 注入漏洞自动化测试工具'],
+  ffuf: [LOCAL_TARGETS, '高速 Web 路径与参数模糊测试工具'],
+  nikto: [LOCAL_TARGETS, 'Web 服务器漏洞扫描工具'],
   cat: [['runs/', './logs/', 'docs/'], '查看文件内容（开启参数白名单时可限制仅允许读取的目录/文件）'],
   read: [['runs/', './logs/', 'docs/'], '内置文件读取工具（开启参数白名单时可限制仅允许读取的目录/文件）'],
   grep: [['runs/', './logs/'], '文本检索工具'],
@@ -116,6 +121,7 @@ const VALUE_TAKING_FLAGS = new Set([
   '-m', '--max-time', '-A', '--user-agent', '-o', '--output',
   '-E', '-e', '-n', '-F',
   '-u', '--user', '-b', '--cookie', '-c', '--cookie-jar',
+  '-p', '--ports', '-w', '--wordlist',
 ]);
 
 /**

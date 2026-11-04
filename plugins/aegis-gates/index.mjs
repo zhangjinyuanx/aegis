@@ -28,11 +28,11 @@ const DEFAULT_INSPECT_PATH = '/api/orders/2001';
 export const name = 'aegis-gates';
 export const inject = ['tools', 'agents', 'skills'];
 
-export async function apply(ctx) {
+export function apply(ctx) {
   installFetchGuard();
 
   const runtime = (globalThis.__AEGIS_RUNTIME__ ??= {});
-  await initRuntimeState(ctx, runtime);
+  initRuntimeSyncState(ctx, runtime);
 
   // 1. 注册技能与 7 个安全取证/门禁工具
   installSkillsAndTools(ctx, runtime);
@@ -45,6 +45,9 @@ export async function apply(ctx) {
 
   // 4. 挂载控制台交互 Actions
   runtime.actions = createRuntimeActions(ctx, runtime, { AEGIS_ROOT, DEFAULT_INSPECT_PATH });
+
+  // 5. 异步准备后台环境
+  initAsyncBackground(ctx, runtime);
 }
 
 function installFetchGuard() {
@@ -66,7 +69,7 @@ function installFetchGuard() {
   };
 }
 
-async function initRuntimeState(ctx, runtime) {
+function initRuntimeSyncState(ctx, runtime) {
   runtime.ctx = ctx;
   runtime.rootDir = AEGIS_ROOT;
   runtime.agentRoles ??= new Map();
@@ -77,18 +80,25 @@ async function initRuntimeState(ctx, runtime) {
   if (!runtime.store) {
     runtime.store = new AegisStateStore({ rootDir: AEGIS_ROOT });
   }
-  if (!runtime.fixture) {
-    runtime.fixture = await startAuthorizedLabFixture(runtime.store.runDir);
-    runtime.store.setScope({
-      rawInput: `授权本地靶场 ${runtime.fixture.targetUrl}`,
-      targetUrl: runtime.fixture.targetUrl,
-      logsPath: runtime.fixture.logsPath,
-      authorized: true,
-    });
-  }
-  if (!runtime.monitor) {
-    runtime.monitor = new TaskMonitor(runtime.store, { stallThresholdMs: 8000, pollIntervalMs: 1000 });
-    runtime.monitor.start();
+}
+
+async function initAsyncBackground(ctx, runtime) {
+  try {
+    if (!runtime.fixture) {
+      runtime.fixture = await startAuthorizedLabFixture(runtime.store.runDir);
+      runtime.store.setScope({
+        rawInput: `授权本地靶场 ${runtime.fixture.targetUrl}`,
+        targetUrl: runtime.fixture.targetUrl,
+        logsPath: runtime.fixture.logsPath,
+        authorized: true,
+      });
+    }
+    if (!runtime.monitor) {
+      runtime.monitor = new TaskMonitor(runtime.store, { stallThresholdMs: 8000, pollIntervalMs: 1000 });
+      runtime.monitor.start();
+    }
+  } catch (err) {
+    console.warn('[aegis-gates] 异步环境初始化提示:', err?.message || err);
   }
 }
 

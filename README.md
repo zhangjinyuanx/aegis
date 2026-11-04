@@ -7,6 +7,28 @@
 
 ---
 
+## 运行环境与安全工具链
+
+Aegis 专为自主渗透与实战取证设计，依赖底层安全工具链执行网络侦察与本地 CVE 情报比对：
+
+* **推荐系统：Kali Linux（原生物理机或 Windows WSL2）**
+  - Kali 官方软件源原生包含完整的红蓝对抗与漏洞数据库，一键即可安装精锐实战工具链：
+    ```bash
+    sudo apt update && sudo apt install -y exploitdb nmap sqlmap ffuf nikto jq netcat-traditional
+    ```
+  - 装好后，Worker 智能体在侦察到组件版本时，可调用本地 `searchsploit <product> <version> --json` 在 0.01 秒内离线检索精准 CVE 编号与发包 PoC。
+
+* **其他 Linux 发行版（如 Ubuntu / Debian）兼容说明**：
+  - 普通发行版（如 Ubuntu 22.04/24.04）同样完全支持运行 Aegis；
+  - `nmap`、`sqlmap`、`nikto`、`jq` 等基础工具可通过 `sudo apt install` 直接安装；
+  - `exploitdb`（`searchsploit`）在 Ubuntu 默认源中未收录，可通过官方 GitHub 一键克隆并在本地软链接即可获得完全相同的体验：
+    ```bash
+    sudo git clone https://github.com/offensive-security/exploitdb.git /opt/exploitdb
+    sudo ln -sf /opt/exploitdb/searchsploit /usr/local/bin/searchsploit
+    ```
+
+---
+
 ## 一、DeepSeek Harness 插件化架构（`plugins/`）
 
 Aegis 将安全控制逻辑拆分为三个完全解耦、自带独立界面或插槽、可独立热插拔的 DeepSeek Harness 原生插件（位于 `plugins/` 目录，同时归档同步于 `docs/legacy/harness/plugins/`）：

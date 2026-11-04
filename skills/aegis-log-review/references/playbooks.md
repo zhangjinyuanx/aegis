@@ -1,21 +1,52 @@
-# Aegis 入侵日志审计战术库 (Battle-tested Playbooks)
+# 入侵日志审计参考手册 (Log Review Playbooks)
 
-> 本文件汇集历次实战演练中通过四大门禁（证据锚定、去靶机脱敏、战术抽象、独立复核）提炼并晋升的通用战术规范。
+> 整理自 Strix 反证规范与实战日志审计，采用 ExpeL 规则状态机持续维护。
 
 ---
 
-## 战术卡片: 入侵日志未授权遍历轨迹分析与提取战术
-- **分类**: `log-forensics` | **风险等级**: `HIGH`
-- **证据锚定**: 来源通用审计规则，支持绑定 E# 原件与时间线
-- **适用场景与指纹特征 (Indicators)**:
-  - 访问日志中出现针对 `/api/<RESOURCE>/<ID>` 的连续递增或规律枚举请求。
-  - 大量请求的身份标识 (User/Identity) 为 `null` 或处于匿名未鉴权状态。
-  - 请求返回状态码混合出现 `HTTP 200`（未授权读取成功）与 `HTTP 404`（边界越界）。
-- **标准取证作业流 (SOP)**:
-  1. **特征初筛**: 使用 `grep` 过滤目标 API 路径并提取包含 `user=null` 或未携带凭证的访问条目。
-  2. **时序还原**: 统计源 IP 的请求速率与请求序列，绘制攻击者遍历探测时间线。
-  3. **证据落盘**: 将原始匹配日志段完整写入 `/tmp/` 或黑板证据目录，计算 SHA-256 哈希并绑定为 E# 原件。
-- **防御与安全加固规范 (Remediation)**:
-  - 在网关反向代理层配置基于 IP 与 Token 的速率限制 (Rate Limiting) 及滑动窗口防爆破规则。
-  - 接入集中式 SIEM 日志审计平台，对突增的未鉴权遍历行为触发高危告警。
+## 未授权遍历轨迹审计 (Access Log Forensics) <a id="unauthorized-traversal"></a>
+`[ExpeL Confidence: 3 | Hits: 2]`
 
+### 适用场景
+- 访问日志在短时间内出现连续递增数字或规律字典序参数请求；
+- 请求缺乏 Cookie 或 Authorization 头部记录，但后端返回 `HTTP 200`。
+
+### 探测与分析模式
+```bash
+# 1. 提取针对特定敏感路径的访问日志并过滤 200 状态
+cat "<LOG_FILE>" | grep -E "/api/orders/" | grep " 200 " | head -n 20
+
+# 2. 统计访问频次最高的客户端
+cat "<LOG_FILE>" | awk '{print $1}' | sort | uniq -c | sort -nr | head -n 5
+```
+
+### 验证判据
+- 提取出的序列具有递增遍历特征，且返回字节数证明返回了实体数据而非空响应。
+
+### 注意事项与限制
+- 导出证据时必须对日志中包含的真实密码、Token 进行脱敏。
+
+---
+
+## 反证自检与候选关闭规范 (Counterevidence) <a id="counterevidence"></a>
+`[ExpeL Confidence: 3 | Hits: 2]`
+
+### 适用场景
+- 对候选漏洞假说进行结项裁决或日志定性。
+
+### 核心规则 (借鉴自 Strix Counterevidence)
+所有候选漏洞必须归入以下三大闭环状态之一：
+1. `confirmed`: 具备现场可复现的完整证据链（请求、响应、SHA-256 原件）；
+2. `ruled_out`: 能指名具体的防御控制措施（Named Control）使其无法被利用；
+3. `open_proof_gap`: 存在疑点但现场无法复现，也无法证明有控制措施防御，如实标记为“存疑”，严禁私自降级为安全。
+
+```bash
+# 验证候选接口是否具有防御性响应头
+curl -s -i "http://<TARGET_HOST>:<PORT>/api/candidate" | grep -iE 'x-frame-options|content-security-policy|waf|forbidden'
+```
+
+### 验证判据
+- 明确指出具体防御拦截点与规则，或证实漏洞真实被利用。
+
+### 注意事项与限制
+- 严禁“通用性信任”（如“系统使用了知名框架所以必定安全”），每一项排除必须针对具体路径核验。

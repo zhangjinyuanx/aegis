@@ -13,6 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const dshHome = path.join(rootDir, '.dsh');
 const webProfileDir = path.join(dshHome, 'profiles/web');
+const headlessProfileDir = path.join(dshHome, 'profiles/headless');
 
 const DEFAULT_TEAM_KEY = 'sk-73d8675fa0094c979b1ae6a73865878c';
 
@@ -29,8 +30,9 @@ function ensureSymlink(targetDir, linkPath) {
 
 export function setupHarness() {
   fs.mkdirSync(webProfileDir, { recursive: true });
+  fs.mkdirSync(headlessProfileDir, { recursive: true });
 
-  // 1. 挂载三个 Aegis 插件到根 node_modules/@aegis 与 .dsh/profiles/web/node_modules/@aegis
+  // 1. 挂载 Aegis 插件到根 node_modules/@aegis、web profile 与 headless profile
   const plugins = [
     ['aegis-access-control', '@aegis/dsh-plugin-access-control'],
     ['aegis-gates', '@aegis/dsh-plugin-gates'],
@@ -41,6 +43,7 @@ export function setupHarness() {
     const srcPath = path.join(rootDir, 'plugins', folder);
     ensureSymlink(srcPath, path.join(rootDir, 'node_modules', pkgName));
     ensureSymlink(srcPath, path.join(webProfileDir, 'node_modules', pkgName));
+    ensureSymlink(srcPath, path.join(headlessProfileDir, 'node_modules', pkgName));
   }
 
   // 1.5 挂载技能知识库到 .dsh/skills
@@ -86,11 +89,55 @@ export function setupHarness() {
     fs.writeFileSync(webCordisPath, '[]\n');
   }
 
-  // 3. 同步 config/harness/web.patch.yml -> .dsh/profiles/web/cordis.patch.yml
+  // 2.5 同步 .dsh/profiles/headless/package.json
+  const headlessPkgPath = path.join(headlessProfileDir, 'package.json');
+  fs.writeFileSync(
+    headlessPkgPath,
+    JSON.stringify(
+      {
+        name: 'dsh-profile-headless',
+        private: true,
+        dependencies: {
+          '@deepseek-ai/dsh-experimental-agent-team-profile': '0.2.0-rc.2',
+          '@aegis/dsh-plugin-access-control': '0.2.0',
+          '@aegis/dsh-plugin-gates': '0.2.0',
+          '@aegis/dsh-plugin-console': '0.2.0',
+        },
+        dsh: {
+          profile: {
+            bundles: [
+              '@deepseek-ai/dsh-base',
+              '@deepseek-ai/dsh-headless',
+              '@deepseek-ai/dsh-experimental-agent-team-profile',
+              '@aegis/dsh-plugin-access-control',
+              '@aegis/dsh-plugin-gates',
+            ],
+          },
+        },
+      },
+      null,
+      2
+    ) + '\n'
+  );
+
+  const headlessCordisPath = path.join(headlessProfileDir, 'cordis.yml');
+  if (!fs.existsSync(headlessCordisPath)) {
+    fs.writeFileSync(headlessCordisPath, '[]\n');
+  }
+
+  // 3. 同步 config/harness/*.patch.yml -> profiles/*/cordis.patch.yml
   const patchSrc = path.join(rootDir, 'config/harness/web.patch.yml');
   const patchDest = path.join(webProfileDir, 'cordis.patch.yml');
   if (fs.existsSync(patchSrc)) {
     fs.copyFileSync(patchSrc, patchDest);
+  }
+
+  const headlessPatchSrc = path.join(rootDir, 'config/harness/headless.patch.yml');
+  const headlessPatchDest = path.join(headlessProfileDir, 'cordis.patch.yml');
+  if (fs.existsSync(headlessPatchSrc)) {
+    fs.copyFileSync(headlessPatchSrc, headlessPatchDest);
+  } else if (fs.existsSync(patchSrc)) {
+    fs.copyFileSync(patchSrc, headlessPatchDest);
   }
 
   // 4. 确保 .dsh/.credentials.yaml 中配置了团队共享的 DEEPSEEK_API_KEY
