@@ -34,7 +34,7 @@ flowchart TD
             AC_Guard --> AC_Eval --> AC_Policy
         end
 
-        subgraph Gates_Plugin["@aegis/dsh-plugin-gates"]
+        subgraph Gates_Plugin["@aegis/dsh-plugin-orchestrator"]
             Gates_Apply["index.mjs (装配入口)"]
             Gates_Roles["roles.mjs (角色权限隔离 & SystemPrompt)"]
             Gates_Workflow["workflow.mjs (AgentTeams 编排 & 终审报告)"]
@@ -72,7 +72,7 @@ flowchart TD
     subgraph Storage_Layer["实证存储室 (Runs & Evidence)"]
         RunDir["runs/<runId>/"]
         StateJson["state.json (黑板状态与指标快照)"]
-        EvidenceFiles["evidence/E#.log, E#.json (带 SHA-256 磁盘原件)"]
+        EvidenceFiles["evidence/E#.log, E#.json (磁盘原件)"]
         ReportMd["report.md (终审安全评估报告)"]
         PlaybookMd["learned-playbook.md (本次演练知识结晶候选)"]
         RunDir --> StateJson & EvidenceFiles & ReportMd & PlaybookMd
@@ -119,14 +119,14 @@ sequenceDiagram
     ACL->>ACL: 校验二级参数与目标白名单
     ACL-->>Workers: 放行并执行命令
     deactivate ACL
-    Workers->>Store: 保存原始报文为带 SHA-256 磁盘证据 [E1, E2]
+    Workers->>Store: 保存原始报文为磁盘证据原件 [E1, E2]
     Workers->>Lead: 提交任务结论 (引用 [E1], [E2])
     deactivate Workers
 
     Note over Lead,Board: T1 完成后，解除 T3 的依赖锁并派发 Verifier
     Lead->>Verifier: 派发独立复核任务 T3
     activate Verifier
-    Verifier->>Store: 读取上游 [E1] 磁盘原件哈希 (防篡改校验)
+    Verifier->>Store: 读取上游 [E1] 磁盘原件 (完整性校验)
     Verifier->>ACL: 发送独立重放 HTTP 探测
     ACL-->>Verifier: 重放响应
     Verifier->>Store: 生成独立复核原件 [E3] 并标记 verified: true
@@ -195,7 +195,7 @@ flowchart TD
     CheckUrl & CheckGit & CheckGeneric -- 存在未命中对象 --> BlockArg["阻断 (TARGET_ADDR_NOT_IN_WHITELIST\n/ ARG_NOT_IN_WHITELIST)"]
     CheckUrl & CheckGit & CheckGeneric -- 全部命中白名单 --> PassArg["放行 (ARG_WHITELIST_PASS)"]
 
-    PassPass["最终在沙箱安全环境中执行\n并捕获标准输出计算 SHA-256"]
+    PassPass["最终在沙箱安全环境中执行\n并捕获标准输出与非空原件"]
     PassPass --- PassArg & PassCmd & PassBlack & AllowPass
 ```
 

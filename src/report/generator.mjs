@@ -37,7 +37,7 @@ export function generateRunReport(store, { leadSummary = '' } = {}) {
       lines.push(`- **结论描述**: ${f.text}`);
       const evLinks = (f.evidenceIds || []).map(eid => {
         const ev = store.getEvidence(eid);
-        return ev ? `\`${eid}\` (\`${ev.relPath}\`, SHA-256: \`${ev.sha256.slice(0, 12)}...\`)` : `\`${eid}\``;
+        return ev ? `\`${eid}\` (\`${ev.relPath}\`)` : `\`${eid}\``;
       });
       lines.push(`- **绑定证据**: ${evLinks.join(' + ') || '无'}`);
       lines.push('');
@@ -108,6 +108,62 @@ export function generateRunReport(store, { leadSummary = '' } = {}) {
   const reportPath = path.join(store.runDir, 'report.md');
   fs.writeFileSync(reportPath, markdown, 'utf8');
 
+  // 提取已通过门禁与 Verifier 复核的结构化漏洞实证列表（供自主学习插件等外部组件直接消费）
+  const verifiedFindings = findings.filter(f => f.verifierEvidenceId || (f.evidenceIds && f.evidenceIds.length > 0));
+  const confirmedFindings = verifiedFindings.map(f => {
+    const boundEvList = (f.evidenceIds || []).map(eid => store.getEvidence?.(eid) || evidence.find(e => e.id === eid)).filter(Boolean);
+    const verifierEv = f.verifierEvidenceId ? (store.getEvidence?.(f.verifierEvidenceId) || evidence.find(e => e.id === f.verifierEvidenceId)) : null;
+
+    const commands = [];
+    for (const ev of boundEvList) {
+      if (ev.cmd) {
+        commands.push(ev.cmd);
+      } else {
+        const m = (ev.summary || '').match(/\((curl|nmap|searchsploit|ffuf|nikto|sqlmap|file|python3?|node)\s+[^)]+\)/i);
+        if (m) commands.push(m[0].slice(1, -1));
+        else if (ev.summary) commands.push(`# [${ev.id}] ${ev.tool}: ${ev.summary}`);
+      }
+    }
+    if (commands.length === 0) {
+      commands.push('# 经 Verifier 独立复核的取证文件');
+    }
+
+    const oracle = [];
+    if (verifierEv) {
+      oracle.push(`独立核验原件 [${verifierEv.id}]: ${verifierEv.summary || 'Verifier 验证重放成立'}`);
+    }
+    if (f.text && (f.text.includes('返回') || f.text.includes('证实') || f.text.includes('证明'))) {
+      const sentences = f.text.split(/[。；\n]/).filter(s => /返回|证实|证明|高亮|存在|命中/.test(s));
+      if (sentences.length > 0) oracle.push(...sentences.slice(0, 2).map(s => s.trim()));
+    }
+
+    let remediation = [];
+    if (f.text && (f.text.includes('处置') || f.text.includes('修复') || f.text.includes('升级'))) {
+      const sentences = f.text.split(/[。；\n]/).filter(s => /处置|修复|加固|升级|关闭|移除/.test(s));
+      if (sentences.length > 0) remediation = sentences.map(s => s.trim()).filter(Boolean);
+    }
+    if (remediation.length === 0 && leadSummary) {
+      const remMatch = leadSummary.match(/处置优先级[：:]([^\n]+)/);
+      if (remMatch) remediation = remMatch[1].split(/[；;]/).map(s => s.trim()).filter(Boolean);
+    }
+    if (remediation.length === 0) {
+      remediation = ['及时更新并打齐受影响组件的安全补丁，关闭非必要的高危调试/管理方法与外露服务。'];
+    }
+
+    return {
+      id: f.id,
+      title: f.title,
+      severity: f.severity || 'HIGH',
+      description: f.text,
+      evidenceIds: f.evidenceIds || [],
+      verifierEvidenceId: f.verifierEvidenceId || null,
+      commands,
+      oracle,
+      remediation,
+      evidenceFiles: boundEvList.map(ev => ev.relPath),
+    };
+  });
+
   const resultPayload = {
     runId: state.runId,
     status: state.status,
@@ -117,6 +173,7 @@ export function generateRunReport(store, { leadSummary = '' } = {}) {
     model: state.modelLabel,
     scope: state.scope,
     metrics: state.metrics,
+    confirmedFindings,
     tasks: state.tasks.map(t => ({
       id: t.id,
       title: t.title,

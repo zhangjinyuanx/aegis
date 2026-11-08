@@ -30,6 +30,7 @@ description: Web 接口安全测试、常见组件漏洞核验与实证提取。
 | **服务端请求伪造 (SSRF)** | [references/playbooks.md#ssrf-testing](./references/playbooks.md#ssrf-testing) | 本地回环与内网元数据探测 |
 | **Apache 路径穿越** | [references/playbooks.md#apache-traversal](./references/playbooks.md#apache-traversal) | `%2e%2e` 编码绕过，必须带 `--path-as-is` |
 | **隐藏头与编码隐写** | [references/playbooks.md#header-discovery](./references/playbooks.md#header-discovery) | Set-Cookie 隐藏路径挖掘与多层解码 |
+| **大文件挂起与范围取证拉取** | [references/playbooks.md#file-retrieval](./references/playbooks.md#file-retrieval) | 异常挂起排查、Accept-Ranges 识别与单次全量拉取 |
 
 ## 3. 作业红线
 - 严格遵循最小权限与只读原则，严禁数据破坏或不可逆修改；

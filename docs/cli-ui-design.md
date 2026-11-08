@@ -23,25 +23,25 @@ Aegis 面向安全分析、渗透测试与应急响应人员。用户在同一�
 
 ## 2. 开源同类作品下载与符号模拟界面对比
 
-我们在本地 [.runtime/related-work/](file:///home/jinyuan/aegis/.runtime/related-work) 目录（已加入 `.gitignore`）准备了 6 个开源相关项目的源码，并根据其真实界面源码还原出各自的符号模拟图。
+我们在本地 [references/](file:///home/jinyuan/aegis/.runtime/related-work) 目录（已加入 `.gitignore`）准备了 6 个开源相关项目的源码，并根据其真实界面源码还原出各自的符号模拟图。
 
 ### 2.1 已下载的开源项目清单
 
 | 项目 | 开源地址 | 本地路径 | 固定版本 / Commit | 项目简介 |
 | --- | --- | --- | --- | --- |
-| **1. Strix** | `https://github.com/usestrix/strix` | [.runtime/related-work/strix](file:///home/jinyuan/aegis/.runtime/related-work/strix) | `6b7ae2ebe4d4` | 多 Agent 自主渗透测试终端工具（Go `BubbleTea` 终端界面 + Python 后端） |
-| **2. PentestGPT** | `https://github.com/GreyDGL/PentestGPT` | [.runtime/related-work/PentestGPT](file:///home/jinyuan/aegis/.runtime/related-work/PentestGPT) | `e8b1bb77d1ac` | 含初版交互式渗透测试树（`pentestgpt_legacy`）与 2026 新版自主框架（`pentestgpt_agent`） |
-| **3. pi-messenger** | `https://github.com/nicobailon/pi-messenger` | [.runtime/related-work/pi-messenger](file:///home/jinyuan/aegis/.runtime/related-work/pi-messenger) | `09937ed647a1` (`v0.15.2`) | Pi 社区的多 Agent 协作扩展，在终端内提供任务列表、成员进度与消息流 |
+| **1. Strix** | `https://github.com/usestrix/strix` | [references/strix](file:///home/jinyuan/aegis/references/strix) | `6b7ae2ebe4d4` | 多 Agent 自主渗透测试终端工具（Go `BubbleTea` 终端界面 + Python 后端） |
+| **2. PentestGPT** | `https://github.com/GreyDGL/PentestGPT` | [references/PentestGPT](file:///home/jinyuan/aegis/references/PentestGPT) | `e8b1bb77d1ac` | 含初版交互式渗透测试树（`pentestgpt_legacy`）与 2026 新版自主框架（`pentestgpt_agent`） |
+| **3. pi-messenger** | `https://github.com/nicobailon/pi-messenger` | [references/pi-messenger](file:///home/jinyuan/aegis/references/pi-messenger) | `09937ed647a1` (`v0.15.2`) | Pi 社区的多 Agent 协作扩展，在终端内提供任务列表、成员进度与消息流 |
 | **4. pi-subagents** | `https://github.com/nicobailon/pi-subagents` | [node_modules/pi-subagents](file:///home/jinyuan/aegis/node_modules/pi-subagents) | `95683a4427e1` (`v0.79.1`) | Aegis 选用的底层子会话运行库，自带终端状态树与子会话查看窗口 |
-| **5. NYU CTF Baseline** | `https://github.com/nyu-llm-ctf/nyuctf_baseline` | [.runtime/related-work/nyuctf_baseline](file:///home/jinyuan/aegis/.runtime/related-work/nyuctf_baseline) | `612190f298ae` | Proposal 选定的评测对照基线（含单 Agent 与多 Agent 版本），采用命令行顺序打印 |
-| **6. ARTEX & Harness** | `https://github.com/dikoweii/AR-TEX` / `deepseek-harness` | [.runtime/related-work/ARTEX](file:///home/jinyuan/aegis/.runtime/related-work/ARTEX) / [deepseek-harness](file:///home/jinyuan/aegis/.runtime/related-work/deepseek-harness) | `f66ac54fd6c6` / `687f282e8625` | 网页端参照：ARTEX 提供渗透测试探索图与漏洞报告页；Harness 提供只读团队任务面板 |
+| **5. NYU CTF Baseline** | `https://github.com/nyu-llm-ctf/nyuctf_baseline` | [references/nyuctf_baseline](file:///home/jinyuan/aegis/references/nyuctf_baseline) | `612190f298ae` | Proposal 选定的评测对照基线（含单 Agent 与多 Agent 版本），采用命令行顺序打印 |
+| **6. ARTEX & Harness** | `https://github.com/dikoweii/AR-TEX` / `deepseek-harness` | [references/ARTEX](file:///home/jinyuan/aegis/references/ARTEX) / [deepseek-harness](file:///home/jinyuan/aegis/references/deepseek-harness) | `f66ac54fd6c6` / `687f282e8625` | 网页端参照：ARTEX 提供渗透测试探索图与漏洞报告页；Harness 提供只读团队任务面板 |
 
 ---
 
 ### 2.2 各开源项目界面符号模拟与优缺点拆解
 
 #### （1）Strix (`usestrix/strix`) —— 左右分栏的渗透测试终端界面
-- **依据源码**：[view.go](file:///home/jinyuan/aegis/.runtime/related-work/strix/strix/interface/tui/internal/app/view.go)、[panels.go](file:///home/jinyuan/aegis/.runtime/related-work/strix/strix/interface/tui/internal/app/panels.go)、[agents.go](file:///home/jinyuan/aegis/.runtime/related-work/strix/strix/interface/tui/internal/app/agents.go)、[vulnerabilities.go](file:///home/jinyuan/aegis/.runtime/related-work/strix/strix/interface/tui/internal/app/vulnerabilities.go)、[todo.go](file:///home/jinyuan/aegis/.runtime/related-work/strix/strix/interface/tui/internal/render/todo.go)、[notes.go](file:///home/jinyuan/aegis/.runtime/related-work/strix/strix/interface/tui/internal/render/notes.go)。
+- **依据源码**：[view.go](file:///home/jinyuan/aegis/references/strix/strix/interface/tui/internal/app/view.go)、[panels.go](file:///home/jinyuan/aegis/references/strix/strix/interface/tui/internal/app/panels.go)、[agents.go](file:///home/jinyuan/aegis/references/strix/strix/interface/tui/internal/app/agents.go)、[vulnerabilities.go](file:///home/jinyuan/aegis/references/strix/strix/interface/tui/internal/app/vulnerabilities.go)、[todo.go](file:///home/jinyuan/aegis/references/strix/strix/interface/tui/internal/render/todo.go)、[notes.go](file:///home/jinyuan/aegis/references/strix/strix/interface/tui/internal/render/notes.go)。
 - **界面符号模拟**：
 ```text
 ┌───────────────────────────────────────────────────────────┬──────────────────────────────────────┐
@@ -75,7 +75,7 @@ Aegis 面向安全分析、渗透测试与应急响应人员。用户在同一�
 ---
 
 #### （2）PentestGPT (`GreyDGL/PentestGPT`) —— 初版问答树 vs 新版后台状态检查
-- **依据源码**：[task_handler.py](file:///home/jinyuan/aegis/.runtime/related-work/PentestGPT/pentestgpt_legacy/utils/task_handler.py)、[plan.py](file:///home/jinyuan/aegis/.runtime/related-work/PentestGPT/pentestgpt_agent/src/pentestgpt_agent/plan.py)、[memory.py](file:///home/jinyuan/aegis/.runtime/related-work/PentestGPT/pentestgpt_agent/src/pentestgpt_agent/memory.py)。
+- **依据源码**：[task_handler.py](file:///home/jinyuan/aegis/references/PentestGPT/pentestgpt_legacy/utils/task_handler.py)、[plan.py](file:///home/jinyuan/aegis/references/PentestGPT/pentestgpt_agent/src/pentestgpt_agent/plan.py)、[memory.py](file:///home/jinyuan/aegis/references/PentestGPT/pentestgpt_agent/src/pentestgpt_agent/memory.py)。
 - **界面符号模拟**：
 ```text
 ┌─ (A) 初版 pentestgpt_legacy (人工逐步粘贴命令输出) ──────────────────────────────────────────────┐
@@ -106,7 +106,7 @@ Aegis 面向安全分析、渗透测试与应急响应人员。用户在同一�
 ---
 
 #### （3）pi-messenger (`nicobailon/pi-messenger`) —— 终端内的弹出式任务列表与成员进度
-- **依据源码**：[overlay-render.ts](file:///home/jinyuan/aegis/.runtime/related-work/pi-messenger/overlay-render.ts)、[task-format.ts](file:///home/jinyuan/aegis/.runtime/related-work/pi-messenger/crew/utils/task-format.ts)、[live-progress.ts](file:///home/jinyuan/aegis/.runtime/related-work/pi-messenger/crew/live-progress.ts)。
+- **依据源码**：[overlay-render.ts](file:///home/jinyuan/aegis/references/pi-messenger/overlay-render.ts)、[task-format.ts](file:///home/jinyuan/aegis/references/pi-messenger/crew/utils/task-format.ts)、[live-progress.ts](file:///home/jinyuan/aegis/references/pi-messenger/crew/live-progress.ts)。
 - **界面符号模拟**：
 ```text
 ┌─ Crew Overlay (/messenger) ────────────────────────────────────────────────────────── [^T] [^B] ─┐
@@ -161,7 +161,7 @@ Aegis 面向安全分析、渗透测试与应急响应人员。用户在同一�
 ---
 
 #### （5）NYU CTF Baseline (`nyuctf_baseline`) —— 从上往下滚动的纯文本日志流
-- **依据源码**：[ctflogging.py](file:///home/jinyuan/aegis/.runtime/related-work/nyuctf_baseline/nyuctf_baseline/ctflogging.py)、[logging.py](file:///home/jinyuan/aegis/.runtime/related-work/nyuctf_baseline/nyuctf_multiagent/logging.py)。
+- **依据源码**：[ctflogging.py](file:///home/jinyuan/aegis/references/nyuctf_baseline/nyuctf_baseline/ctflogging.py)、[logging.py](file:///home/jinyuan/aegis/references/nyuctf_baseline/nyuctf_multiagent/logging.py)。
 - **界面符号模拟**：
 ```text
 ┌─ NYU CTF Baseline 终端滚动输出 ──────────────────────────────────────────────────────────────────┐
@@ -189,7 +189,7 @@ Aegis 面向安全分析、渗透测试与应急响应人员。用户在同一�
 ---
 
 #### （6）ARTEX 与 DeepSeek Harness —— 网页端的探索图与只读团队面板
-- **依据源码**：ARTEX [exploration-graph.tsx](file:///home/jinyuan/aegis/.runtime/related-work/ARTEX/web/src/components/exploration-graph.tsx)、[todo-popover.tsx](file:///home/jinyuan/aegis/.runtime/related-work/ARTEX/web/src/components/todo-popover.tsx)；Harness [TeamAction.tsx](file:///home/jinyuan/aegis/.runtime/related-work/deepseek-harness/packages/experimental/client-ui-agent-team/src/client/TeamAction.tsx)。
+- **依据源码**：ARTEX [exploration-graph.tsx](file:///home/jinyuan/aegis/references/ARTEX/web/src/components/exploration-graph.tsx)、[todo-popover.tsx](file:///home/jinyuan/aegis/references/ARTEX/web/src/components/todo-popover.tsx)；Harness [TeamAction.tsx](file:///home/jinyuan/aegis/references/deepseek-harness/packages/experimental/client-ui-agent-team/src/client/TeamAction.tsx)。
 - **界面符号模拟**：
 ```text
 ┌─ (A) ARTEX 网页探索图与证据分类 ────────────────────────────────────── [📋 Todo ▾] ──────────────┐

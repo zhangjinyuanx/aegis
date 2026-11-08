@@ -7,23 +7,18 @@
     "node": "^22.19.0 || >=24.0.0"
   },
   "scripts": {
-    "dsh": "bash scripts/dsh.sh",
     "start": "bash scripts/aegis.sh",
     "aegis": "bash scripts/aegis.sh",
-    "cli": "bash scripts/pi.sh --print",
-    "pi": "bash scripts/pi.sh",
-    "setup:pi": "bash scripts/pi-setup.sh",
-    "check:pi": "bash scripts/pi-check.sh",
-    "credentials:import-harness": "bash scripts/pi-import-harness-credentials.sh",
-    "login:chatgpt": "bash scripts/login-pi.sh",
     "web": "bash scripts/dsh.sh web --no-open",
-    "test": "node --test tests/*.test.mjs",
-    "test:pi": "node --test docs/legacy/pi/tests/*.test.mjs",
-    "legacy:web": "node docs/legacy/pi/src/web/server.mjs",
-    "legacy:pi": "bash docs/legacy/pi/scripts/pi.sh",
+    "dsh": "bash scripts/dsh.sh",
     "harness:web": "bash scripts/dsh.sh web --no-open",
     "harness:cli": "bash scripts/dsh.sh headless --patch ./config/chatgpt.patch.yml",
-    "harness:login": "bash scripts/login-chatgpt.sh"
+    "harness:login": "bash scripts/login-chatgpt.sh",
+    "test": "bash -c 'source scripts/runtime.sh && node --test tests/*.test.mjs'",
+    "legacy:web": "bash -c 'source scripts/runtime.sh && node docs/legacy/pi/src/web/server.mjs'",
+    "legacy:pi": "bash docs/legacy/pi/scripts/pi.sh",
+    "legacy:test": "bash -c 'source scripts/runtime.sh && node --test docs/legacy/pi/tests/*.test.mjs'",
+    "eval": "bash -c 'source scripts/runtime.sh && node scripts/eval-blind.mjs'"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "0.87.0",

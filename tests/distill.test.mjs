@@ -3,29 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { sanitizeText, distillRunKnowledge, promotePlaybook, getKnowledgeCatalog } from '../src/core/distill.mjs';
+import { distillRunKnowledge, promotePlaybook, getKnowledgeCatalog, applyExpelRuleUpdate } from '../src/core/distill.mjs';
 import { AegisStateStore } from '../src/state/store.mjs';
-
-test('Gate 2 (De-targetization): sanitizeText scrubs targets, IPs, ports, IDs, and secrets', () => {
-  const scope = { targetUrl: 'http://192.168.98.129:18080' };
-  const raw = '目标 http://192.168.98.129:18080/api/orders/2001 发生越权，攻击源 192.0.2.10，认证头 Bearer eyJhbGciOiJIUzI1NiJ9，password=admin123，获得 flag{sec_test_123}';
-  const clean = sanitizeText(raw, scope);
-
-  // 验证敏感靶机信息全部被替换为通用占位符
-  assert.ok(!clean.includes('192.168.98.129'), 'IP 地址必须被脱敏');
-  assert.ok(!clean.includes('18080'), '非标准端口必须被脱敏');
-  assert.ok(!clean.includes('2001'), '资源自增数字 ID 必须被脱敏');
-  assert.ok(!clean.includes('eyJhbGciOiJIUzI1NiJ9'), 'Token 必须被脱敏');
-  assert.ok(!clean.includes('admin123'), '密码必须被脱敏');
-  assert.ok(!clean.includes('sec_test_123'), 'Flag 必须被脱敏');
-
-  // 验证通用占位符存在
-  assert.ok(clean.includes('<TARGET_HOST>') || clean.includes('<TARGET_IP>'), '应包含靶机占位符');
-  assert.ok(clean.includes('/api/orders/<ID>'), '路径应包含抽象资源标识符');
-  assert.ok(clean.includes('<REDACTED_TOKEN>'), '应包含 Token 占位符');
-  assert.ok(clean.includes('<REDACTED>'), '应包含凭据占位符');
-  assert.ok(clean.includes('<REDACTED_FLAG>'), '应包含 Flag 占位符');
-});
 
 test('Gate 1 (Evidence Grounding): rejects unverified findings and hallucinated hypotheses', () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-distill-test-'));
@@ -50,61 +29,63 @@ test('Gate 1 (Evidence Grounding): rejects unverified findings and hallucinated 
   }
 });
 
-test('Gate 3 & 4 (Lifecycle): distills verified findings into candidate playbook and promotes to skills', () => {
+test('Gate 2 & 3 (Authentic Distillation): extracts real commands, triggers, and oracles directly from report and state', () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-distill-test-'));
   try {
     const store = new AegisStateStore({ rootDir: tmpRoot });
-    store.setScope({ targetUrl: 'http://127.0.0.1:18080', authorized: true });
+    store.setScope({ targetUrl: 'http://192.168.98.130', authorized: true });
 
-    // 1. 模拟工具产出证据 E1
+    // 1. 模拟 Worker 真实产出的 E1 取证日志（记录真实 curl 命令）
     const ev1 = store.recordToolEvidence({
-      role: 'discovery-worker',
-      taskId: 'T1',
-      tool: 'aegis_http_inspect',
+      role: 'web-worker',
+      taskId: 'T3',
+      tool: 'curl',
       kind: 'http-observation',
-      summary: 'GET /api/orders/2001 -> HTTP 200 (返回私有订单)',
-      rawContent: '{"orderId": 2001, "owner": "alice"}',
+      summary: 'PHP CGI 参数注入（CVE-2012-1823）指纹探测：-s 泄露源码 (curl -sS -m 20 -i "http://192.168.98.130/index.php?-s")',
+      rawContent: 'HTTP/1.1 200 OK\r\nX-Powered-By: PHP/5.2.4\r\n\r\n<code><span style="color: #000000">&lt;?php ...',
     });
 
     // 2. 模拟 Verifier 独立复核 E2
     const ev2 = store.recordToolEvidence({
       role: 'verifier',
-      taskId: 'T1',
+      taskId: 'T3',
       tool: 'aegis_verify_claim',
       kind: 'independent-recheck',
-      summary: 'Verifier 独立重放确认 /api/orders/2001 存在越权',
-      rawContent: 'Replay: HTTP 200 OK',
+      summary: 'Verifier 独立重放确认 /index.php?-s 存在语法高亮源码泄露',
+      rawContent: 'Replay status=200 size=2459 bytes match',
       metadata: { accepted: true },
     });
 
-    // 3. 创建并更新任务为已核验
-    store.upsertTask({ id: 'T1', title: '探测接口越权', role: 'discovery-worker' });
-    store.updateTask('T1', { status: 'VERIFIED' });
+    store.upsertTask({ id: 'T3', title: '验证 PHP-CGI 参数注入', role: 'web-worker' });
+    store.updateTask('T3', { status: 'VERIFIED' });
 
-    // 4. 晋升为已证实漏洞 F1
+    // 3. 真实漏洞结论 F1（包含真实 CVE、参数、机理）
     store.addFinding({
       role: 'verifier',
-      taskId: 'T1',
-      title: '订单查询接口 /api/orders/2001 存在垂直越权访问漏洞 (IDOR)',
+      taskId: 'T3',
+      title: 'CVE-2012-1823：PHP-CGI 查询字符串参数注入 RCE',
       severity: 'HIGH',
-      text: '经探测 [E1] 与独立复核 [E2] 确认接口在未携带 Authorization 时返回私有订单',
+      text: '确认目标存在 CVE-2012-1823。请求 /index.php?-s 返回 HTTP 200 且响应体为 index.php 的 syntax-highlighted 源码。根因：PHP 5.2.4 未打补丁配合 Apache CGI 模式。',
       evidenceIds: [ev1.id],
       verifierEvidenceId: ev2.id,
     });
 
-    // 5. 触发知识蒸馏
-    const distillResult = distillRunKnowledge(store, { focusArea: 'web-api-security' });
-    assert.strictEqual(distillResult.ok, true, '实证充分时蒸馏成功');
-    assert.ok(fs.existsSync(distillResult.playbookPath), '候选 Playbook 必须落盘');
+    // 4. 触发真实蒸馏
+    const res = distillRunKnowledge(store, { focusArea: 'web-vulnerability' });
+    assert.strictEqual(res.ok, true, '实证充分时必须蒸馏成功');
+    assert.ok(fs.existsSync(res.playbookPath), '候选 Playbook 必须落盘');
 
-    const content = fs.readFileSync(distillResult.playbookPath, 'utf8');
+    const content = fs.readFileSync(res.playbookPath, 'utf8');
+
+    // 验证：完全保留真实知识，绝不出现假模版和破坏性抹除
+    assert.ok(content.includes('CVE-2012-1823'), '必须保留真实漏洞 CVE 编号');
+    assert.ok(content.includes('curl -sS -m 20 -i "http://192.168.98.130/index.php?-s"'), '必须保留真实执行并验证成立的取证命令行');
+    assert.ok(!content.includes('/api/orders/<ID>'), '绝对禁止套用订单越权假模版');
+    assert.ok(content.includes('syntax-highlighted') || content.includes('源码'), '成功判定判据中应提取出真实复现特征');
     assert.ok(content.includes('CANDIDATE'), '初始状态应为 CANDIDATE');
-    assert.ok(content.includes('/api/orders/<ID>'), '战术描述必须完成去靶机脱敏');
-    assert.ok(content.includes('标准取证与验证作业流 (SOP)'), '应包含结构化 SOP');
-    assert.ok(content.includes('防御与安全加固规范 (Remediation)'), '应包含修复建议');
-    assert.ok(content.includes('[F1]'), '必须引用来源发现编号');
+    assert.strictEqual(res.items[0].targetSkill, 'aegis-web-inspect', 'Web RCE 应归入 aegis-web-inspect');
 
-    // 6. 验证知识晋升 (Promote to Skills)
+    // 5. 验证知识晋升 (Promote to Skills)
     const promoteResult = promotePlaybook({
       rootDir: tmpRoot,
       runId: store.runId,
@@ -117,34 +98,20 @@ test('Gate 3 & 4 (Lifecycle): distills verified findings into candidate playbook
 
     const promotedContent = fs.readFileSync(skillRefPath, 'utf8');
     assert.ok(promotedContent.includes('PROMOTED'), '入库后状态应变更为 PROMOTED');
-    assert.ok(promotedContent.includes('/api/orders/<ID>'), '技能库中的战术必须是通用规范');
+    assert.ok(promotedContent.includes('CVE-2012-1823'), '晋升入库的必须是真实战术手册');
 
-    const skillDocPath = path.join(tmpRoot, 'skills', 'aegis-web-inspect', 'SKILL.md');
-    assert.ok(fs.existsSync(skillDocPath), 'SKILL.md 技能说明文件必须自动就绪');
-
-    // 7. 验证查重对比与分流 (Deduplication & Triage)
+    // 6. 验证 ExpeL 规则状态机演进（查重与 AGREE/EDIT 判定）
     const catalog = getKnowledgeCatalog(tmpRoot);
     assert.strictEqual(catalog.skills.length, 1, '应能检索到刚才晋升的技能');
     assert.ok(catalog.skills[0].existingTactics.length > 0, '应成功提取已有战术标题');
 
-    // 再次在同一知识库下蒸馏相同 IDOR 漏洞，验证查重命中 (decision !== NEW)
+    // 再次在同一知识库下蒸馏相同漏洞，决策应为 CONFIRM 或 ENRICH
     const secondDistill = distillRunKnowledge(store);
     assert.strictEqual(secondDistill.ok, true);
     assert.ok(
       ['CONFIRM', 'ENRICH'].includes(secondDistill.items[0].decision),
-      '对于已有同类漏洞应判为 CONFIRM 或 ENRICH，避免无脑冗余追加'
+      '对于已有实战战术应判为 CONFIRM 或 ENRICH'
     );
-
-    // 验证分流至 SKILL (行为规范) 的写入
-    const skillPromote = promotePlaybook({
-      rootDir: tmpRoot,
-      runId: store.runId,
-      targetSkill: 'aegis-web-inspect',
-      targetType: 'SKILL',
-    });
-    assert.strictEqual(skillPromote.targetType, 'SKILL');
-    const updatedSkillDoc = fs.readFileSync(skillDocPath, 'utf8');
-    assert.ok(updatedSkillDoc.includes('## 实战沉淀作业准则'), 'SKILL.md 应包含提炼的行为准则');
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }

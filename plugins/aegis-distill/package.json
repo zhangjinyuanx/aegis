@@ -1,0 +1,13 @@
+{
+  "name": "@aegis/dsh-plugin-distill",
+  "version": "0.2.0",
+  "description": "Aegis 独立自主学习与知识提炼插件（报告与记录驱动，ExpeL 规则状态机演进）",
+  "type": "module",
+  "main": "index.mjs",
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": ["aegis", "dsh", "distill", "expel", "playbook", "learning"],
+  "license": "Apache-2.0"
+}
+

@@ -1,0 +1,80 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * 双角色体系:
+ * 1. lead: 战术规划与调度大脑
+ * 2. worker: 通用执行工兵 (统一承接所有探测、攻坚、日志审计与取证意图)
+ *
+ * 复核不再作为一个可被规划的角色存在。它曾经是个"verifier"角色，但那种形态下
+ * 复核任务只是普通子智能体跑一遍总结，对任何任务的准出都没有影响——完全取决于
+ * Lead 是否想到要规划它。现在确定性复核内置在主流程里（必然执行），
+ * 模型价值判断则走 core/verifiers.mjs 的插件插槽（装上才有）。
+ */
+export const CORE_ROLES = ['lead', 'worker'];
+
+export function normalizeRole(role) {
+  if (!role) return 'worker';
+  const r = String(role).toLowerCase().trim();
+  if (r.includes('lead') || r.includes('planner')) return 'lead';
+  // 历史数据里可能残留 verifier 角色名，统一归一到 worker，避免派发出无人认领的角色
+  return 'worker';
+}
+
+const COMMON_WORKER_TOOLS = [
+  'aegis_http_inspect',
+  'aegis_log_inspect',
+  'aegis_record_asset',
+  'aegis_record_credential',
+  'aegis_exec',
+  'aegis_complete_task',
+  'bash',
+  'read',
+  'skill',
+];
+
+const BASE_ROLE_TOOLS = {
+  lead: ['aegis_plan_tasks', 'aegis_dispatch_ready', 'aegis_dispatch_task', 'read'],
+  worker: COMMON_WORKER_TOOLS,
+};
+
+/**
+ * 角色工具白名单：所有细分执行工兵均统一归一化为 worker。
+ * 通过 Proxy 自动适配历史别名，杜绝在核心配置中堆砌虚饰角色。
+ */
+export const ROLE_ALLOWED_TOOLS = new Proxy(BASE_ROLE_TOOLS, {
+  get(target, prop) {
+    if (typeof prop === 'string' && prop in target) return target[prop];
+    if (typeof prop === 'string') {
+      const norm = normalizeRole(prop);
+      return target[norm] || target.worker;
+    }
+    return target[prop];
+  },
+});
+
+export function loadPrompt(relPath, fallback = '') {
+  try {
+    const fullPath = path.join(__dirname, 'prompts', relPath);
+    if (fs.existsSync(fullPath)) return fs.readFileSync(fullPath, 'utf8').trim();
+  } catch {}
+  return fallback;
+}
+
+export function getRolePrompt(role) {
+  const norm = normalizeRole(role);
+  if (norm === 'lead') {
+    return loadPrompt('lead.md', '你是负责战术规划与调度的 Lead。');
+  }
+  return loadPrompt('roles/worker.md', '你是通用安全测试执行工兵 (Worker)。');
+}
+
+export function getWorkerWrapupPrompt() {
+  return loadPrompt(
+    'roles/worker-wrapup.md',
+    '你分配的攻坚轮数或时间预算即将耗尽。不要再发起新探测，请依次：(1) 调用 aegis_record_asset / aegis_record_credential 将已观察到的端口/账密入库；(2) 确保证据编号 [E#] 已沉淀；(3) 最后单独用一句话纯文本总结并附带 [E#] 退出。'
+  );
+}

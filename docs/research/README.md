@@ -8,7 +8,7 @@
 - 固定阅读提交：`f66ac54fd6c6b0777faab217aa6083f83cfe29a8`。
 - 版本依据：提交信息和 CHANGELOG 对应 0.3.7，无可验证的原 v0.3.7 标签。
 
-阅读结果：[文章梳理](ARTEX-article-architecture.md)、[源码核验与借鉴建议](ARTEX-source-architecture.md)。
+阅读结果：[ARTEX 全局架构与源码索引](ARTEX-INDEX.md) · [文章梳理](ARTEX-article-architecture.md) · [源码核验与借鉴建议](ARTEX-source-architecture.md)。
 
 2026-10-12 补充：[知识使用方案：ARTEX 核验与检索选型](knowledge-retrieval-selection.md)。比较 Skills、Agentic RAG、关键词、向量、混合检索及 GraphRAG，并说明 Aegis 的选择依据。
 

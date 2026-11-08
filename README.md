@@ -1,103 +1,102 @@
 # Aegis: A General-Purpose Autonomous Cybersecurity Agent
 
-面向漏洞挖掘、渗透测试与应急响应分析的多智能体安全协同原型系统，同时提供 **DeepSeek Harness (`@deepseek-ai/dsh`) 原生插件化架构** 与 **Pi SDK 独立网页/终端控制器** 双运行入口。
+面向漏洞挖掘、渗透测试与应急响应分析的多智能体安全协同系统，全面基于 **DeepSeek Harness (`@deepseek-ai/dsh`) 原生插件化体系** 构建。
 
-> **📢 团队并行开发与合并说明（致协作者与 AI 助手 / Codex）**：
-> 本次合并完整保留了 `dd4c09b` 的 **Pi 独立网页控制台与 15 项自动化测试**（`src/web/`、`src/core/review.mjs`、`tests/pi-workflow.test.mjs`，`npm run web` 与 `npm test` 均正常可用），同时在根目录保留了队友正在并行开发与课程演示的 **DeepSeek Harness 独立插件目录**（`plugins/aegis-access-control` 二级命令+参数白名单与独立 UI、`config/`、`scripts/dsh.sh`）。**请协作者的 AI 助手在后续提交中不要删除或移动根目录下的 `plugins/`、`config/` 及 `package.json` 中的 `harness:*` 配置**（详见 [`AGENTS.md`](AGENTS.md)）。
+> 🧭 **全局架构与文件导航索引**：快速查找任何文件、提示词、策略或工具，请直接查阅 [**INDEX.md (AI 任务意图与文件索引)**](INDEX.md) 与 [**AGENTS.md (团队协作约定)**](AGENTS.md)。
+
+---
+
+## 核心设计与插件化架构（`plugins/`）
+
+Aegis 的核心业务逻辑拆分为四个完全解耦、自带独立界面/插槽、支持热插拔的 DeepSeek Harness 原生插件：
+
+1. **双阶段门禁与拓扑调度插件**（[`@aegis/dsh-plugin-orchestrator`](plugins/aegis-orchestrator/)）：
+   - **动态任务拓扑循环**：复用 Harness 原生 `ctx.agentTeams`（`createTask` / `spawnTeammate`），通过底层 SQLite 双图引擎（`graph.db`）实现因果依赖级联解算与任务状态机流转；
+   - **双阶段门禁保护**：提案准入门禁（`verifyAdmission` 前置校验）与带证据 `[E#]` 准出验收门禁（`verifyAcceptance`）；
+   - **角色提示词核心**：内置通用攻坚工兵 [Worker](plugins/aegis-orchestrator/prompts/roles/worker.md)（融入穷尽测试心法与 observed/inferred 证据分层）、独立实证复核员 [Verifier](plugins/aegis-orchestrator/prompts/roles/verifier.md) 与规划大脑 [Lead](plugins/aegis-orchestrator/prompts/lead.md)。
+2. **通用命令与参数二级白名单访问控制插件**（[`@aegis/dsh-plugin-access-control`](plugins/aegis-access-control/)）：
+   - **当前状态（默认停用/旁路放行）**：靶场与黑盒测试环境中默认处于 `enabled: false` 停用状态，避免误拦截复杂的渗透探测指令与利用代码；用户可在 Web 控制台右下角随时一键开启；
+   - **第一级（命令白名单）**：精准控制工具与实用命令的放行状态（如 `curl`、`nmap`、`grep`、`searchsploit` 等）；
+   - **第二级（按工具开启的参数/目标白名单）**：对高危网络发包工具开启 `argWhitelistEnabled`，限定只允许探测已授权的目标靶场网段与本地地址；
+   - **防 AI 自篡改保护（Anti-Self-Tampering）**：锁死对配置文件、插件源码与授权接口的写入或篡改；
+   - **自带独立图形界面**（[`client.js`](plugins/aegis-access-control/client.js)）：在 Harness 右下角与会话顶栏注入独立的「🔒 命令与参数访问控制」管理弹窗。
+3. **演练经验提炼与自进化插件**（[`@aegis/dsh-plugin-distill`](plugins/aegis-distill/)）：
+   - **事件驱动自进化**：演练完成时自动触发，基于 ExpeL 规则状态机（ADD/AGREE/EDIT）从真实交付报告中提炼高可信 PoC 与验证判据（Oracle）；
+   - **反哺技能库**：提炼的战术经验自动合入系统技能库（`skills/*/references/playbooks.md`）。
+4. **网页端 Aegis 安全协同控制台插件**（[`@aegis/dsh-plugin-console`](plugins/aegis-console/)）：
+   - 在原生 Harness Web / Desktop 界面中嵌入「🛡️ Aegis 安全控制台」（包含任务阶段看板、证据黑板态势、实证原件检视与终审安全评估报告）。
+
+---
+
+## 快速上手与常用命令
+
+Aegis 自带自包含的 Linux Node.js 运行环境与安装包装器：
+
+```bash
+# 1. 运行核心自动化测试套件 (10 项全部通过)
+npm test
+
+# 2. 一键启动 DeepSeek Harness 网页图形界面 (默认监听 3080 端口)
+npm start
+# 或使用：
+npm run web
+
+# 3. 启动 Headless 自动化测试流水线 (命令行批处理)
+npm run harness:cli
+```
 
 ---
 
 ## 运行环境与安全工具链
 
-Aegis 专为自主渗透与实战取证设计，依赖底层安全工具链执行网络侦察与本地 CVE 情报比对：
+Aegis 专为自主渗透与实战取证设计，推荐配合底层安全工具链执行网络侦察、隐写解密与本地 CVE 情报比对：
+
+* **智能体免交互特权执行配置（Sudo 免密 / NOPASSWD — 强烈推荐）**：
+  由于 Agent 在后台自主执行安全工具（如 `cryptsetup` 挂载隐藏卷、`nmap -sS` 原始套接字探测、`tcplay`、`losetup` 等）时无法交互式输入密码，必须配置 `sudo` 免密，避免非交互命令超时阻塞：
+  ```bash
+  echo "$USER ALL=(ALL:ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/agent-nopasswd && sudo chmod 0440 /etc/sudoers.d/agent-nopasswd
+  ```
 
 * **推荐系统：Kali Linux（原生物理机或 Windows WSL2）**
-  - Kali 官方软件源原生包含完整的红蓝对抗与漏洞数据库，一键即可安装精锐实战工具链：
-    ```bash
-    sudo apt update && sudo apt install -y exploitdb nmap sqlmap ffuf nikto jq netcat-traditional
-    ```
-  - 装好后，Worker 智能体在侦察到组件版本时，可调用本地 `searchsploit <product> <version> --json` 在 0.01 秒内离线检索精准 CVE 编号与发包 PoC。
+  ```bash
+  sudo apt update && sudo apt install -y \
+    exploitdb nmap sqlmap ffuf nikto jq netcat-traditional \
+    cryptsetup tcplay 7zip binwalk foremost steghide python3-cryptography
+  ```
+  安装后：
+  1. Worker 智能体在侦察到组件版本时，可调用本地 `searchsploit <product> <version> --json` 在 0.01 秒内离线检索精准 CVE 编号与发包 PoC；
+  2. 遇到内嵌隐藏加密卷（tcsteg / TrueCrypt / VeraCrypt）或复合文件时，可配合 `aegis-forensics-stego` 技能自动调用 `cryptsetup`/`tcplay`/`7z` 自动挂载提取。
 
 * **其他 Linux 发行版（如 Ubuntu / Debian）兼容说明**：
-  - 普通发行版（如 Ubuntu 22.04/24.04）同样完全支持运行 Aegis；
-  - `nmap`、`sqlmap`、`nikto`、`jq` 等基础工具可通过 `sudo apt install` 直接安装；
-  - `exploitdb`（`searchsploit`）在 Ubuntu 默认源中未收录，可通过官方 GitHub 一键克隆并在本地软链接即可获得完全相同的体验：
-    ```bash
-    sudo git clone https://github.com/offensive-security/exploitdb.git /opt/exploitdb
-    sudo ln -sf /opt/exploitdb/searchsploit /usr/local/bin/searchsploit
-    ```
+  `nmap`、`sqlmap`、`nikto`、`jq` 可通过 `sudo apt install` 直接安装；`searchsploit` 可直接通过 Offensive Security 官方 Git 仓库软链引入：
+  ```bash
+  sudo git clone https://github.com/offensive-security/exploitdb.git /opt/exploitdb
+  sudo ln -sf /opt/exploitdb/searchsploit /usr/local/bin/searchsploit
+  ```
 
 ---
 
-## 一、DeepSeek Harness 插件化架构（`plugins/`）
+## 项目结构与文档索引
 
-Aegis 将安全控制逻辑拆分为三个完全解耦、自带独立界面或插槽、可独立热插拔的 DeepSeek Harness 原生插件（位于 `plugins/` 目录，同时归档同步于 `docs/legacy/harness/plugins/`）：
-
-1. **通用命令与参数二级白名单访问控制插件**（[`@aegis/dsh-plugin-access-control`](plugins/aegis-access-control/index.mjs)）：
-   - **第一级（命令白名单）**：控制某条命令（如 `curl`、`grep`、`rm`）是否允许执行；
-   - **第二级（参数按需白名单开关）**：对每条命令可单独开启/关闭「参数白名单」（`argWhitelistEnabled` + `allowedArgs`），开启后仅允许访问指定的目标地址或路径（例如只允许 `curl` 请求 `http://127.0.0.1:18080/*`）；
-   - **防 AI 自篡改保护（Anti-Self-Tampering）**：底层自动锁死 `write` / `edit` / `bash` / `plugin_manager` 对 `cordis.patch.yml`、插件源码与 `/aegis-acl-api` 接口的修改或调用，防止智能体自己改配置绕过白名单；
-   - **自带独立图形界面**（[`plugins/aegis-access-control/client.js`](plugins/aegis-access-control/client.js)）：无需依赖 Aegis 业务台，安装后自动在界面右下角与会话顶栏注入独立的 **「🔒 命令与参数访问控制」** 按钮与配置弹窗。
-2. **双阶段门禁与证据闭环插件**（[`@aegis/dsh-plugin-gates`](plugins/aegis-gates/index.mjs)）：复用原生 `ctx.agentTeams`（`createTask` / `spawnTeammate`），实现角色级工具隔离、提案准入门禁、磁盘证据（`E#`）落盘与结案验收门禁；
-3. **网页端 Aegis 安全协同控制台插件**（[`@aegis/dsh-plugin-console`](plugins/aegis-console/index.mjs)）：通过 `ctx.server.route` 与前端插槽 `ctx.slots.inject` 在原生 Web / Desktop 界面中嵌入「🛡️ Aegis 安全控制台」（包含阶段与任务板、证据黑板与原件检视、终审安全评估报告三大视图）。
-
-### 启动 DeepSeek Harness 网页图形界面
-
-```bash
-# 首次准备本地 Node.js 运行环境（若已安装可跳过）
-bash scripts/install-runtime.sh
-./scripts/npm.sh ci --ignore-scripts
-
-# 一键挂载三大插件并启动 DeepSeek Harness Web GUI（默认监听 3080 端口）
-./scripts/npm.sh run harness:web
+```text
+├── plugins/               # DeepSeek Harness 4 大原生核心插件
+│   ├── aegis-gates/       # 拓扑调度、双阶段门禁、核心角色提示词与工具处理
+│   ├── aegis-access-control/ # 二级白名单访问控制与防自篡改防护
+│   ├── aegis-distill/     # ExpeL 经验提炼与自进化插件
+│   └── aegis-console/     # Harness 网页端独立控制台插槽
+├── src/                   # 底层共享核心库 (SQLite 双图、状态机、门禁算法、报告生成)
+├── skills/                # 战术技能库 (Web 渗透、网络侦察、日志审计、API 侦察)
+├── config/                # 运行配置 (Harness profiles 补丁与靶场配置)
+├── scripts/               # 启动脚本 (dsh.sh, aegis.sh, harness-setup.mjs)
+├── tests/                 # 自动化测试套件 (端到端工作流、双图、访问控制、自进化)
+├── runs/                  # 演练输出 (落盘证据原件 [E#]、黑板态势与安全报告)
+└── docs/                  # 调研报告、演练日志与历史实现归档
+    └── legacy/pi/         # 早期 Pi SDK 独立控制台实现归档
 ```
 
----
-
-## 二、Pi SDK 独立网页与终端入口（`src/`）
-
-终端与独立网页共用 `AegisController`、证据黑板、准入准出及报告生成逻辑。
-
-### 安装与检查
-
-要求 Node.js 22.19+ 或 24+。首次运行：
-
-```bash
-npm ci
-node scripts/pi-setup.mjs
-node scripts/pi-check.mjs
-npm test
-```
-
-使用自己的模型凭证，设置 `DEEPSEEK_API_KEY` 后启动。不要把密钥写进仓库。
-
-### 独立网页入口
-
-```bash
-npm run web
-```
-
-打开 `http://127.0.0.1:3080`（可通过 `AEGIS_WEB_PORT` 调整端口）。网页提供任务状态、证据原文、审查记录、历史报告、暂停、继续、取消与人工指导。
-
-### 终端入口
-
-```bash
-node src/index.mjs
-# 或使用本地运行时包装器：
-./scripts/npm.sh start
-```
-
----
-
-## 项目资料与文档导航
-
-- [Aegis 阶段性进展与演示指南（最新）](文档/Aegis-阶段性进展与演示指南.md)
+- [**INDEX.md — AI 任务意图与文件索引**](INDEX.md)
+- [**AGENTS.md — 团队协作与 AI 操作约定**](AGENTS.md)
 - [简要用户使用手册](docs/user-guide.md)
-- [Pi 统一改造记录](docs/pi-unification.md)
-- [团队 API 密钥与模型配置说明](文档/Aegis-团队API密钥与模型配置说明.md)
-- [文档写作与沟通风格规范](文档/Aegis-文档写作与沟通风格规范.md)
-- [文档总目录](文档/README.md)
-- [开题报告（英文 Proposal）](文档/Aegis-Project-Proposal.md)
-- [开题答辩 PPT 草稿与讲稿](文档/演示/Aegis-Agent-PPT-草稿.md)
-- [准入与准出审查方案](docs/research/task-admission-acceptance-methods.md)
-- [靶场资料](docs/labs/README.md)
+- [Harness 部署指引](docs/harness-deployment.md)
+- [ARTEX 源码架构核验与借鉴建议](docs/research/ARTEX-source-architecture.md)
+- [Pi 历史实现归档说明](docs/legacy/pi/README.md)

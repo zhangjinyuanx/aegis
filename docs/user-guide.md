@@ -53,7 +53,7 @@ Aegis 是一个多角色协同安全取证与渗透测试智能体系统，同�
 | :--- | :--- |
 | **`Tab`** 或 **`1` / `2` / `3`** | 在三个区域之间切换焦点 |
 | **`z`** | 一键放大/还原当前关注区域 |
-| **`Enter`** / **`/evidence E#`** | 弹出原始证据查看窗（显示磁盘路径、SHA-256 与原始报文） |
+| **`Enter`** / **`/evidence E#`** | 弹出原始证据查看窗（显示磁盘路径、字节大小与原始报文） |
 | **`/start` / `/pause` / `/resume` / `/cancel`** | 启动、暂停、继续或终止运行并保存报告 |
 | **`/steer T# <说明>`** | 给指定任务下发人工引导 |
 | **`/fault`** | 演练防幻觉与门禁拒绝测试 |
@@ -62,4 +62,4 @@ Aegis 是一个多角色协同安全取证与渗透测试智能体系统，同�
 
 ## 4. 运行产物与数据位置
 
-每次运行保存到 `runs/<runId>/`，包含 `state.json`、`blackboard.jsonl`、证据文件 `evidence/`、`report.md` 与 `result.json`。只有原始证据文件存在且 SHA-256 匹配、引用有效、工具独立复核通过、模型明确返回 `ACCEPT` 时，任务才可达到 `VERIFIED`。
+每次运行保存到 `runs/<runId>/`，包含 `state.json`、`blackboard.jsonl`、证据文件 `evidence/`、`report.md` 与 `result.json`。只有原始证据文件在磁盘真实存在且非空、引用有效、独立复核通过时，任务才可达到 `VERIFIED`。

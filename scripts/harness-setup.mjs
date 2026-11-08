@@ -14,8 +14,33 @@ const rootDir = path.resolve(__dirname, '..');
 const dshHome = path.join(rootDir, '.dsh');
 const webProfileDir = path.join(dshHome, 'profiles/web');
 const headlessProfileDir = path.join(dshHome, 'profiles/headless');
+const piAuthPath = path.join(rootDir, '.runtime/pi-agent/auth.json');
 
-const DEFAULT_TEAM_KEY = 'sk-73d8675fa0094c979b1ae6a73865878c';
+/**
+ * 解析 DeepSeek API Key：只认两个来源，缺一即失败。
+ *  1. 环境变量 DEEPSEEK_API_KEY
+ *  2. Pi 凭据库 .runtime/pi-agent/auth.json 的 deepseek.key
+ * 绝不再内置任何兜底密钥 (AGENTS.md §2.7)。
+ * @returns {{ key: string, source: string }}
+ */
+export function resolveApiKey({ env = process.env, authPath = piAuthPath } = {}) {
+  const fromEnv = String(env.DEEPSEEK_API_KEY || '').trim();
+  if (fromEnv) return { key: fromEnv, source: 'env:DEEPSEEK_API_KEY' };
+
+  try {
+    const raw = JSON.parse(fs.readFileSync(authPath, 'utf8'));
+    const fromPi = String(raw?.deepseek?.key || '').trim();
+    if (fromPi) return { key: fromPi, source: `.runtime/pi-agent/auth.json (deepseek.key)` };
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+
+  throw new Error(
+    'AEGIS_API_KEY_MISSING: 未找到 DeepSeek 凭据。请设置环境变量 DEEPSEEK_API_KEY，' +
+      '或写入 .runtime/pi-agent/auth.json 的 deepseek.key（参见 README「运行环境与安全工具链」）。' +
+      '本脚本不再提供内置兜底密钥。'
+  );
+}
 
 function ensureSymlink(targetDir, linkPath) {
   fs.mkdirSync(path.dirname(linkPath), { recursive: true });
@@ -35,8 +60,9 @@ export function setupHarness() {
   // 1. 挂载 Aegis 插件到根 node_modules/@aegis、web profile 与 headless profile
   const plugins = [
     ['aegis-access-control', '@aegis/dsh-plugin-access-control'],
-    ['aegis-gates', '@aegis/dsh-plugin-gates'],
+    ['aegis-orchestrator', '@aegis/dsh-plugin-gates'],
     ['aegis-console', '@aegis/dsh-plugin-console'],
+    ['aegis-distill', '@aegis/dsh-plugin-distill'],
   ];
 
   for (const [folder, pkgName] of plugins) {
@@ -65,6 +91,7 @@ export function setupHarness() {
           '@aegis/dsh-plugin-access-control': '0.2.0',
           '@aegis/dsh-plugin-gates': '0.2.0',
           '@aegis/dsh-plugin-console': '0.2.0',
+          '@aegis/dsh-plugin-distill': '0.2.0',
         },
         dsh: {
           profile: {
@@ -75,6 +102,7 @@ export function setupHarness() {
               '@aegis/dsh-plugin-access-control',
               '@aegis/dsh-plugin-gates',
               '@aegis/dsh-plugin-console',
+              '@aegis/dsh-plugin-distill',
             ],
           },
         },
@@ -89,7 +117,7 @@ export function setupHarness() {
     fs.writeFileSync(webCordisPath, '[]\n');
   }
 
-  // 2.5 同步 .dsh/profiles/headless/package.json
+  // 2.5 同步 .dsh/profiles/headless/package.json (自动化测试流程停用 access-control，加载独立 distill 插件)
   const headlessPkgPath = path.join(headlessProfileDir, 'package.json');
   fs.writeFileSync(
     headlessPkgPath,
@@ -99,9 +127,9 @@ export function setupHarness() {
         private: true,
         dependencies: {
           '@deepseek-ai/dsh-experimental-agent-team-profile': '0.2.0-rc.2',
-          '@aegis/dsh-plugin-access-control': '0.2.0',
           '@aegis/dsh-plugin-gates': '0.2.0',
           '@aegis/dsh-plugin-console': '0.2.0',
+          '@aegis/dsh-plugin-distill': '0.2.0',
         },
         dsh: {
           profile: {
@@ -109,8 +137,8 @@ export function setupHarness() {
               '@deepseek-ai/dsh-base',
               '@deepseek-ai/dsh-headless',
               '@deepseek-ai/dsh-experimental-agent-team-profile',
-              '@aegis/dsh-plugin-access-control',
               '@aegis/dsh-plugin-gates',
+              '@aegis/dsh-plugin-distill',
             ],
           },
         },
@@ -140,9 +168,9 @@ export function setupHarness() {
     fs.copyFileSync(patchSrc, headlessPatchDest);
   }
 
-  // 4. 确保 .dsh/.credentials.yaml 中配置了团队共享的 DEEPSEEK_API_KEY
+  // 4. 确保 .dsh/.credentials.yaml 中配置了 DEEPSEEK_API_KEY (仅来自环境变量或 Pi 凭据库)
   const credPath = path.join(dshHome, '.credentials.yaml');
-  const apiKey = process.env.DEEPSEEK_API_KEY || DEFAULT_TEAM_KEY;
+  const { key: apiKey, source: keySource } = resolveApiKey();
   if (fs.existsSync(credPath)) {
     let text = fs.readFileSync(credPath, 'utf8');
     if (text.includes('DEEPSEEK_API_KEY:')) {
@@ -160,10 +188,12 @@ export function setupHarness() {
       { mode: 0o600 }
     );
   }
+  return { apiKeySource: keySource };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  setupHarness();
+  const { apiKeySource } = setupHarness();
   console.log('[Aegis Harness Setup] 已完成 Aegis 插件挂载与 DeepSeek Web 配置同步。');
+  console.log(`[Aegis Harness Setup] DEEPSEEK_API_KEY 来源: ${apiKeySource}`);
 }
 

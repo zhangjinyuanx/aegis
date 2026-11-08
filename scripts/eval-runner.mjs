@@ -1,0 +1,148 @@
+/**
+ * scripts/eval-runner.mjs
+ *
+ * 用 `dsh headless` 跑一轮真实模型盲测，并回读该轮落盘的 runDir。
+ *
+ * 为什么走 dsh headless 而不是在进程内拼 ctx：
+ *   Aegis 的取证链路依赖 Harness 的生产插件树（真实 agentTeams、真实工具、真实门禁）。
+ *   在评测脚本里手工造一个 ctx 只能测到"我造的那个假 ctx"，测不到线上真实行为；
+ *   而 headless profile 加载的就是线上同一套插件，这条链路才有评测意义。
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+
+/**
+ * 等这一轮的工兵把证据落盘。
+ *
+ * headless 主会话先于工兵结束：Lead 的 final 文本回来时，dispatchTaskWave 里的
+ * 工兵子会话可能还在取证，此时读 state.json 只会拿到 tasks=RUNNING / evidence=[] 的中间态。
+ *
+ * 收敛判据只认「任务图真的走完了」：
+ *   - 所有任务都进入终态（VERIFIED / REJECTED），或
+ *   - S4 不再是 RUNNING。
+ * 不能用「文件多久没变」判收敛——进程已经退出时文件同样不再变化，那只是死了，不是做完了。
+ *
+ * @param {string} runDir
+ * @param {number} timeoutMs
+ * @returns {Promise<{settled:boolean, waitedMs:number, reason:string}>}
+ */
+export async function waitForSettled(runDir, timeoutMs = 8 * 60 * 1000) {
+  const statePath = path.join(runDir, 'state.json');
+  const startedAt = Date.now();
+  const POLL_MS = 2000;
+  let lastSig = '';
+  let lastChangeAt = Date.now();
+
+  while (Date.now() - startedAt < timeoutMs) {
+    let st = null;
+    try { st = JSON.parse(fs.readFileSync(statePath, 'utf8')); } catch { /* 写一半或尚未生成 */ }
+
+    if (st) {
+      const tasks = st.tasks || [];
+      const sig = JSON.stringify([
+        tasks.map((t) => [t.id, t.status, (t.outputEvidenceIds || []).length]),
+        (st.blackboard?.evidence || []).length,
+        (st.blackboard?.findings || []).length,
+      ]);
+      if (sig !== lastSig) { lastSig = sig; lastChangeAt = Date.now(); }
+
+      const done = tasks.length > 0 && tasks.every((t) => ['VERIFIED', 'REJECTED'].includes(t.status));
+      if (done) return { settled: true, waitedMs: Date.now() - startedAt, reason: 'all-tasks-terminal' };
+
+      const steps = Array.isArray(st.steps) ? st.steps : [];
+      const s4 = steps.find((x) => x.id === 'S4')?.status;
+      if (s4 && s4 !== 'RUNNING') return { settled: true, waitedMs: Date.now() - startedAt, reason: `S4-${s4}` };
+
+      // 兜底：长时间毫无进展就放弃等待，如实标记未收敛，交给评分器按现状打分。
+      if (Date.now() - lastChangeAt > 90 * 1000) {
+        return { settled: false, waitedMs: Date.now() - startedAt, reason: 'stalled' };
+      }
+    }
+    await new Promise((r) => setTimeout(r, POLL_MS));
+  }
+  return { settled: false, waitedMs: Date.now() - startedAt, reason: 'timeout' };
+}
+
+/**
+ * @param {object} opts
+ * @param {string} opts.aegisRoot
+ * @param {string} opts.goal        自然语言目标（盲：不含任何漏洞提示）
+ * @param {number} [opts.timeoutMs]
+ * @param {number} [opts.settleTimeoutMs] 主会话退出后等待工兵落盘的上限
+ * @returns {Promise<{finalText:string, runDir:string|null, events:Array, exitCode:number, settle:object|null}>}
+ */
+export function runHeadless({ aegisRoot, goal, timeoutMs = 15 * 60 * 1000, settleTimeoutMs = 8 * 60 * 1000 }) {
+  return new Promise((resolve) => {
+    const runsBefore = new Set(listRuns(aegisRoot));
+
+    const child = spawn('bash', [path.join(aegisRoot, 'scripts/dsh.sh'), 'headless', '--json', goal], {
+      cwd: aegisRoot,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (d) => { out += d.toString(); });
+    child.stderr.on('data', (d) => { err += d.toString(); });
+
+    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+
+    child.on('exit', async (code) => {
+      clearTimeout(timer);
+      const events = out
+        .split('\n')
+        .filter((l) => l.trim().startsWith('{'))
+        .map((l) => { try { return JSON.parse(l); } catch { return null; } })
+        .filter(Boolean);
+
+      const finals = events.filter((e) => e.type === 'final');
+      const finalText = finals.length ? String(finals[finals.length - 1].text || '') : '';
+
+      // 找本轮新建的 run 目录（Aegis 插件在 AEGIS_ROOT/runs 下按 runId 建目录）
+      const after = listRuns(aegisRoot);
+      const fresh = after.filter((r) => !runsBefore.has(r));
+      const runDir = fresh.length ? path.join(aegisRoot, 'runs', fresh.sort().pop()) : null;
+
+      // Lead 的 final 事件先于工兵落盘：工兵是异步子会话，headless 退出时它们可能仍在取证。
+      // 直接读 state.json 会拿到 tasks=RUNNING / evidence=0 的中间态，把真实战果记成 0 分。
+      const settle = runDir ? await waitForSettled(runDir, settleTimeoutMs) : null;
+
+      if (process.env.AEGIS_EVAL_VERBOSE && err) process.stderr.write(err);
+      resolve({ finalText, runDir, events, exitCode: code ?? 1, stderr: err, settle });
+    });
+
+    child.on('error', (e) => {
+      clearTimeout(timer);
+      resolve({ finalText: '', runDir: null, events: [], exitCode: 1, stderr: String(e) });
+    });
+  });
+}
+
+function listRuns(aegisRoot) {
+  try {
+    return fs.readdirSync(path.join(aegisRoot, 'runs'));
+  } catch {
+    return [];
+  }
+}
+
+/** 从 runDir 里把 store 状态读回来（评测进程与 headless 子进程不共享内存） */
+export function loadStoreState(runDir) {
+  if (!runDir) return null;
+  const p = path.join(runDir, 'state.json');
+  if (!fs.existsSync(p)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(p, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** 读 report.md 作为兜底的终审文本 */
+export function readReport(runDir) {
+  if (!runDir) return '';
+  const p = path.join(runDir, 'report.md');
+  try { return fs.readFileSync(p, 'utf8'); } catch { return ''; }
+}

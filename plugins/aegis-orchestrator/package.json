@@ -1,0 +1,41 @@
+{
+  "name": "@aegis/dsh-plugin-orchestrator",
+  "version": "0.2.0",
+  "description": "Aegis 双阶段门禁与证据闭环插件（角色隔离、R# 准入/验收、E# 磁盘证据与 AgentTeams 编排）",
+  "icon": "./icon.svg",
+  "type": "module",
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./client": "./client.js",
+    "./tools": "./tools/index.mjs",
+    "./tools/*": "./tools/*.mjs",
+    "./workflow": "./workflow.mjs",
+    "./roles": "./roles.mjs",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "index.mjs",
+    "client.js",
+    "tools",
+    "workflow.mjs",
+    "roles.mjs",
+    "prompts",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-primitives"
+      ],
+      "platform": "web"
+    }
+  }
+}

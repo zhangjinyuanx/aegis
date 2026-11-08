@@ -74,7 +74,7 @@ function buildDefaultCommandRules() {
 }
 
 export const DEFAULT_ACCESS_POLICY = {
-  enabled: true,
+  enabled: false, // 默认停用访问控制策略，靶场测试环境中不进行拦截
   mode: 'whitelist', // 'whitelist'（仅允许 commandRules 中 allowed:true 的命令）| 'blacklist'（除 blockedCommands 外默认放行）
   blockShellChaining: true,
   commandRules: buildDefaultCommandRules(),

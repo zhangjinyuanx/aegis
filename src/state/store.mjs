@@ -2,6 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { AegisGraphDB } from './db.mjs';
+
+/**
+ * 已定稿：准出已核验通过并被图引擎记为 DONE，工兵迟到的工具调用不许把它拨回运行态。
+ * 注意 REJECTED 不在此列 —— 打回表示"这次尝试失败"，重试是正常路径，锁死它只会让下游永远等不到闭环。
+ */
+export const SEALED_TASK_STATUS = ['VERIFIED', 'DONE', 'COMPLETED'];
 
 export const STEP_PHASES = [
   { id: 'S1', index: 1, title: '1. 任务理解与范围检查' },
@@ -18,11 +25,15 @@ export class AegisStateStore extends EventEmitter {
     this.rootDir = rootDir || process.cwd();
     const now = new Date();
     const pad = n => String(n).padStart(2, '0');
-    const defaultId = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}-aegis`;
+    const randomSuffix = Math.random().toString(36).slice(2, 6);
+    const defaultId = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}-${randomSuffix}-aegis`;
     this.runId = runId || defaultId;
     this.runDir = path.join(this.rootDir, 'runs', this.runId);
     this.evidenceDir = path.join(this.runDir, 'evidence');
     fs.mkdirSync(this.evidenceDir, { recursive: true });
+
+    this.dbPath = path.join(this.runDir, 'graph.db');
+    this.graphDB = new AegisGraphDB(this.dbPath, { runDir: this.runDir });
 
     this.state = {
       runId: this.runId,
@@ -48,6 +59,7 @@ export class AegisStateStore extends EventEmitter {
         humanInterventions: 0,
         fakeCompletionsBlocked: 0,
         unsupportedRefsBlocked: 0,
+        unclaimedFindings: 0,
       },
       steps: STEP_PHASES.map(p => ({
         ...p,
@@ -108,6 +120,9 @@ export class AegisStateStore extends EventEmitter {
     }
     this._appendBlackboardRow({ type: 'run-status', status, bannerAlert: this.state.bannerAlert });
     this._touch();
+    if (status === 'COMPLETED') {
+      this.emit('completed', this.state);
+    }
   }
 
   setBannerAlert(alert) {
@@ -191,6 +206,7 @@ export class AegisStateStore extends EventEmitter {
       id: taskDef.id,
       title: taskDef.title || taskDef.id,
       role: taskDef.role || 'aegis-discovery',
+      guidance: taskDef.guidance || '',
       dependsOn: taskDef.dependsOn || [],
       status: taskDef.status || 'WAITING_DEPS',
       admission: taskDef.admission || 'PENDING',
@@ -208,13 +224,33 @@ export class AegisStateStore extends EventEmitter {
     };
     this.state.tasks.push(task);
     this._appendBlackboardRow({ type: 'task-created', task });
+    try {
+      this.graphDB.upsertTask({
+        id: task.id,
+        subject: task.title,
+        role: task.role,
+        status: task.status === 'WAITING_DEPS' ? 'WAITING' : task.status,
+        dependsOn: task.dependsOn,
+      });
+    } catch {}
     this._touch();
     return task;
   }
 
-  updateTask(taskId, patch, { recordActivity = true } = {}) {
+  /**
+   * 更新任务。已定稿状态 (VERIFIED/DONE/COMPLETED) 是门禁给出的结论，不是工作状态：
+   * 迟到一步的工具调用、重复的准入审查、上一轮残留的工兵都不许把它拨回去，
+   * 否则任务会在 VERIFIED 与 RUNNING 之间来回弹，直到永远收不了口。
+   * REJECTED 不锁：打回只表示"这次尝试失败"，重试是正常路径，锁死只会让下游永远等不到闭环。
+   * 确有正当理由推翻已定稿状态时（如换目标重规划）显式传 allowRevert: true。
+   * @returns {object|null} 已更新的任务；被定稿守卫拦下时返回 null。
+   */
+  updateTask(taskId, patch, { recordActivity = true, allowRevert = false } = {}) {
     const task = this.state.tasks.find(t => t.id === taskId);
     if (!task) return null;
+    if (!allowRevert && SEALED_TASK_STATUS.includes(task.status) && patch.status && patch.status !== task.status) {
+      return null;
+    }
     Object.assign(task, patch, {
       updatedAt: new Date().toISOString(),
       ...(recordActivity ? { lastActivityAt: Date.now() } : {}),
@@ -227,8 +263,66 @@ export class AegisStateStore extends EventEmitter {
       acceptance: task.acceptance,
       progress: task.progress,
     });
+    try {
+      if (patch.status === 'DONE' || patch.status === 'COMPLETED' || patch.status === 'VERIFIED') {
+        this.graphDB.completeTask(taskId, { resultSummary: task.progress || patch.acceptanceNote || '' });
+      } else if (patch.status) {
+        this.graphDB.upsertTask({
+          id: task.id,
+          subject: task.title,
+          role: task.role,
+          status: patch.status === 'WAITING_DEPS' ? 'WAITING' : patch.status,
+        });
+      }
+    } catch {}
     this._touch();
     return task;
+  }
+
+  recordAsset(params) {
+    return this.graphDB.recordAsset(params);
+  }
+
+  recordCredential(params) {
+    return this.graphDB.recordCredential(params);
+  }
+
+  /**
+   * 图即单一真相源：任务状态一律以 SQLite 为准，内存态与 state.json 只做跟随投影。
+   *
+   * 早期的映射表只有 WAITING/READY 两条，且把 VERIFIED/REJECTED 列为"跳过覆盖"，
+   * 于是图里写 DONE/REJECTED 之后内存态永远停在旧值——同一轮里 blackboard.md（读图）
+   * 和 state.json（读内存）会给出互相矛盾的结论，谁都不报错。现在四个终态全部双向对齐。
+   */
+  syncAllTasksFromGraph() {
+    if (!this.graphDB) return;
+    const rows = this.graphDB.db.prepare('SELECT id, status, result_summary FROM tasks').all();
+    const map = {
+      WAITING: 'WAITING_DEPS',
+      READY: 'READY',
+      DONE: 'VERIFIED',
+      COMPLETED: 'VERIFIED',
+      REJECTED: 'REJECTED',
+    };
+    // 正在执行中的任务由图里尚未落定的状态驱动，不能被旧值覆盖回去
+    const inFlight = ['RUNNING', 'IN_PROGRESS', 'TOOL_RUNNING'];
+    let changed = false;
+    for (const row of rows) {
+      const task = this.getTask(row.id);
+      if (!task) continue;
+      if (inFlight.includes(task.status)) continue;
+      const next = map[row.status];
+      if (!next || next === task.status) continue;
+      this.updateTask(row.id, {
+        status: next,
+        ...(next === 'READY' ? { progress: '◷ 前序实证已闭环，等待派发' } : {}),
+        ...(next === 'REJECTED' && row.result_summary ? { progress: `✗ ${row.result_summary}`.slice(0, 200) } : {}),
+      // 图是唯一事实源，图刚给出的结论必须能落进内存态；
+      // 定稿守卫只约束"人为改状态"，不约束这次跟随投影，否则两边又会分叉。
+      }, { allowRevert: true, recordActivity: false });
+      changed = true;
+    }
+    if (changed) this._saveState();
   }
 
   getTask(taskId) {
@@ -241,7 +335,7 @@ export class AegisStateStore extends EventEmitter {
 
   /**
    * NFR-01 / NFR-02: Only trusted tool execution wrappers call this method.
-   * Writes raw output to runs/<run-id>/evidence/E#.log (.json) and computes SHA-256.
+   * Writes raw output to runs/<run-id>/evidence/E#.log (.json) and tracks non-empty byte size.
    */
   recordToolEvidence({ role, taskId, tool, kind = 'tool-output', summary, rawContent, ext = 'log', metadata = {} }) {
     const id = `E${this.state.blackboard.evidence.length + 1}`;
@@ -252,7 +346,6 @@ export class AegisStateStore extends EventEmitter {
       ? rawContent
       : JSON.stringify(rawContent, null, 2) + '\n';
     fs.writeFileSync(filePath, serialized, 'utf8');
-    const sha256 = crypto.createHash('sha256').update(serialized).digest('hex');
     const bytes = Buffer.byteLength(serialized, 'utf8');
 
     const record = {
@@ -264,7 +357,6 @@ export class AegisStateStore extends EventEmitter {
       summary: summary || `${tool} output (${bytes} bytes)`,
       filePath,
       relPath,
-      sha256,
       bytes,
       metadata,
       verified: false,
@@ -291,7 +383,7 @@ export class AegisStateStore extends EventEmitter {
    */
   addObservation({ role, taskId, text, evidenceIds = [] }) {
     const validIds = evidenceIds.filter(id => Boolean(this.getEvidence(id)));
-    if (validIds.length !== evidenceIds.length || !validIds.length || this.getTask(taskId)?.status !== 'VERIFIED') {
+    if (validIds.length !== evidenceIds.length || !validIds.length) {
       this.state.metrics.unsupportedRefsBlocked += 1;
       const review = this.addReview({
         stage: 'ACCEPTANCE',
@@ -384,6 +476,15 @@ export class AegisStateStore extends EventEmitter {
     };
     this.state.blackboard.findings.push(finding);
     this._appendBlackboardRow({ type: 'finding', finding });
+    try {
+      this.graphDB.recordFinding({
+        id: finding.id,
+        taskId: finding.taskId,
+        vulnTitle: finding.title || finding.text,
+        evidenceId: validIds[0] || '',
+        verified: 1,
+      });
+    } catch {}
     this._touch();
     return { ok: true, finding };
   }

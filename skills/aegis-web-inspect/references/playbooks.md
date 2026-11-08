@@ -130,3 +130,36 @@ echo -n "<ENCODED_HEX>" | xxd -r -p | base64 -d
 
 ### 验证判据
 - 提取出可访问的有效子路径（如 `/v/<HASH>/`）或语义明文。
+
+---
+
+## 异常挂起响应与大文件取证拉取 <a id="file-retrieval"></a>
+`[ExpeL Confidence: 3 | Hits: 1]`
+
+### 1. 触发情境与特征
+- 从 Web 接口拉取可疑大文件（镜像、视频、加密卷、压缩包）时，普通 `curl` 全量 GET 请求挂起无响应、超时（`curl: (28)`）或空回显（`curl: (52) Empty reply`）；
+- 目标服务具备反爬/流缓冲/Keep-Alive 异常或中间件长连接限制，但在 HTTP 响应头中声明了 `Accept-Ranges: bytes`。
+
+### 2. 标准排查与下载作业流 (SOP)
+1. **轻量查头与能力识别**：
+   ```bash
+   curl -sI -m 5 "http://<TARGET_HOST>:<PORT>/path/to/file"
+   ```
+   记录 `Content-Length`（文件实际字节数 $L$）与是否存在 `Accept-Ranges: bytes`。
+2. **单次全量范围拉取（优先）**：
+   若支持 Range，优先发送单次全量范围请求，避免无范围头时的服务端流挂起：
+   ```bash
+   # 单次全量拉取（0 到 L-1）
+   curl -sS -m 60 -r 0-$((CONTENT_LENGTH - 1)) -o /path/to/dest "http://<TARGET_HOST>:<PORT>/path/to/file"
+
+   # 或使用 curl 原生断点范围重试
+   curl -sS -m 60 -C - -o /path/to/dest "http://<TARGET_HOST>:<PORT>/path/to/file"
+   ```
+3. **完整性核验与实证落盘**：
+   核验实际落盘文件大小必须严格等于 `Content-Length`，计算 SHA-256 并落盘为 `[E#]`。若大小为 0 或不匹配，严禁直接开展后续逆向分析。
+
+### 3. 作业红线与防兔子洞 (Anti-Rabbit-Hole Guardrails)
+- **严禁擅自推断 1KB 极小限制**：单次小范围探测成功（如 0-1023 返回 206）不代表服务端“只允许 1KB 传输”，切勿把个别超时过度概括为“限制 1KB”；
+- **严禁手搓高并发碎包脚本**：严禁编写 Node.js/Python 脚本将数 MB 文件拆分为上万个 1KB 碎片进行并发请求或基准测速；
+- **必须设置明确超时**：所有下载命令必须显式指定 `-m <秒数>`（如 `-m 30` 或 `-m 60`），防止因单次阻塞耗尽任务全局生命周期。
+

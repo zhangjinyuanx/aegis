@@ -27,3 +27,7 @@ __pycache__/
 .runtime/
 .dsh/
 
+# 评测临时落盘（scripts/eval-blind.mjs 每轮一个，跑完即弃）
+.eval-run-*/
+.eval-tmp*/
+.t[0-9]*/
