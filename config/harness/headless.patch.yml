@@ -25,3 +25,8 @@
     model: deepseek-flash
     reasoningEffort: "off"
 
+- id: experimental-agent-team
+  name: "@deepseek-ai/dsh-experimental-agent-team"
+  config:
+    maxMembers: 32
+

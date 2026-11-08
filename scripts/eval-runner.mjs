@@ -48,7 +48,7 @@ export async function waitForSettled(runDir, timeoutMs = 8 * 60 * 1000) {
       ]);
       if (sig !== lastSig) { lastSig = sig; lastChangeAt = Date.now(); }
 
-      const done = tasks.length > 0 && tasks.every((t) => ['VERIFIED', 'REJECTED'].includes(t.status));
+      const done = tasks.length > 0 && tasks.every((t) => ['DONE', 'VERIFIED', 'REJECTED'].includes(t.status));
       if (done) return { settled: true, waitedMs: Date.now() - startedAt, reason: 'all-tasks-terminal' };
 
       const steps = Array.isArray(st.steps) ? st.steps : [];
