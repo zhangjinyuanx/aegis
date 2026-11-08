@@ -8,7 +8,7 @@ import { generateRunReport } from '../../src/report/generator.mjs';
 import { evaluateCommandAccess, mergeAccessPolicy } from '../aegis-access-control/index.mjs';
 import { loadPrompt, getWorkerWrapupPrompt, normalizeRole } from './roles.mjs';
 
-export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEOUT_MS = 150000, TASK_WRAPUP_GRACE_MS = 30000 } = {}) {
+export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEOUT_MS = 300000, TASK_WRAPUP_GRACE_MS = 45000 } = {}) {
   const actions = {
     /**
      * 双图调度心脏 (Single Scheduler):
