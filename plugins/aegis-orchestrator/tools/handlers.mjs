@@ -577,12 +577,18 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
       }
 
       store.graphDB?.projectBlackboard?.();
+      const settled = store.state.tasks.every((t) => ['DONE', 'VERIFIED', 'REJECTED'].includes(t.status));
+      if (settled) {
+        store.setStepStatus('S4', 'DONE');
+        store.setStepStatus('S5', 'DONE');
+        generateRunReport(store);
+      }
       return {
         ok: true,
         dispatched: report.length,
         tasks: report,
         tasksStillReady: store.state.tasks.filter((t) => t.status === 'READY').map((t) => t.id),
-        allTasksSettled: store.state.tasks.every((t) => ['VERIFIED', 'REJECTED'].includes(t.status)),
+        allTasksSettled: settled,
       };
     },
 
