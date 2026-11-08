@@ -38,6 +38,21 @@ export class AegisGraphDB {
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
       );
 
+      -- 细化 Web/API 端点能力面 (对标 ARTEX asset_type='endpoint')
+      CREATE TABLE IF NOT EXISTS asset_endpoints (
+        id TEXT PRIMARY KEY,
+        asset_id TEXT NOT NULL,
+        method TEXT NOT NULL DEFAULT 'GET',
+        path TEXT NOT NULL,
+        status_code INTEGER,
+        content_type TEXT,
+        summary TEXT,
+        sample_evidence_id TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY(asset_id) REFERENCES assets(id) ON DELETE CASCADE,
+        UNIQUE(asset_id, method, path)
+      );
+
       CREATE TABLE IF NOT EXISTS credentials (
         id TEXT PRIMARY KEY,
         username TEXT NOT NULL,
@@ -49,6 +64,23 @@ export class AegisGraphDB {
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
       );
 
+      -- 物理命令与流量交换索引 (对标 ARTEX exchanges 结构)
+      CREATE TABLE IF NOT EXISTS exchanges (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id TEXT,
+        role TEXT DEFAULT 'worker',
+        tool TEXT NOT NULL,
+        command TEXT,
+        file_path TEXT NOT NULL,
+        byte_size INTEGER DEFAULT 0,
+        method TEXT,
+        url_path TEXT,
+        status_code INTEGER,
+        summary TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_exchanges_task ON exchanges(task_id);
+
       -- 2. 任务探索图表
       CREATE TABLE IF NOT EXISTS tasks (
         id TEXT PRIMARY KEY,
@@ -58,6 +90,8 @@ export class AegisGraphDB {
         status TEXT DEFAULT 'WAITING',
         budget_rounds INTEGER DEFAULT 6,
         current_rounds INTEGER DEFAULT 0,
+        claimed_evidence_id TEXT,
+        claim_explanation TEXT,
         result_summary TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -73,8 +107,11 @@ export class AegisGraphDB {
         id TEXT PRIMARY KEY,
         task_id TEXT,
         asset_id TEXT,
+        endpoint_id TEXT,
         vuln_title TEXT NOT NULL,
+        severity TEXT DEFAULT 'HIGH',
         evidence_id TEXT NOT NULL,
+        explanation TEXT,
         verified INTEGER DEFAULT 0,
         reproduction_command TEXT,
         oracle_assert TEXT,
@@ -176,12 +213,16 @@ export class AegisGraphDB {
   /**
    * 标记任务完成，并利用 SQL 级联自动解算后续任务
    */
-  completeTask(taskId, { resultSummary = '', status = 'DONE' } = {}) {
+  completeTask(taskId, { resultSummary = '', status = 'DONE', claimedEvidenceId = null, claimExplanation = null } = {}) {
     this.db.prepare(`
       UPDATE tasks
-      SET status = ?, result_summary = ?, updated_at = CURRENT_TIMESTAMP
+      SET status = ?,
+          result_summary = ?,
+          claimed_evidence_id = COALESCE(?, claimed_evidence_id),
+          claim_explanation = COALESCE(?, claim_explanation),
+          updated_at = CURRENT_TIMESTAMP
       WHERE id = ?;
-    `).run(status, resultSummary, taskId);
+    `).run(status, resultSummary, claimedEvidenceId, claimExplanation, taskId);
 
     // 核心：SQL 自动解除依赖锁
     this._resolveDependencies();
@@ -208,21 +249,69 @@ export class AegisGraphDB {
   }
 
   /**
+   * 记录已探明的 Web/API 端点能力面 (对标 ARTEX asset_endpoints)
+   */
+  recordEndpoint({ id = null, assetId, method = 'GET', path: reqPath, statusCode = null, contentType = null, summary = '', sampleEvidenceId = null }) {
+    if (!id) {
+      const count = this.db.prepare('SELECT COUNT(*) as cnt FROM asset_endpoints').get().cnt;
+      id = `EP-${count + 1}`;
+    }
+    const stmt = this.db.prepare(`
+      INSERT INTO asset_endpoints (id, asset_id, method, path, status_code, content_type, summary, sample_evidence_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(asset_id, method, path) DO UPDATE SET
+        status_code = COALESCE(excluded.status_code, asset_endpoints.status_code),
+        content_type = COALESCE(excluded.content_type, asset_endpoints.content_type),
+        summary = COALESCE(excluded.summary, asset_endpoints.summary),
+        sample_evidence_id = COALESCE(excluded.sample_evidence_id, asset_endpoints.sample_evidence_id);
+    `);
+    stmt.run(id, assetId, method, reqPath, statusCode, contentType, summary, sampleEvidenceId);
+    this.compileBlackboardMarkdown();
+    return this.db.prepare('SELECT * FROM asset_endpoints WHERE id = ?').get(id);
+  }
+
+  /**
+   * 记录底层物理命令与流量交换索引 (对标 ARTEX exchanges)
+   */
+  recordExchange({ id = null, taskId = null, role = 'worker', tool, command = '', filePath = '', byteSize = 0, method = null, urlPath = null, statusCode = null, summary = '' }) {
+    if (id != null) {
+      const stmt = this.db.prepare(`
+        INSERT INTO exchanges (id, task_id, role, tool, command, file_path, byte_size, method, url_path, status_code, summary)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          byte_size = excluded.byte_size,
+          summary = excluded.summary;
+      `);
+      stmt.run(id, taskId, role, tool, command, filePath, byteSize, method, urlPath, statusCode, summary);
+      return this.db.prepare('SELECT * FROM exchanges WHERE id = ?').get(id);
+    } else {
+      const stmt = this.db.prepare(`
+        INSERT INTO exchanges (task_id, role, tool, command, file_path, byte_size, method, url_path, status_code, summary)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+      `);
+      const info = stmt.run(taskId, role, tool, command, filePath, byteSize, method, urlPath, statusCode, summary);
+      return this.db.prepare('SELECT * FROM exchanges WHERE id = ?').get(info.lastInsertRowid);
+    }
+  }
+
+  /**
    * 记录战果发现
    */
-  recordFinding({ id = null, taskId = null, assetId = null, vulnTitle, evidenceId, verified = 0, reproductionCommand = '', oracleAssert = '' }) {
+  recordFinding({ id = null, taskId = null, assetId = null, endpointId = null, vulnTitle, severity = 'HIGH', evidenceId, explanation = '', verified = 1, reproductionCommand = '', oracleAssert = '' }) {
     if (!id) {
       const count = this.db.prepare('SELECT COUNT(*) as cnt FROM findings').get().cnt;
       id = `F${count + 1}`;
     }
 
     this.db.prepare(`
-      INSERT INTO findings (id, task_id, asset_id, vuln_title, evidence_id, verified, reproduction_command, oracle_assert)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO findings (id, task_id, asset_id, endpoint_id, vuln_title, severity, evidence_id, explanation, verified, reproduction_command, oracle_assert)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
+        severity = excluded.severity,
+        explanation = COALESCE(excluded.explanation, findings.explanation),
         verified = excluded.verified,
         reproduction_command = COALESCE(excluded.reproduction_command, findings.reproduction_command);
-    `).run(id, taskId, assetId, vulnTitle, evidenceId, verified ? 1 : 0, reproductionCommand, oracleAssert);
+    `).run(id, taskId, assetId, endpointId, vulnTitle, severity, evidenceId, explanation, verified ? 1 : 0, reproductionCommand, oracleAssert);
 
     const finding = this.db.prepare('SELECT * FROM findings WHERE id = ?').get(id);
     this.compileBlackboardMarkdown();
@@ -238,11 +327,33 @@ export class AegisGraphDB {
   }
 
   getTasks() {
-    return this.db.prepare('SELECT * FROM tasks ORDER BY id ASC').all();
+    return this.db.prepare(`
+      SELECT
+        id, subject, role, target_asset_id as targetAssetId,
+        status, budget_rounds as budgetRounds, current_rounds as currentRounds,
+        claimed_evidence_id as claimedEvidenceId, claim_explanation as claimExplanation,
+        result_summary as resultSummary, created_at, updated_at
+      FROM tasks
+      ORDER BY id ASC
+    `).all();
   }
 
   getFindings() {
     return this.db.prepare('SELECT * FROM findings ORDER BY id ASC').all();
+  }
+
+  getEndpoints(assetId = null) {
+    if (assetId) {
+      return this.db.prepare('SELECT * FROM asset_endpoints WHERE asset_id = ? ORDER BY path ASC').all(assetId);
+    }
+    return this.db.prepare('SELECT * FROM asset_endpoints ORDER BY path ASC').all();
+  }
+
+  getExchanges(taskId = null) {
+    if (taskId) {
+      return this.db.prepare('SELECT * FROM exchanges WHERE task_id = ? ORDER BY id ASC').all(taskId);
+    }
+    return this.db.prepare('SELECT * FROM exchanges ORDER BY id ASC').all();
   }
 
   /**
@@ -252,6 +363,10 @@ export class AegisGraphDB {
     const assets = this.getAssets();
     const creds = this.getCredentials();
     const findings = this.getFindings();
+    let endpoints = [];
+    try {
+      endpoints = this.db.prepare('SELECT * FROM asset_endpoints ORDER BY path ASC').all();
+    } catch {}
 
     // 联合查询任务及其依赖 DAG 拓扑关系
     const tasksWithDeps = this.db.prepare(`
@@ -278,6 +393,15 @@ export class AegisGraphDB {
       for (const a of assets) {
         lines.push(`| \`${a.id}\` | ${a.protocol}/${a.service || 'unknown'} | ${a.banner || '-'} | **${a.state}** | ${a.tags || '-'} |`);
       }
+
+      if (endpoints.length > 0) {
+        lines.push('');
+        lines.push('### 1.1 已探明 Web 端点与能力面');
+        for (const ep of endpoints) {
+          const evRef = ep.sample_evidence_id ? ` (实证: \`${ep.sample_evidence_id}\`)` : '';
+          lines.push(`- **\`${ep.method} ${ep.path}\`** —— [${ep.status_code || '-'}] ${ep.summary || ''}${evRef}`);
+        }
+      }
     }
 
     lines.push('');
@@ -302,11 +426,15 @@ export class AegisGraphDB {
         const targetText = t.target_asset_id ? ` -> ${t.target_asset_id}` : '';
         let line = `- **[${t.id}]** (${t.role}) ${t.subject}${targetText} —— **[${t.status}]**`;
 
-        // 提取已交付的 E# 实证编号
-        const evMatches = t.result_summary ? (t.result_summary.match(/E\d+/g) || []) : [];
-        const uniqueEvs = [...new Set(evMatches)];
-        if (uniqueEvs.length > 0) {
-          line += ` (实证: ${uniqueEvs.slice(0, 5).join(', ')}${uniqueEvs.length > 5 ? '...' : ''})`;
+        if (t.claimed_evidence_id) {
+          line += ` (实证认领: [${t.claimed_evidence_id}]${t.claim_explanation ? ` - ${t.claim_explanation}` : ''})`;
+        } else {
+          // 提取已交付的 E# 实证编号
+          const evMatches = t.result_summary ? (t.result_summary.match(/E\d+/g) || []) : [];
+          const uniqueEvs = [...new Set(evMatches)];
+          if (uniqueEvs.length > 0) {
+            line += ` (实证: ${uniqueEvs.slice(0, 5).join(', ')}${uniqueEvs.length > 5 ? '...' : ''})`;
+          }
         }
 
         lines.push(line);
@@ -328,7 +456,11 @@ export class AegisGraphDB {
     } else {
       for (const f of findings) {
         const verStatus = f.verified ? '✅ 已复核 (Verified)' : '⏳ 待复核';
-        lines.push(`- **[${f.id}]** ${f.vuln_title} (实证原件: \`evidence/${f.evidence_id}.log\`) —— ${verStatus}`);
+        const pocText = f.reproduction_command ? ` | PoC: \`${f.reproduction_command}\`` : '';
+        lines.push(`- **[${f.id}]** [${f.severity || 'HIGH'}] **${f.vuln_title}** (实证原件: \`evidence/${f.evidence_id}.log\`)${pocText} —— ${verStatus}`);
+        if (f.explanation) {
+          lines.push(`  > 说明: ${f.explanation}`);
+        }
       }
     }
 

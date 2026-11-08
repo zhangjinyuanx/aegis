@@ -113,3 +113,63 @@ test('Aegis State Store & Tool Handlers: seamless integration with SQLite graph.
   assert.ok(bbContent.includes('ubuntu'));
 });
 
+test('Aegis Graph DB: asset_endpoints, exchanges, and claimedEvidenceId integration (ARTEX Alignment)', async (t) => {
+  const tmpRunDir = path.resolve('runs/test-graph-artex-' + Date.now());
+  fs.mkdirSync(tmpRunDir, { recursive: true });
+  t.after(() => {
+    try {
+      fs.rmSync(tmpRunDir, { recursive: true, force: true });
+    } catch {}
+  });
+
+  const dbPath = path.join(tmpRunDir, 'graph.db');
+  const graphDB = new AegisGraphDB(dbPath, { runDir: tmpRunDir });
+
+  // 1. Record Asset & Endpoint
+  graphDB.recordAsset({ host: '192.168.1.100', port: 8080, service: 'http', banner: 'Node/Express' });
+  const ep = graphDB.recordEndpoint({
+    assetId: '192.168.1.100:8080',
+    method: 'GET',
+    path: '/api/v1/users',
+    statusCode: 200,
+    summary: '用户列表敏感接口',
+    sampleEvidenceId: 'E1',
+  });
+  assert.equal(ep.id, 'EP-1');
+  assert.equal(graphDB.getEndpoints().length, 1);
+
+  // 2. Record Passive Traffic / Exchanges
+  const ex = graphDB.recordExchange({
+    taskId: 'T1',
+    role: 'worker',
+    tool: 'curl',
+    command: 'curl -s http://192.168.1.100:8080/api/v1/users',
+    method: 'GET',
+    urlPath: '/api/v1/users',
+    statusCode: 200,
+    summary: '获取用户列表回显',
+  });
+  assert.equal(ex.id, 1);
+  assert.equal(graphDB.getExchanges('T1').length, 1);
+
+  // 3. Upsert Task & Complete with Claimed Evidence
+  graphDB.upsertTask({ id: 'T1', subject: 'API Enumeration', role: 'worker', targetAssetId: '192.168.1.100:8080' });
+  graphDB.completeTask('T1', {
+    resultSummary: '成功获取未授权用户清单',
+    claimedEvidenceId: 'E1',
+    claimExplanation: '返回了完整的用户 JSON 对象及密码 Hash',
+  });
+
+  const t1 = graphDB.getTasks().find((t) => t.id === 'T1');
+  assert.equal(t1.claimedEvidenceId, 'E1');
+  assert.equal(t1.status, 'DONE');
+
+  // 4. Verify Blackboard Rendering
+  const bbPath = path.join(tmpRunDir, 'blackboard.md');
+  const bb = fs.readFileSync(bbPath, 'utf8');
+  assert.ok(bb.includes('/api/v1/users'));
+  assert.ok(bb.includes('实证认领: [E1]'));
+
+  graphDB.close();
+});
+

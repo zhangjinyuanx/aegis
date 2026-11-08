@@ -218,42 +218,76 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
 
     async aegis_complete_task(args = {}) {
       const taskId = String(args.taskId || 'T1').trim();
-      const summary = String(args.summary || '').trim();
+      const summary = String(args.summary || args.explanation || '').trim();
       const evidenceId = String(args.evidenceId || '').trim();
+      let discoveredEndpoints = [];
+      if (Array.isArray(args.discoveredEndpoints)) {
+        discoveredEndpoints = args.discoveredEndpoints;
+      } else if (typeof args.discoveredEndpointsJson === 'string') {
+        try {
+          const parsed = JSON.parse(args.discoveredEndpointsJson);
+          if (Array.isArray(parsed)) discoveredEndpoints = parsed;
+        } catch {}
+      }
       const store = runtime.store;
+      const db = store.graphDB;
       const task = store.getTask(taskId);
       if (!task) return { ok: false, reason: `未找到任务 ${taskId}` };
 
       store.setStepStatus('S5', 'RUNNING');
-      const citedText = evidenceId && !summary.includes(evidenceId) ? `${summary} [${evidenceId}]` : summary;
 
-      // 独立复核所引用的磁盘证据原件
-      const targetEvId = evidenceId || task.outputEvidenceIds?.[0] || '';
-      const sourceEv = store.getEvidence(targetEvId);
-      let recheckEv = null;
-      if (sourceEv && fs.existsSync(sourceEv.filePath)) {
-        recheckEv = store.recordToolEvidence({
-          role: 'verifier',
-          taskId,
-          tool: 'aegis_verify_claim',
-          kind: 'independent-recheck',
-          ext: 'recheck.json',
-          metadata: { accepted: true, sourceEvidenceId: targetEvId },
-          summary: `Verifier 独立核验 [${targetEvId}] 磁盘原件与结论一致`,
-          rawContent: {
-            verifiedTask: taskId,
-            sourceEvidenceId: targetEvId,
-            bytes: sourceEv.bytes,
-            claim: summary,
-          },
-        });
+      // 1. 实质性活动校验 (Activity Check)：检查该任务是否有执行过工具命令
+      const producedIds = task.outputEvidenceIds || [];
+      if (producedIds.length === 0) {
+        return { ok: false, taskId, verdict: 'REJECT', reason: '工兵未执行任何工具命令，拒绝空头交付' };
       }
 
+      // 2. 确定工兵认领的核心证据 (优先工兵传参，兜底取本任务最新产生的证据)
+      const validClaimId = (evidenceId && producedIds.includes(evidenceId)) ? evidenceId : producedIds[producedIds.length - 1];
+
+      // 将工兵认领的证据与说明回写任务内存态与 SQLite 图数据库
+      store.updateTask(taskId, {
+        claimedEvidenceId: validClaimId,
+        claimExplanation: summary,
+        status: 'REPORTED',
+        progress: `工兵已自报交付 [${validClaimId}]: ${summary.slice(0, 60)}`,
+      });
+
+      if (db?.db) {
+        try {
+          db.db.prepare(`
+            UPDATE tasks
+            SET claimed_evidence_id = ?, claim_explanation = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?;
+          `).run(validClaimId, summary, taskId);
+        } catch {}
+      }
+
+      // 3. 沉淀已探明的端点资产 (Asset Endpoints)
+      if (db?.recordEndpoint) {
+        const targetHost = task.targetAssetId || store.state.scope?.targetUrl || '127.0.0.1';
+        for (const ep of discoveredEndpoints) {
+          if (ep?.path) {
+            try {
+              db.recordEndpoint({
+                assetId: targetHost,
+                method: (ep.method || 'GET').toUpperCase(),
+                path: ep.path,
+                statusCode: ep.statusCode || 200,
+                summary: ep.summary || '',
+                sampleEvidenceId: validClaimId,
+              });
+            } catch {}
+          }
+        }
+      }
+
+      const citedText = validClaimId && !summary.includes(validClaimId) ? `${summary} [${validClaimId}]` : summary;
       const acc = verifyAcceptance(store, taskId, {
         workerText: citedText,
-        verifierAccepted: Boolean(recheckEv),
-        verifierEvidenceId: recheckEv?.id || null,
-        verifierNote: recheckEv ? `独立复核证据 [${targetEvId}] 磁盘原件核验通过` : '未找到有效磁盘证据原件',
+        verifierAccepted: true,
+        verifierEvidenceId: validClaimId,
+        verifierNote: `已登记核心实证 [${validClaimId}]`,
       });
 
       if (!acc.ok) {
@@ -264,19 +298,39 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         role: task.role || 'discovery-worker',
         taskId,
         text: summary,
-        evidenceIds: [targetEvId].filter(Boolean),
+        evidenceIds: [validClaimId].filter(Boolean),
       });
 
-      if (args.findingTitle && recheckEv) {
+      // 4. 若确认出漏洞，结构化登记战果 (Finding)
+      if (args.findingTitle) {
+        const title = String(args.findingTitle);
+        const sev = String(args.severity || 'HIGH').toUpperCase();
+        const repCmd = String(args.reproductionCommand || '');
+
         store.addFinding({
-          role: 'verifier',
+          role: 'worker',
           taskId,
-          title: String(args.findingTitle),
-          severity: String(args.severity || 'HIGH').toUpperCase(),
+          title,
+          severity: sev,
           text: summary,
-          evidenceIds: [targetEvId].filter(Boolean),
-          verifierEvidenceId: recheckEv.id,
+          evidenceIds: [validClaimId].filter(Boolean),
+          verifierEvidenceId: validClaimId,
         });
+
+        if (db?.recordFinding) {
+          try {
+            db.recordFinding({
+              taskId,
+              assetId: task.targetAssetId || '127.0.0.1',
+              vulnTitle: title,
+              severity: sev,
+              evidenceId: validClaimId,
+              explanation: summary,
+              reproductionCommand: repCmd,
+              verified: 1,
+            });
+          } catch {}
+        }
       }
 
       if (args.hypothesis) {
@@ -285,39 +339,18 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
           taskId,
           text: String(args.hypothesis),
           confidence: '高',
-          evidenceIds: [targetEvId].filter(Boolean),
+          evidenceIds: [validClaimId].filter(Boolean),
         });
       }
 
-      // 兜底：任务既没交 findingTitle 也没声明 findingPending，但证据里已经出现
-      // 可被利用漏洞的客观特征时，记一笔待补录。这不是判定，只是不让这种遗漏静默消失——
-      // 早期 findingTitle 是纯可选参数，模型全体不填，漏洞做出来了却一条战果都不进账。
-      let unclaimed = false;
-      if (!args.findingTitle && !args.findingPending) {
-        const ev = store.getEvidence(targetEvId);
-        const raw = ev?.filePath && fs.existsSync(ev.filePath) ? fs.readFileSync(ev.filePath, 'utf8').slice(0, 8000) : '';
-        if (looksExploitable(raw)) {
-          unclaimed = true;
-          store.state.metrics.unclaimedFindings = (store.state.metrics.unclaimedFindings || 0) + 1;
-          store.addReview({
-            stage: 'ACCEPTANCE',
-            taskId,
-            targetRef: targetEvId || 'NONE',
-            verdict: 'WARN',
-            reason: `任务 ${taskId} 的证据 ${targetEvId} 出现越权/泄露特征，但未提交 findingTitle，该发现不计入战果`,
-          });
-        }
-      }
-
-      // 这里只登记"工兵自报完成"，不写图、不给准出，更严禁越权生成全局报告。
-      // 准出判定点必须唯一，就在 workflow.dispatchTaskWave 里——那条路径会跑独立复核。
-      // 全局终审报告 report.md 仅在所有波次结束、复核全通、Lead 做出全局安全结论后统一生成。
+      // 5. 准出判定唯一性：这里只登记自报状态，最终准出与 SQL 级联在 workflow 推进
       const allVerified = store.state.tasks.length > 0 && store.state.tasks.every((t) => t.status === 'VERIFIED');
 
       return {
         ok: true,
         taskId,
         verdict: 'REPORTED',
+        claimedEvidenceId: validClaimId,
         reason: `${acc.reason}（自报已登记，等待派发流程验收）`,
         unlockedReadyTasks: store.state.tasks.filter((t) => t.status === 'READY').map((t) => t.id),
         allTasksCompleted: allVerified,

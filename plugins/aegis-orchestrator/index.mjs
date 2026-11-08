@@ -386,6 +386,47 @@ function installAutoEvidenceCapture(ctx, runtime) {
       },
     });
 
+    // 对标 ARTEX exchanges：同步在 SQLite 中建立结构化物理证据与流量索引
+    try {
+      const db = store.graphDB;
+      if (db?.recordExchange) {
+        let httpMethod = null;
+        let httpPath = null;
+        let httpStatus = null;
+
+        const methodMatch = command.match(/\b(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\b/i) || trimmed.match(/^(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s+/i);
+        if (methodMatch) httpMethod = methodMatch[1].toUpperCase();
+
+        const urlMatch = command.match(/https?:\/\/[^\s'"`)<>;|]+/);
+        if (urlMatch) {
+          try {
+            const u = new URL(urlMatch[0]);
+            httpPath = `${u.pathname}${u.search}`;
+          } catch {}
+        } else {
+          const relMatch = command.match(/(?:GET|POST|PUT|DELETE|PATCH|HEAD)\s+(\/[^\s'"`)<>;|]*)/i);
+          if (relMatch) httpPath = relMatch[1];
+        }
+
+        const statusMatch = trimmed.match(/HTTP\/[0-9.]+\s+([0-9]{3})/i);
+        if (statusMatch) httpStatus = Number(statusMatch[1]);
+
+        db.recordExchange({
+          id: ev.id,
+          taskId,
+          role,
+          tool: exec.name,
+          command,
+          filePath: ev.relPath || ev.filePath,
+          byteSize: ev.bytes || Buffer.byteLength(trimmed, 'utf8'),
+          method: httpMethod,
+          urlPath: httpPath,
+          statusCode: httpStatus,
+          summary,
+        });
+      }
+    } catch {}
+
     // 将收录标记追加回模型回显中
     const noticeText = `\n\n[Aegis 实证库: 已自动收录为证据 ${ev.id}]`;
     const originalBlocks = decision.content || result.content || [{ type: 'text', text: trimmed }];
