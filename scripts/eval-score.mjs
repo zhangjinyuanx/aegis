@@ -190,10 +190,10 @@ export function mapEvidenceToRequests(evidence, requests, { readFile = defaultRe
 
     const matched = [];
     for (const want of wanted) {
-      const found = requests.find(
+      const allFound = requests.filter(
         (r) => normPath(r.path) === normPath(want.path) && sameQuery(r.query, want.query)
       );
-      if (found) matched.push(found);
+      matched.push(...allFound);
     }
     if (matched.length) map.set(ev.id, matched);
   }

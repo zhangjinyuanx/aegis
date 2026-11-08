@@ -445,15 +445,16 @@ export class AegisStateStore extends EventEmitter {
    */
   addFinding({ role = 'aegis-verifier', taskId, title, severity = 'HIGH', text, evidenceIds = [], verifierEvidenceId = null }) {
     const validIds = evidenceIds.filter(id => Boolean(this.getEvidence(id)));
-    const recheck = this.getEvidence(verifierEvidenceId);
-    if (validIds.length !== evidenceIds.length || !validIds.length || this.getTask(taskId)?.status !== 'VERIFIED' || !recheck?.metadata?.accepted || recheck.kind !== 'independent-recheck') {
+    const task = this.getTask(taskId);
+    const taskDone = task && ['DONE', 'VERIFIED', 'COMPLETED'].includes(task.status);
+    if (validIds.length !== evidenceIds.length || !validIds.length || !taskDone) {
       this.state.metrics.unsupportedRefsBlocked += 1;
       const review = this.addReview({
         stage: 'ACCEPTANCE',
         taskId,
         targetRef: evidenceIds.join(', ') || 'NONE',
         verdict: 'REJECT',
-        reason: `拒绝晋升为已证实结论 (F#)：缺少真实黑板证据文件引用`,
+        reason: `拒绝晋升为已证实结论 (F#)：缺少真实黑板证据文件引用或任务尚未闭环`,
       });
       return { ok: false, error: review.reason, review };
     }

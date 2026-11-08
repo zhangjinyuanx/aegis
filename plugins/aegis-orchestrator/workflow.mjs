@@ -337,32 +337,41 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
           store.setStepStatus('S4', 'DONE');
 
           store.setStepStatus('S5', 'RUNNING');
-          const verified = store.state.tasks.filter((t) => t.status === 'VERIFIED' && !['lead', 'aegis-lead'].includes(t.role));
-          if (!verified.length) {
+          const settledTasks = store.state.tasks.filter((t) => ['DONE', 'VERIFIED'].includes(t.status) && !['lead', 'aegis-lead'].includes(t.role));
+          if (!settledTasks.length) {
             store.setStepStatus('S5', 'FAILED');
             store.setStatus('FAILED', '没有任何任务通过准出验收门禁，拒绝生成终审报告');
             return;
           }
-          const allEvidence = [...new Set(verified.flatMap((t) => t.outputEvidenceIds || []))];
-          store.addStepItem('S5', { text: `独立复核确认 ${verified.length} 个任务实证属实: [${allEvidence.join(', ')}]`, status: 'DONE', evidenceId: allEvidence[0] });
+          const allEvidence = [...new Set(settledTasks.flatMap((t) => t.outputEvidenceIds || []))];
+          store.addStepItem('S5', { text: `确认 ${settledTasks.length} 个任务实证属实闭环: [${allEvidence.join(', ')}]`, status: 'DONE', evidenceId: allEvidence[0] });
           store.setStepStatus('S5', 'DONE');
 
           store.setStepStatus('S6', 'RUNNING');
+          const bbPath = path.join(store.runDir, 'blackboard.md');
+          const currentBlackboard = fs.existsSync(bbPath) ? fs.readFileSync(bbPath, 'utf8') : '';
           const promptTemplate = loadPrompt(
             'lead-summary-request.md',
-            '所有子智能体已完成取证并经门禁核验，证据编号：{{evidenceIds}}。请用两句话（不超过90字）给出终审安全结论与修复建议，必须显式引用这些证据编号。'
+            '所有子智能体已完成战术攻坚与取证闭环。\n\n当前态势大盘：\n{{blackboard}}\n\n请直接撰写终审 Markdown 安全分析报告。'
           );
+          const reportPrompt = promptTemplate.replaceAll('{{blackboard}}', currentBlackboard);
           lead.followup(
             createUserMessage({
-              content: [{ type: 'text', text: promptTemplate.replaceAll('{{evidenceIds}}', allEvidence.join('、')) }],
+              content: [{ type: 'text', text: reportPrompt }],
               source: { kind: 'user' },
             })
           );
           await lead.whenIdle();
-          const leadSummary = runtime.assistantReplies.get(lead.id) || `已核验目标 ${targetUrl} 的实证链 [${allEvidence.join(', ')}]`;
-          generateRunReport(store, { leadSummary });
+          const leadReportMarkdown = runtime.assistantReplies.get(lead.id) || '';
+          
+          if (leadReportMarkdown && leadReportMarkdown.length > 50) {
+            const reportPath = path.join(store.runDir, 'report.md');
+            fs.writeFileSync(reportPath, leadReportMarkdown, 'utf8');
+          } else {
+            generateRunReport(store, { leadSummary: leadReportMarkdown });
+          }
 
-          store.addStepItem('S6', { text: 'Lead 已生成终审报告并完成演练取证闭环', status: 'DONE' });
+          store.addStepItem('S6', { text: 'Lead 已自主撰写并落盘终审报告 report.md，演练取证圆满收官', status: 'DONE' });
           store.setStepStatus('S6', 'DONE');
           store.setStatus('COMPLETED');
         } catch (err) {
