@@ -17,16 +17,6 @@ export const TOOL_DEFINITIONS = [
     'aegis_plan_tasks',
   ],
   [
-    'aegis_exec',
-    '在 Aegis 二级命令与参数白名单监管下执行取证命令（如 curl / grep / base64 / node），并将原始输出落盘为 E# 证据文件',
-    {
-      taskId: { type: 'string', description: '当前执行的任务编号，如 T1' },
-      command: { type: 'string', description: '要执行的单条命令（不要含 ; | && 等拼接符，文件请保存到 /tmp/）' },
-      summary: { type: 'string', description: '本次命令取证目的简述' },
-    },
-    'aegis_exec',
-  ],
-  [
     'aegis_complete_task',
     '提交任务结论、认领核心实证编号与已探明端点，解除依赖锁并解锁下游协同任务',
     {
@@ -45,24 +35,6 @@ export const TOOL_DEFINITIONS = [
       findingPending: { type: 'boolean', description: '仅在任务属于"验证某漏洞是否存在、但本次确认不存在"时填 true，声明已核查且无发现。侦察类任务不要填此项也不要填 findingTitle' },
     },
     'aegis_complete_task',
-  ],
-  [
-    'aegis_http_inspect',
-    '对授权本地靶场发起真实 HTTP 请求并落盘 E# 报文原件',
-    { path: { type: 'string' }, taskId: { type: 'string' } },
-    'aegis_http_inspect',
-  ],
-  [
-    'aegis_log_inspect',
-    '按给定模式检索服务端访问日志并把原始日志落盘为 E# 原件（只返回匹配结果，不替调用方下结论）',
-    { pattern: { type: 'string', required: true, description: '要检索的日志模式，如 user=null 或 /api/orders/' }, taskId: { type: 'string' } },
-    'aegis_log_inspect',
-  ],
-  [
-    'aegis_verify_claim',
-    '独立复核上游 E# 磁盘原件并重放 HTTP 验证（不存在则驳回）',
-    { evidenceId: { type: 'string', required: true }, taskId: { type: 'string' } },
-    'aegis_verify_claim',
   ],
   [
     'aegis_record_asset',

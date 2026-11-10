@@ -1,0 +1,4 @@
+FUZZ,url,redirectlocation,position,status_code,content_length,content_words,content_lines,content_type,duration,resultfile,Ffufhash
+,http://127.0.0.1:46277/,,1,200,65,3,1,text/html; charset=utf-8,943.355µs,,1
+health,http://127.0.0.1:46277/health,,1881,200,71,10,5,application/json,1.580588ms,,759
+index.html,http://127.0.0.1:46277/index.html,,2020,200,65,3,1,text/html; charset=utf-8,793.276µs,,7e4

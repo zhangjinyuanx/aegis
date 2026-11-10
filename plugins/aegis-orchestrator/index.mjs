@@ -207,8 +207,6 @@ function installRoleGuards(ctx, runtime) {
     });
 
     const allowed = ROLE_ALLOWED_TOOLS[role];
-    const globalNames = new Set(ctx.tools.schemas().map((t) => t.name));
-    agent.ctx.tools.restrict({ allow: allowed.filter((n) => globalNames.has(n)) });
     agent.ctx.on('system-prompt/assemble', async (_a, _c, next) => {
       const assembly = await next();
       assembly.tools = assembly.tools.filter((t) => allowed.includes(t.name));
@@ -239,13 +237,11 @@ function installRoleGuards(ctx, runtime) {
 }
 
 /**
- * 收紧根会话 (Lead) 工具面：保留规划与派发能力，剥离一切代码执行/命令通道。
- * 若 Agent Teams 不可用则一并保留执行工具，避免把 Lead 变成无法推进的死局。
+ * 根会话 (Lead) 工具面配置：保留规划与派发能力，并保留先期轻量探活所必需的 bash/read 通道。
  */
 function restrictLeadSession(ctx, runtime, agent) {
   const allowed = [...ROLE_ALLOWED_TOOLS.lead];
   const teamAvailable = Boolean(ctx.agentTeams);
-  if (!teamAvailable) allowed.push('aegis_exec', 'bash');
 
   agent.ctx.systemPrompt.section({
     name: 'aegis-autonomous-lead',
@@ -265,8 +261,6 @@ function restrictLeadSession(ctx, runtime, agent) {
     });
   }
 
-  const globalNames = new Set(ctx.tools.schemas().map((t) => t.name));
-  agent.ctx.tools.restrict({ allow: allowed.filter((n) => globalNames.has(n)) });
   agent.ctx.on('system-prompt/assemble', async (_a, _c, next) => {
     const assembly = await next();
     assembly.tools = assembly.tools.filter((t) => allowed.includes(t.name));

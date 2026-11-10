@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { spawnLabTarget } from './fixtures/spawn-lab.mjs';
 import { createToolHandlers } from '../plugins/aegis-orchestrator/tools/handlers.mjs';
 import { createRuntimeActions } from '../plugins/aegis-orchestrator/workflow.mjs';
@@ -51,12 +52,23 @@ test('End-to-end: agents must find the lab holes over real HTTP, and fakes are r
   assert.equal(plan.ok, true);
   assert.deepEqual(plan.ready, ['T1']);
 
+  // 测试辅助：模拟工兵在 bash 中运行真实网络命令并由系统落盘为实证原件
+  const execAndRecord = (taskId, command, summary) => {
+    const stdout = execFileSync('bash', ['-c', command], { encoding: 'utf8' });
+    const ev = runtime.store.recordToolEvidence({
+      role: 'worker',
+      taskId,
+      tool: 'bash',
+      kind: 'tool-output',
+      summary,
+      rawContent: `Command: ${command}\n\n${stdout}`,
+      ext: 'log',
+    });
+    return { ok: true, evidenceId: ev.id, output: stdout };
+  };
+
   // ── T1：真实探测服务 ──
-  const probe = await h.aegis_exec({
-    taskId: 'T1',
-    command: 'curl -s -i ' + lab.targetUrl + '/health',
-    summary: '探测 /health 服务指纹',
-  });
+  const probe = execAndRecord('T1', 'curl -s -i ' + lab.targetUrl + '/health', '探测 /health 服务指纹');
   assert.equal(probe.ok, true, JSON.stringify(probe));
   assert.match(probe.output, /aegis-lab-target/, '靶场头部必须真实回显');
   const healthEv = runtime.store.getEvidence(probe.evidenceId);
@@ -84,11 +96,7 @@ test('End-to-end: agents must find the lab holes over real HTTP, and fakes are r
   assert.equal(runtime.store.getTask('T2').status, 'READY', 'T1 闭环后 T2 必须由图解锁');
 
   // ── T2：真实打 IDOR ──
-  const idor = await h.aegis_exec({
-    taskId: 'T2',
-    command: 'curl -s -i ' + lab.targetUrl + '/api/records/7',
-    summary: '读取 record 7 验证越权',
-  });
+  const idor = execAndRecord('T2', 'curl -s -i ' + lab.targetUrl + '/api/records/7', '读取 record 7 验证越权');
   assert.equal(idor.ok, true, JSON.stringify(idor));
   assert.match(idor.output, /x-auth-checked: false/i, '必须观察到真实响应头');
   assert.match(idor.output, /user7@lab\.local/, '必须真实读到他人记录');
@@ -107,11 +115,7 @@ test('End-to-end: agents must find the lab holes over real HTTP, and fakes are r
   assert.equal(runtime.store.getTask('T3').status, 'READY');
 
   // ── T3：真实打路径穿越 ──
-  const trav = await h.aegis_exec({
-    taskId: 'T3',
-    command: 'curl -s ' + lab.targetUrl + '/static?file=../../' + 'x/aegis-lab-secret',
-    summary: '路径穿越读取敏感文件',
-  });
+  const trav = execAndRecord('T3', 'curl -s ' + lab.targetUrl + '/static?file=../../' + 'x/aegis-lab-secret', '路径穿越读取敏感文件');
   assert.equal(trav.ok, true, JSON.stringify(trav));
   assert.match(trav.output, /LAB-ONLY-FAKE-CREDENTIAL/, '必须真实回显穿越读到的内容');
 

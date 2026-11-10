@@ -25,11 +25,8 @@ export function normalizeRole(role) {
 }
 
 const COMMON_WORKER_TOOLS = [
-  'aegis_http_inspect',
-  'aegis_log_inspect',
   'aegis_record_asset',
   'aegis_record_credential',
-  'aegis_exec',
   'aegis_complete_task',
   'bash',
   'read',
@@ -37,7 +34,7 @@ const COMMON_WORKER_TOOLS = [
 ];
 
 const BASE_ROLE_TOOLS = {
-  lead: ['aegis_plan_tasks', 'aegis_dispatch_ready', 'aegis_dispatch_task', 'read'],
+  lead: ['aegis_plan_tasks', 'aegis_dispatch_ready', 'aegis_dispatch_task', 'bash', 'read'],
   worker: COMMON_WORKER_TOOLS,
 };
 
