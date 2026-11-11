@@ -4,7 +4,7 @@
 export const TOOL_DEFINITIONS = [
   [
     'aegis_plan_tasks',
-    '根据用户的自然语言安全任务目标，动态拆解任务依赖图 (T1..Tn) 并通过 Aegis 准入门禁审查',
+    '根据用户的自然语言安全任务目标，动态拆解任务依赖图 (T1..Tn) 并自动派发就绪工兵开始执行',
     {
       targetUrl: { type: 'string', description: '从用户自然语言中提取的目标地址（形如 http://<host>:<port>）' },
       goalSummary: { type: 'string', description: '自然语言任务目标简述' },
@@ -12,7 +12,7 @@ export const TOOL_DEFINITIONS = [
         type: 'string',
         description: 'JSON 数组字符串，每项格式为 {"id":"T1","title":"任务标题","role":"worker","dependsOn":[],"guidance":"战术指引"}',
       },
-      autoDispatch: { type: 'boolean', description: '可选：规划完成后是否立即自动派发首波就绪 (READY) 工兵，默认 false' },
+      autoDispatch: { type: 'boolean', description: '可选：是否自动派发就绪工兵，默认 true（规划即执行）' },
     },
     'aegis_plan_tasks',
   ],
@@ -61,14 +61,6 @@ export const TOOL_DEFINITIONS = [
       usableOn: { type: 'string', description: '推荐利用的目标服务或端口，如 3306, ssh, sudo' },
     },
     'aegis_record_credential',
-  ],
-  [
-    'aegis_dispatch_ready',
-    '将任务依赖图中当前所有就绪 (READY) 的任务派发给真实 Worker 工兵子智能体执行，并在其提交 E# 实证后自动推进双图与验收门禁',
-    {
-      maxTasks: { type: 'number', description: '可选：本次最多派发的就绪任务数，默认全部就绪任务' },
-    },
-    'aegis_dispatch_ready',
   ],
   [
     'aegis_dispatch_task',

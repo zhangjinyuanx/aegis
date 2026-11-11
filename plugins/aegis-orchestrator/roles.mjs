@@ -34,7 +34,7 @@ const COMMON_WORKER_TOOLS = [
 ];
 
 const BASE_ROLE_TOOLS = {
-  lead: ['aegis_plan_tasks', 'aegis_dispatch_ready', 'aegis_dispatch_task', 'bash', 'read'],
+  lead: ['aegis_plan_tasks', 'aegis_dispatch_task', 'bash', 'read'],
   worker: COMMON_WORKER_TOOLS,
 };
 

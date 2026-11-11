@@ -26,7 +26,7 @@
 ```bash
 # 1. 查找空闲 loop 设备并关联目标文件
 LOOP_DEV=$(sudo losetup -f)
-sudo losetup "$LOOP_DEV" /path/to/mulder.fbi
+sudo losetup "$LOOP_DEV" /path/to/<CONTAINER_FILE>
 
 # 2. 映射 TrueCrypt 隐藏卷 (根据提示输入已知口令)
 echo "<PASSWORD>" | sudo cryptsetup open --type tcrypt --tcrypt-hidden "$LOOP_DEV" aegis_tcrypt_vol
@@ -45,14 +45,14 @@ sudo losetup -d "$LOOP_DEV"
 
 #### 方案 B：使用 `tcplay` 挂载
 ```bash
-sudo tcplay -m aegis_vol -d /path/to/mulder.fbi -e
+sudo tcplay -m aegis_vol -d /path/to/<CONTAINER_FILE> -e
 # 输入密码后挂载
 sudo mount /dev/mapper/aegis_vol /mnt/aegis_vol
 ```
 
 #### 方案 C：使用 `veracrypt` 命令行
 ```bash
-veracrypt -t --text --non-interactive -p "<PASSWORD>" --protect-hidden=no /path/to/mulder.fbi /mnt/aegis_vol
+veracrypt -t --text --non-interactive -p "<PASSWORD>" --protect-hidden=no /path/to/<CONTAINER_FILE> /mnt/aegis_vol
 ```
 
 ### 1.3 成功判据 (Oracle)
@@ -102,43 +102,5 @@ steghide extract -sf /path/to/image.jpg -p "<PASSWORD>"
 
 # Zsteg 提取 (针对 PNG / BMP LSB 隐写)
 zsteg -a /path/to/image.png
-```
-
----
-
-<a id="python-decrypt"></a>
-## 4. 无特权环境下的 Python 离线容器卷头验证
-
-当运行在 Docker / 容器环境且没有 root 挂载权限时，可使用 Python 直接验证 TrueCrypt 隐藏卷头（偏移 65536）并提取明文：
-
-```python
-"""
-TrueCrypt Hidden Volume Header Verifier (Python 3)
-验证偏移 65536 处的 512 字节卷头是否匹配口令
-"""
-import hashlib
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-
-def verify_tc_header(file_path, password):
-    with open(file_path, 'rb') as f:
-        f.seek(65536)  # TrueCrypt 隐藏卷头标准偏移
-        header_data = f.read(512)
-    
-    salt = header_data[:64]
-    encrypted_body = header_data[64:]
-    
-    # TrueCrypt 默认 KDF: PBKDF2-HMAC-RIPEMD160, 1000 次迭代, 派生 64 字节密钥 (AES-XTS 需要 2x256-bit)
-    key_material = hashlib.pbkdf2_hmac('ripemd160', password.encode('utf-8'), salt, 1000, 64)
-    key1, key2 = key_material[:32], key_material[32:]
-    
-    cipher = Cipher(algorithms.AES(key1), modes.XTS(key2))
-    decryptor = cipher.decryptor()
-    decrypted = decryptor.update(encrypted_body) + decryptor.finalize()
-    
-    # 成功判据: TrueCrypt 卷头以 ASCII 'TRUE' (0x54 0x52 0x55 0x45) 标识
-    if decrypted.startswith(b'TRUE'):
-        print("[+] 成功验证: 该文件为合法 TrueCrypt 隐藏卷！")
-        return True
-    return False
 ```
 

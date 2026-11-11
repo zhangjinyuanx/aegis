@@ -8,7 +8,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { AegisStateStore } from '../../src/state/store.mjs';
-import { readJsonBody, sendJson } from '../aegis-access-control/index.mjs';
+
+async function readJsonBody(req) {
+  let body = '';
+  for await (const chunk of req) body += chunk;
+  return body ? JSON.parse(body) : {};
+}
+
+function sendJson(res, data, statusCode = 200) {
+  res.writeHead(statusCode, {
+    'content-type': 'application/json; charset=utf-8',
+    'access-control-allow-origin': '*',
+  });
+  res.end(JSON.stringify(data));
+}
 
 export const name = 'aegis-console-host';
 export const inject = ['webServer'];
@@ -120,14 +133,6 @@ export function apply(ctx) {
 
           if (action === 'start_workflow') {
             const result = await actions.startWorkflow(body.goal);
-            return sendJson(res, result);
-          }
-          if (action === 'test_access_control') {
-            const result = await actions.testAccessControl(body.command);
-            return sendJson(res, result);
-          }
-          if (action === 'update_access_policy') {
-            const result = await actions.updateAccessPolicy(body.policy || {});
             return sendJson(res, result);
           }
           if (action === 'steer_task') {

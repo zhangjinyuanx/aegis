@@ -7,7 +7,6 @@
   "main": "./index.mjs",
   "exports": {
     ".": "./index.mjs",
-    "./client": "./client.js",
     "./tools": "./tools/index.mjs",
     "./tools/*": "./tools/*.mjs",
     "./workflow": "./workflow.mjs",
@@ -18,7 +17,6 @@
   },
   "files": [
     "index.mjs",
-    "client.js",
     "tools",
     "workflow.mjs",
     "roles.mjs",
@@ -30,12 +28,6 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "inject": [
-        "@deepseek-ai/dsh-client-ui-primitives"
-      ],
-      "platform": "web"
     }
   }
 }

@@ -8,7 +8,6 @@ import { spawnLabTarget } from './fixtures/spawn-lab.mjs';
 import { createToolHandlers } from '../plugins/aegis-orchestrator/tools/handlers.mjs';
 import { createRuntimeActions } from '../plugins/aegis-orchestrator/workflow.mjs';
 import { verifyAcceptance } from '../src/core/gates.mjs';
-import { DEFAULT_ACCESS_POLICY } from '../plugins/aegis-access-control/index.mjs';
 
 function mockCtx() {
   return { agents: { create: async () => ({ agent: { id: 'lead', whenIdle: async () => {} } }) }, get: () => null };
@@ -26,19 +25,12 @@ test('End-to-end: agents must find the lab holes over real HTTP, and fakes are r
     acceptedTaskIds: new Set(),
     assistantReplies: new Map(),
     toolHandlers: {},
-    accessPolicy: { ...DEFAULT_ACCESS_POLICY, enabled: true, commandRules: JSON.parse(JSON.stringify(DEFAULT_ACCESS_POLICY.commandRules || {})) },
   };
   runtime.recordAccessAudit = () => {};
   const actions = createRuntimeActions(mockCtx(), runtime, { AEGIS_ROOT: tmpRoot });
   runtime.actions = actions;
   const h = createToolHandlers(runtime, { AEGIS_ROOT: tmpRoot });
   Object.assign(runtime.toolHandlers, h);
-
-  // 放行本次临时端口的靶场
-  for (const rule of Object.values(runtime.accessPolicy.commandRules || {})) {
-    if (Array.isArray(rule.allowedArgs)) rule.allowedArgs.push(lab.targetUrl, lab.targetUrl + '/*');
-  }
-  runtime.accessPolicy.allowLocalTargets = true;
 
   const plan = await h.aegis_plan_tasks({
     targetUrl: lab.targetUrl,

@@ -12,6 +12,7 @@ function createMockHarnessContext() {
   let taskSeq = 0;
 
   return {
+    tasks,
     agents: {
       create: async ({ sessionId }) => {
         const agent = {
@@ -157,6 +158,7 @@ test('Dynamic Workflow: Mock lab execution with SQLite dual-graph and blackboard
   for (const t of tasksInDb) {
     assert.equal(t.status, 'DONE', `任务 ${t.id} 应当最终闭环为 DONE`);
   }
+  assert.equal(mockCtx.tasks.size, 3, 'Harness 任务板的任务数量必须精准与双图任务一致 (3 个)，按需挂载不得重复创建');
 
   // 验证 blackboard.md 和 graph.db 实体
   const bbPath = path.join(store.runDir, 'blackboard.md');

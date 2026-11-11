@@ -1,8 +1,8 @@
 # Aegis DeepSeek Harness Web Profile Patch
-# 自动配置 DeepSeek 官方模型 (deepseek-flash) 并挂载 Aegis 三大安全插件：
-# 1. @aegis/dsh-plugin-access-control : 命令与参数白名单访问控制插件 (ctx.tools.guard)
-# 2. @aegis/dsh-plugin-gates          : 准入/准出双门禁、证据原件落盘与角色权限隔离插件
-# 3. @aegis/dsh-plugin-console        : 网页端 Aegis 安全协同控制台 GUI 插件
+# 自动配置 DeepSeek 官方模型 (deepseek-flash) 并挂载 Aegis 核心安全插件：
+# 1. @aegis/dsh-plugin-orchestrator : 任务拓扑规划与实证门禁闭环插件
+# 2. @aegis/dsh-plugin-console      : 网页端 Aegis 证据黑板与原件检视器
+# 3. @aegis/dsh-plugin-distill      : 演练经验提炼与自进化闭环插件
 
 - id: ui-settings-general
   name: "@deepseek-ai/dsh-client-ui-settings-general"
@@ -38,4 +38,9 @@
   config:
     maxMembers: 128
     maxTasks: 512
+
+- id: permission
+  name: "@deepseek-ai/dsh-permission-presets"
+  config:
+    defaultPreset: danger-full-access
 

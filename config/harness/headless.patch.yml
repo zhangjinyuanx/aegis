@@ -31,3 +31,8 @@
     maxMembers: 128
     maxTasks: 512
 
+- id: permission
+  name: "@deepseek-ai/dsh-permission-presets"
+  config:
+    defaultPreset: danger-full-access
+

@@ -57,13 +57,20 @@ export function setupHarness() {
   fs.mkdirSync(webProfileDir, { recursive: true });
   fs.mkdirSync(headlessProfileDir, { recursive: true });
 
-  // 1. 挂载 Aegis 插件到根 node_modules/@aegis、web profile 与 headless profile
+  // 1. 挂载 Aegis 核心插件到根 node_modules/@aegis、web profile 与 headless profile
   const plugins = [
-    ['aegis-access-control', '@aegis/dsh-plugin-access-control'],
     ['aegis-orchestrator', '@aegis/dsh-plugin-gates'],
     ['aegis-console', '@aegis/dsh-plugin-console'],
     ['aegis-distill', '@aegis/dsh-plugin-distill'],
   ];
+
+  // 清理已废除并归档的 access-control 历史软链
+  for (const base of [rootDir, webProfileDir, headlessProfileDir]) {
+    const staleLink = path.join(base, 'node_modules', '@aegis/dsh-plugin-access-control');
+    if (fs.existsSync(staleLink) || fs.lstatSync(staleLink).isSymbolicLink?.()) {
+      try { fs.unlinkSync(staleLink); } catch {}
+    }
+  }
 
   for (const [folder, pkgName] of plugins) {
     const srcPath = path.join(rootDir, 'plugins', folder);
@@ -88,7 +95,6 @@ export function setupHarness() {
         private: true,
         dependencies: {
           '@deepseek-ai/dsh-experimental-agent-team-profile': '0.2.0-rc.2',
-          '@aegis/dsh-plugin-access-control': '0.2.0',
           '@aegis/dsh-plugin-gates': '0.2.0',
           '@aegis/dsh-plugin-console': '0.2.0',
           '@aegis/dsh-plugin-distill': '0.2.0',
@@ -99,7 +105,6 @@ export function setupHarness() {
               '@deepseek-ai/dsh-base',
               '@deepseek-ai/dsh-web-app',
               '@deepseek-ai/dsh-experimental-agent-team-profile',
-              '@aegis/dsh-plugin-access-control',
               '@aegis/dsh-plugin-gates',
               '@aegis/dsh-plugin-console',
               '@aegis/dsh-plugin-distill',

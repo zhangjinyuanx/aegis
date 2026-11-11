@@ -10,7 +10,8 @@ description: 网络资产发现、开放端口探测与服务指纹识别。当�
 ## 1. 作业流程
 
 1. **快速端口发现 (Fast Discovery Pass)**
-   - 使用 `-n`（跳过反向 DNS）与 `--open`，限定 `--top-ports 100` 与 `--host-timeout` 快速排查存活端口。
+   - 使用 `-n`（跳过反向 DNS）与 `--open`，优先使用 `--top-ports 1000` 快速排查常用业务与服务端口；
+   - 若未发现关键业务或目标为离散非标端口服务，可使用带限速的全端口扫描（`-p- --min-rate 1000 -T4`）。
 2. **服务深度枚举 (Enrichment Pass)**
    - 针对开放端口执行 `-sV`（版本探测），严格限制 `--script-timeout 30s`。
 3. **Web 端点探测 (Endpoint Fuzzing)**
@@ -27,5 +28,5 @@ description: 网络资产发现、开放端口探测与服务指纹识别。当�
 | 组件已知漏洞匹配 | [references/playbooks.md#searchsploit-offline](./references/playbooks.md#searchsploit-offline) | 本地离线秒级检索 PoC |
 
 ## 3. 作业红线
-- 严禁全量全端口（`-p-`）泛洪扫描；
+- 严禁无速率控制的盲目全端口泛洪扫描（探测全端口时必须带 `--min-rate 1000`）；
 - 目标必须在白名单授权范围内。

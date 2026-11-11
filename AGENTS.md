@@ -8,7 +8,8 @@
 
 Aegis 现已全面统一基于 **DeepSeek Harness (`@deepseek-ai/dsh`)** 插件化体系运行：
 1. **主架构载体（`plugins/`）**：
-   - 包含 `@aegis/dsh-plugin-orchestrator`（拓扑调度、门禁与提示词）、`@aegis/dsh-plugin-access-control`（二级白名单与防自篡改）、`@aegis/dsh-plugin-distill`（ExpeL 知识提炼）及 `@aegis/dsh-plugin-console`（网页可视化控制台）。
+   - 包含 `@aegis/dsh-plugin-orchestrator`（拓扑调度、双图与物理门禁）、`@aegis/dsh-plugin-distill`（ExpeL 知识提炼）及 `@aegis/dsh-plugin-console`（证据黑板检视器）。
+   - 注：命令访问控制插件已移至 `docs/legacy/plugins/aegis-access-control/` 归档，不再挂载至主流程（详见其归档说明）。
    - 入口命令为 `npm start`（或 `npm run web`）、`npm test`。
 2. **底层共享核心（`src/`）与技能库（`skills/`）**：
    - `src/state/`（SQLite 双图与黑板状态机）、`src/core/`（门禁断言与 ExpeL 提炼算法）、`skills/`（渐进式暴露安全战术手册）作为底层共享支持库，由插件与测试直接调用。
@@ -31,7 +32,7 @@ Aegis 现已全面统一基于 **DeepSeek Harness (`@deepseek-ai/dsh`)** 插件�
    - 写代码和写文档时，尽量删繁就简，坚决剔除虚饰、冗余学术包装与过度设计；
    - 牢牢把握「离了就不能运转的核心逻辑」，确保每一行代码、每一个测试和每一条文档都有硬性且唯一的工程价值。
 5. **保证自动化测试套件通过（`npm test`）**：
-   - 任何改动后必须运行 `npm test`（当前 27/27 项通过），确保双图调度、访问控制、知识提炼与门禁链条健康。
+   - 任何改动后必须运行 `npm test`（当前 33/33 项通过），确保双图调度、知识提炼与门禁链条健康。
 6. **鼓励联网查资料与调研业界成熟方案**：
    - 遇到技术方案选型、靶场规划、工具规范或开源实现不确定时，鼓励主动联网搜索并深入查阅业界前沿项目源码（如 GitHub 开源实现与权威技术标准），杜绝闭门造车或主观臆想；
    - 查证到的结论必须实事求是，有确凿的开源仓库、官方文档或真实代码作为支撑。

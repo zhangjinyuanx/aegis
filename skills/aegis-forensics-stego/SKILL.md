@@ -14,7 +14,7 @@ flowchart TD
     File["可疑目标文件"] --> S1["① 魔数与结构校验 (file / xxd / exiftool)"]
     S1 --> S2["② 异常间隙与熵探测 (binwalk / MP4 atom / PNG chunk)"]
     S2 --> S3["③ 经典隐写与容器归类 (Stego / Archive / Encrypted Volume)"]
-    S3 --> S4["④ 标准化解密与内容提取 (tcplay / cryptsetup / 7z / python)"]
+    S3 --> S4["④ 标准化解密与内容提取 (cryptsetup / tcplay / 7z)"]
 ```
 
 1. **魔数与结构校验 (File Signature & Metadata)**
@@ -39,7 +39,6 @@ flowchart TD
 | MP4/视频内嵌加密卷 | [references/playbooks.md#mp4-tcsteg](./references/playbooks.md#mp4-tcsteg) | tcsteg/TrueCrypt 隐藏卷特征与命令行挂载 |
 | 容器归档与自动分离 | [references/playbooks.md#carving](./references/playbooks.md#carving) | binwalk / foremost / 7z 免 root 提取 |
 | 经典图像与音频隐写 | [references/playbooks.md#classic-stego](./references/playbooks.md#classic-stego) | steghide / zsteg / 元数据编码多层解码 |
-| Python 离线容器解密 | [references/playbooks.md#python-decrypt](./references/playbooks.md#python-decrypt) | 无特权环境下的标准容器扇区解析 |
 
 ## 3. 作业红线 (Anti-Rabbit-Hole Guardrails)
 - **严禁对空文件开展盲目分析**：取证解密前必须核对真实文件体积，若文件因下载挂起为 0 字节，严禁对其空转执行隐写、挂载或雕刻命令；

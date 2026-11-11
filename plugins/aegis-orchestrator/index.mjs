@@ -14,7 +14,6 @@ import { fileURLToPath } from 'node:url';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { AegisStateStore } from '../../src/state/store.mjs';
 import { TaskMonitor } from '../../src/core/monitor.mjs';
-import { DEFAULT_ACCESS_POLICY } from '../aegis-access-control/index.mjs';
 
 import { TOOL_DEFINITIONS, createToolHandlers } from './tools/index.mjs';
 import { createRuntimeActions } from './workflow.mjs';
@@ -79,8 +78,6 @@ function initRuntimeSyncState(ctx, runtime) {
   runtime.agentRoles ??= new Map();
   runtime.agentTasks ??= new Map();
   runtime.acceptedTaskIds ??= new Set();
-  runtime.accessPolicy ??= { ...DEFAULT_ACCESS_POLICY };
-  runtime.accessAuditLog ??= [];
 
   // 这里**不在启动时建 run 目录**。
   //
@@ -270,12 +267,9 @@ function restrictLeadSession(ctx, runtime, agent) {
   agent.ctx.tools.guard((exec) => {
     if (!allowed.includes(exec.name)) {
       const hint = teamAvailable
-        ? 'Lead 只能通过 aegis_plan_tasks 规划双图并用 aegis_dispatch_ready 派发工兵。'
+        ? 'Lead 只能通过 aegis_plan_tasks 规划并自动推进工兵执行。'
         : 'Lead 当前无可用执行通道。';
       return `AEGIS_LEAD_DENIED: 主控会话无权调用工具 ${exec.name}。${hint}`;
-    }
-    if (teamAvailable && exec.name === 'aegis_dispatch_ready' && !(runtime.store?.state?.tasks || []).length) {
-      return 'AEGIS_PLAN_REQUIRED: 调用 aegis_dispatch_ready 前必须先由 aegis_plan_tasks 建立任务依赖图。';
     }
     return undefined;
   });

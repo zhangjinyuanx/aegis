@@ -14,7 +14,7 @@
 ### 探测与分析模式
 ```bash
 # 1. 提取针对特定敏感路径的访问日志并过滤 200 状态
-cat "<LOG_FILE>" | grep -E "/api/orders/" | grep " 200 " | head -n 20
+cat "<LOG_FILE>" | grep -E "(/api/|/admin/|<SENSITIVE_PATH>)" | grep " 200 " | head -n 20
 
 # 2. 统计访问频次最高的客户端
 cat "<LOG_FILE>" | awk '{print $1}' | sort | uniq -c | sort -nr | head -n 5

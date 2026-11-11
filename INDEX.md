@@ -9,13 +9,13 @@
 | 如果你的任务是... | 直接打开以下文件 | 对应职责说明 |
 |:---|:---|:---|
 | **修改/优化智能体提示词** | [worker.md](plugins/aegis-orchestrator/prompts/roles/worker.md)<br>[worker-wrapup.md](plugins/aegis-orchestrator/prompts/roles/worker-wrapup.md)<br>[lead.md](plugins/aegis-orchestrator/prompts/lead.md)<br>[verifier.md](plugins/aegis-orchestrator/prompts/roles/verifier.md)<br>[lead-summary-request.md](plugins/aegis-orchestrator/prompts/lead-summary-request.md) | 工兵攻坚心法、置信度分层、超时收尾兜底指令 (settleWrapUpPrompt)、Lead 战术规划、独立复核员、终审摘要提示词 |
-| **调整命令与参数白名单安全策略** | [plugins/aegis-access-control/index.mjs](plugins/aegis-access-control/index.mjs)<br>[access-policy.md](plugins/aegis-access-control/prompts/access-policy.md) | 工具/命令级控制、按工具开启的参数白名单、防自篡改路径保护与策略提示词（**当前默认停用/旁路放行**，按需开启） |
-| **调整任务调度流程与双图状态机** | [plugins/aegis-orchestrator/workflow.mjs](plugins/aegis-orchestrator/workflow.mjs)<br>[plugins/aegis-orchestrator/tools/handlers.mjs](plugins/aegis-orchestrator/tools/handlers.mjs)<br>[src/state/db.mjs](src/state/db.mjs)<br>[src/state/store.mjs](src/state/store.mjs) | 唯一调度心脏 `dispatchTaskWave`（只派发图中的 `READY` 节点）、`aegis_plan_tasks`/`aegis_dispatch_ready` 作战接口、SQLite 依赖级联解算、`syncAllTasksFromGraph` 图→内存回读 |
+| **调整命令与参数访问控制策略** | [docs/legacy/plugins/aegis-access-control/](docs/legacy/plugins/aegis-access-control/) | 【已归档至 Legacy】说明：白名单易致工兵阻塞、黑名单无法穷尽变异、参数两面性无法静态区分，已从主线卸除 |
+| **调整任务调度流程与双图状态机** | [plugins/aegis-orchestrator/workflow.mjs](plugins/aegis-orchestrator/workflow.mjs)<br>[plugins/aegis-orchestrator/tools/handlers.mjs](plugins/aegis-orchestrator/tools/handlers.mjs)<br>[src/state/db.mjs](src/state/db.mjs)<br>[src/state/store.mjs](src/state/store.mjs)<br>[docs/designs/15-Lead主控智能体决策树与状态流转全景规约.md](docs/designs/15-Lead主控智能体决策树与状态流转全景规约.md)<br>[docs/designs/16-废除僵尸派发接口与收敛主控统一作战入口实施方案.md](docs/designs/16-废除僵尸派发接口与收敛主控统一作战入口实施方案.md)<br>[docs/designs/17-基于原生Mailbox信箱的工兵异步汇报与主控事件唤醒实施方案.md](docs/designs/17-基于原生Mailbox信箱的工兵异步汇报与主控事件唤醒实施方案.md) | 唯一调度心脏 `dispatchTaskWave`（只派发图中的 `READY` 节点）、`aegis_plan_tasks` 规划即自动派发作战接口、废除僵尸接口 `aegis_dispatch_ready`、基于原生 `Mailbox` 信箱异步汇报与事件唤醒架构、SQLite 依赖级联解算、`syncAllTasksFromGraph` 图→内存回读、决策流程树与状态流转矩阵规约 |
 | **修改准入审查与准出验收门禁** | [src/core/gates.mjs](src/core/gates.mjs)<br>[plugins/aegis-orchestrator/index.mjs](plugins/aegis-orchestrator/index.mjs)<br>[plugins/aegis-orchestrator/roles.mjs](plugins/aegis-orchestrator/roles.mjs) | 依赖就绪准入门禁 (`verifyAdmission`)、带证据 `[E#]` 准出验收门禁 (`verifyAcceptance`)、根会话工具面收紧 `restrictLeadSession`（Lead 无执行工具，只能建图+派兵） |
 | **调整演练经验提炼与自进化 (ExpeL)** | [src/core/distill.mjs](src/core/distill.mjs)<br>[plugins/aegis-distill/index.mjs](plugins/aegis-distill/index.mjs)<br>[distill.md](plugins/aegis-distill/prompts/distill.md) | 真实 PoC/Oracle 提炼核心算法、ExpeL 状态机（ADD/AGREE/EDIT）、演练触发钩子与提示词 |
 | **查阅/扩充安全战术手册 (Skills)** | [skills/aegis-web-inspect/](skills/aegis-web-inspect/)<br>[skills/aegis-recon/](skills/aegis-recon/)<br>[skills/aegis-log-review/](skills/aegis-log-review/)<br>[skills/aegis-api-recon/](skills/aegis-api-recon/)<br>[skills/aegis-forensics-stego/](skills/aegis-forensics-stego/) | 渐进式暴露的战术规范（`SKILL.md`）与沉淀的实战利用手册（`references/playbooks.md`） |
-| **修改控制台前端界面与状态展示** | [plugins/aegis-console/client.js](plugins/aegis-console/client.js)<br>[plugins/aegis-access-control/client.js](plugins/aegis-access-control/client.js) | Harness 网页端独立嵌入的控制台视图、白名单安全配置弹窗与审计面板 |
-| **执行或补充自动化测试套件** | [tests/lab-target-e2e.test.mjs](tests/lab-target-e2e.test.mjs)<br>[tests/fixtures/lab-server.mjs](tests/fixtures/lab-server.mjs)<br>[tests/root-session-plan.test.mjs](tests/root-session-plan.test.mjs)<br>[tests/dynamic-workflow.test.mjs](tests/dynamic-workflow.test.mjs)<br>[tests/access-control.test.mjs](tests/access-control.test.mjs)<br>[tests/distill.test.mjs](tests/distill.test.mjs)<br>[tests/graph-db.test.mjs](tests/graph-db.test.mjs) | 端到端工作流演练测试、访问控制单测、知识提炼单测、SQLite 双图单测 |
+| **修改控制台前端界面与状态展示** | [plugins/aegis-console/client.js](plugins/aegis-console/client.js) | Harness 网页端独立嵌入的证据黑板与原件检视器弹窗（任务状态已统一归口右侧原生 Agent Teams 面板） |
+| **执行或补充自动化测试套件** | [tests/lab-target-e2e.test.mjs](tests/lab-target-e2e.test.mjs)<br>[tests/fixtures/lab-server.mjs](tests/fixtures/lab-server.mjs)<br>[tests/root-session-plan.test.mjs](tests/root-session-plan.test.mjs)<br>[tests/dynamic-workflow.test.mjs](tests/dynamic-workflow.test.mjs)<br>[tests/distill.test.mjs](tests/distill.test.mjs)<br>[tests/graph-db.test.mjs](tests/graph-db.test.mjs) | 端到端工作流演练测试、知识提炼单测、SQLite 双图单测（当前 33 项全绿） |
 | **配置运行环境与特权工具链** | [README.md#运行环境与安全工具链](README.md#运行环境与安全工具链) | Kali/Linux 渗透与取证工具链安装、智能体免交互特权执行（Sudo 免密 / NOPASSWD）配置 |
 | **启动环境与排查运行日志** | [scripts/dsh.sh](scripts/dsh.sh)<br>[scripts/harness-setup.mjs](scripts/harness-setup.mjs)<br>[runs/](runs/) | 一键挂载与启动 Harness、插件自动装配软链、历次演练落盘的证据原件 `[E#]` 与报告 |
 | **查阅外部参考系统 (ARTEX, Strix 等)** | [references/ARTEX/](references/ARTEX/)<br>[docs/research/ARTEX-INDEX.md](docs/research/ARTEX-INDEX.md)<br>[docs/research/ARTEX-source-architecture.md](docs/research/ARTEX-source-architecture.md) | 开源对标系统完整本地源码（PostgreSQL schema、Traffic 代理）、架构索引与机制精析 |
@@ -37,20 +37,13 @@ flowchart TD
     Lead -->|"动态拆解任务链"| GraphDB
     GraphDB -->|"依赖就绪级联解算"| Scheduler["拓扑调度循环\n(workflow.mjs)"]
 
-    subgraph Defense ["安全与访问控制层 (plugins/aegis-access-control/)"]
-        ACL["二级白名单拦截器\n(命令放行 + 目标网段限制)"]
-        AntiTamper["防自篡改保护\n(锁定配置文件与接口)"]
-    end
-
-    subgraph Workers ["执行与复核团队 (Agent Teams)"]
+    subgraph Workers ["执行团队 (Harness Agent Teams)"]
         Worker["通用执行工兵 Worker\n(roles/worker.md)\n实测 observed vs 推断 inferred\n穷尽合理手段/拒斥浅尝辄止"]
-        Verifier["独立实证复核员 Verifier\n(roles/verifier.md)\n独立请求重放/确定性 Oracle 断言"]
     end
 
     Scheduler -->|"派发单一意图 (READY)"| Worker
-    Worker --> ACL
-    ACL --> Target[("真实/本地靶场")]
-    Worker -->|"原始报文落盘"| Evidence[("磁盘实证原件 [E#]\n(runs/<runId>/evidence/)")]
+    Worker --> Target[("真实/本地靶场")]
+    Worker -->|"物理报文/文件落盘"| Evidence[("磁盘实证原件 [E#]\n(runs/<runId>/evidence/)")]
     Evidence --> Verifier
     Verifier -->|"核验通过"| Finding[("确认发现 F#\n(晋升有效漏洞)")]
 
@@ -82,11 +75,8 @@ Aegis 的全部业务逻辑均以 DeepSeek Harness 插件形态组织，支持�
     - `lead.md`: 战术规划大脑提示词（Todolist 拓扑维护、保持 2~3 条本质不同路线防隧道视野、串行依赖链有序分步下发、只读黑板感知）；
     - `lead-summary-request.md`: 终审报告结论提炼请求；
   - `tools/`: 领域工具定义与执行处理函数（`aegis_record_asset`、`aegis_record_credential`、`aegis_verify_claim` 等）。
-- **`plugins/aegis-access-control/`**（安全防护与访问控制插件）
-  - **当前运行状态**：**默认停用 (Disabled / Bypass, `enabled: false`)**。为保证靶场演练与漏洞挖掘中各类工具自由发包，插件默认处于旁路放行状态；在受控生产环境或严格合规演示时，可通过图形界面或配置一键开启；
-  - `index.mjs`: 命令级白名单、按工具开启的参数/目标白名单、高危 Shell 拼接拦截、防 AI 自篡改路径拦截；
-  - `prompts/access-policy.md`: 访问控制策略提示词（借鉴 ARTEX Intercept 判据思想）；
-  - `client.js`: 独立前端控制面板（注入 Harness 右下角与会话顶栏）。
+- **`docs/legacy/plugins/aegis-access-control/`**（【已归档】命令与参数访问控制插件）
+  - **归档状态**：已从主线卸除并归档至 `docs/legacy/`。原因：命令白名单过长易致工兵阻塞死锁、黑名单无法穷尽有害变异、参数两面性无法静态区分好坏。生产主线由非交互特权沙箱与私有网络做物理隔离。
 - **`plugins/aegis-distill/`**（知识提炼与自进化插件）
   - `index.mjs`: 监听演练完成事件（`store:change-completed`），自动触发经验提炼流；
   - `prompts/distill.md`: ExpeL 知识提炼与规则演进系统提示词。
@@ -111,7 +101,8 @@ Aegis 的全部业务逻辑均以 DeepSeek Harness 插件形态组织，支持�
 - **`skills/aegis-recon/`**: 快速网络资产侦察、端口扫描、服务指纹识别、离线 searchsploit 检索；
 - **`skills/aegis-log-review/`**: 入侵日志审计、时序还原、401/403 过滤与敏感 200 访问提纯；
 - **`skills/aegis-api-recon/`**: 前端单页应用 (SPA) 接口提取与客户端 Stub 展开；
-- **`skills/aegis-forensics-stego/`**: 复合多媒体隐写分析、异常高熵区探测与加密磁盘隐藏卷（TrueCrypt/VeraCrypt/tcsteg/LUKS）取证。
+- **`skills/aegis-forensics-stego/`**: 复合多媒体隐写分析、异常高熵区探测与加密磁盘隐藏卷（TrueCrypt/VeraCrypt/tcsteg/LUKS）取证；
+- **`skills/aegis-linux-privesc/`**: Linux 本地提权与权限审计、SUID/SGID 特权二进制检索、Sudo 错配与计划任务排查。
 
 ### 4. `config/` — 运行配置文件
 - **`config/harness/`**: DeepSeek Harness 运行时 Profile 补丁

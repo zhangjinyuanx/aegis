@@ -5,7 +5,6 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { verifyAdmission, verifyAcceptance } from '../../src/core/gates.mjs';
 import { runExternalVerifiers } from '../../src/core/verifiers.mjs';
 import { generateRunReport } from '../../src/report/generator.mjs';
-import { evaluateCommandAccess, mergeAccessPolicy } from '../aegis-access-control/index.mjs';
 import { loadPrompt, getWorkerWrapupPrompt, normalizeRole } from './roles.mjs';
 
 export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEOUT_MS = 360000, TASK_WRAPUP_GRACE_MS = 45000 } = {}) {
@@ -13,7 +12,7 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
     /**
      * 双图调度心脏 (Single Scheduler):
      * 从 SQLite 图中取出一个 READY 任务，派发真实工兵，等待其落盘 E# 实证并过准出验收门禁。
-     * 聊天会话 (aegis_dispatch_ready) 与本地演练 (startWorkflow) 共用此函数，任务只能来自图。
+     * 聊天会话 (aegis_plan_tasks 自动派发) 与本地演练 (startWorkflow) 共用此函数，任务只能来自图。
      */
     async dispatchTaskWave(taskId, { extraGuidance = '' } = {}) {
       const store = runtime.store;
@@ -28,15 +27,25 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
         runtime.agentTeams = {
           driver: ctx.agentTeams,
           lead,
-          harnessTasks: await syncHarnessTaskBoard(ctx.agentTeams, lead, store),
+          harnessTasks: new Map(),
         };
       }
       const { driver, lead } = runtime.agentTeams;
+      runtime.agentTeams.harnessTasks ??= new Map();
 
-      // 这里不做 reassign：Harness 的 reassign 会按 owner 名解析 active 成员，
-      // 而此时工兵尚未 spawnTeammate，必然抛 `active teammate not found`。
-      // 归属由 Aegis 双图记录，任务板在工兵取证完成后再标记 complete。
-      const ht = runtime.agentTeams.harnessTasks?.get(taskId);
+      // 与工兵派发生命周期严格对齐：按需单点挂载，杜绝全量预建导致的重复膨胀
+      let ht = runtime.agentTeams.harnessTasks.get(taskId);
+      if (!ht && driver?.createTask) {
+        try {
+          ht = await driver.createTask(lead, {
+            subject: `${taskDef.id}: ${taskDef.title}`,
+            description: `双图任务节点 ${taskDef.id} (角色 ${taskDef.role})`,
+          });
+          runtime.agentTeams.harnessTasks.set(taskId, ht);
+        } catch {
+          // 看板仅为前台展示镜像，挂载失败不阻断底层双图调度
+        }
+      }
 
       // 这里不先写 RUNNING：真正的"开跑"是 spawnTeammate 成功那一刻。
       // 提前写死会让构造期/派发期的任何异常在任务图上留下一个永远不再推进的 RUNNING，
@@ -149,6 +158,20 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
       }
 
       store.updateTask(taskId, { status: 'RUNNING', progress: `▶ 正在攻坚: ${taskDef.title}` });
+
+      // 工兵已真实开跑：顺手将前台看板推进为 in_progress，让 UI 实时显示为进行中
+      if (ht && driver?.updateTask) {
+        try {
+          const live = driver.getTask(lead, ht.id);
+          if (live?.status === 'pending') {
+            await driver.updateTask(lead, {
+              taskId: ht.id,
+              expectedRevision: live.revision,
+              action: 'claim',
+            });
+          }
+        } catch {}
+      }
 
       const agent = ctx.agents.get(spawn.member.id);
       if (agent) {
@@ -308,8 +331,7 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
             await ws?.attachSession(lead.id);
           } catch {}
 
-          const harnessTasks = await syncHarnessTaskBoard(ctx.agentTeams, lead, store);
-          runtime.agentTeams = { driver: ctx.agentTeams, lead, harnessTasks };
+          runtime.agentTeams = { driver: ctx.agentTeams, lead, harnessTasks: new Map() };
 
           for (const s of ['S1', 'S2', 'S3']) store.setStepStatus(s, 'DONE');
           store.addStepItem('S1', { text: `已锁定授权目标 ${targetUrl}，任务拓扑来自双图中已存在的 ${existing.length} 个节点`, status: 'DONE' });
@@ -383,17 +405,6 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
       })();
 
       return { ok: true, message: '已通过 ctx.agentTeams 启动原生多智能体协同演练（同时挂载至网页左侧会话栏）' };
-    },
-
-    async testAccessControl(command) {
-      const verdict = evaluateCommandAccess(command, runtime.accessPolicy);
-      const row = runtime.recordAccessAudit({ role: 'web-operator', taskId: 'ACL-TEST', tool: 'bash', command, bin: verdict.bin, decision: verdict.allowed ? 'ALLOW' : 'DENY', rule: verdict.rule, reason: verdict.reason });
-      return { ok: true, verdict, auditRecord: row };
-    },
-
-    async updateAccessPolicy(patch = {}) {
-      runtime.accessPolicy = mergeAccessPolicy(runtime.accessPolicy, patch);
-      return { ok: true, accessPolicy: runtime.accessPolicy };
     },
 
     async steerTask(taskId, note) {
@@ -473,21 +484,4 @@ async function promptLeadForNextWave(lead, store, runtime) {
   return store.state.tasks.some((t) => !before.has(t.id) && t.status === 'READY');
 }
 
-/**
- * 把双图中已有的任务节点同步到 Harness 原生任务板 (网页 Agent Team 面板展示用)。
- * blockedBy 依赖映射自 graph.db 的 task_dependencies。
- */
-async function syncHarnessTaskBoard(driver, lead, store) {
-  const map = new Map();
-  const tasks = store.state.tasks.filter((t) => !['lead', 'aegis-lead'].includes(t.role));
-  for (const t of tasks) {
-    const blockedBy = (t.dependsOn || []).map((d) => map.get(d)?.id).filter(Boolean);
-    const ht = await driver.createTask(lead, {
-      subject: `${t.id}: ${t.title}`,
-      description: `双图任务节点 ${t.id} (角色 ${t.role})`,
-      blockedBy,
-    });
-    map.set(t.id, ht);
-  }
-  return map;
-}
+

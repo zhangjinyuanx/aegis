@@ -4,7 +4,6 @@ import { AegisStateStore, SEALED_TASK_STATUS } from '../../../src/state/store.mj
 import { verifyAdmission, verifyAcceptance } from '../../../src/core/gates.mjs';
 import { looksExploitable } from '../../../src/core/findings.mjs';
 import { generateRunReport } from '../../../src/report/generator.mjs';
-import { evaluateCommandAccess } from '../../aegis-access-control/index.mjs';
 
 export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
   return {
@@ -20,7 +19,7 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
       } catch (e) {
         throw new Error(`tasksJson 格式错误，需为合法 JSON 数组: ${e.message}`);
       }
-      if (!parsedTasks.length) {
+      if (!parsedTasks.length && !(runtime.store?.state?.tasks?.length)) {
         throw new Error('AEGIS_PLAN_EMPTY: tasksJson 不能为空，必须按目标自主拆解出真实任务拓扑');
       }
 
@@ -39,6 +38,9 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
           modelName: 'deepseek-official/deepseek-flash (Natural Language Autonomous)',
         });
         runtime.store = store;
+        if (runtime.agentTeams) {
+          runtime.agentTeams.harnessTasks = new Map();
+        }
       }
       const changed = (store.state.scope.rawInput || '') !== goalSummary;
       store.setScope({
@@ -92,21 +94,38 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
       store.syncAllTasksFromGraph();
 
       let autoDispatchReport = null;
-      if (args.autoDispatch && typeof runtime.actions?.dispatchTaskWave === 'function') {
-        const ready = store.state.tasks.filter((t) => t.status === 'READY');
-        if (ready.length > 0) {
+      const shouldAutoDispatch = args.autoDispatch !== false;
+      if (shouldAutoDispatch && typeof runtime.actions?.dispatchTaskWave === 'function') {
+        const maxTasks = Number(args.maxTasks) || Infinity;
+        const report = [];
+        const MAX_WAVES = 16;
+        for (let wave = 0; wave < MAX_WAVES; wave += 1) {
+          store.syncAllTasksFromGraph();
+          const ready = store.state.tasks.filter((t) => t.status === 'READY').slice(0, maxTasks);
+          if (!ready.length) break;
           const settled = await Promise.allSettled(ready.map((task) => runtime.actions.dispatchTaskWave(task.id)));
-          autoDispatchReport = ready.map((task, i) => {
-            const current = store.getTask(task.id);
+          for (let i = 0; i < ready.length; i += 1) {
             const r = settled[i];
-            return {
-              id: task.id,
+            const current = store.getTask(ready[i].id);
+            report.push({
+              id: ready[i].id,
+              role: ready[i].role,
               status: current?.status,
               acceptance: current?.acceptance,
               evidenceIds: current?.outputEvidenceIds || [],
               error: r.status === 'rejected' ? String(r.reason?.message || r.reason) : null,
-            };
-          });
+            });
+          }
+        }
+        if (report.length > 0) {
+          autoDispatchReport = report;
+          store.graphDB?.projectBlackboard?.();
+          const allSettled = store.state.tasks.every((t) => ['DONE', 'VERIFIED', 'REJECTED'].includes(t.status));
+          if (allSettled) {
+            store.setStepStatus('S4', 'DONE');
+            store.setStepStatus('S5', 'DONE');
+            generateRunReport(store);
+          }
         }
       }
 
@@ -120,8 +139,8 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         waiting: store.state.tasks.filter((t) => t.status === 'WAITING_DEPS').map((t) => t.id),
         autoDispatched: autoDispatchReport,
         nextAction: autoDispatchReport
-          ? '就绪任务已自动派发执行完毕'
-          : '调用 aegis_dispatch_ready 派发就绪任务到工兵子智能体；同一目标如需追加节点，直接再调本工具，已有节点与证据不会被重置',
+          ? '就绪任务已自动派发执行完毕；如需针对新发现追加后续任务，直接再次调用本工具（aegis_plan_tasks）扩图即可'
+          : '同一目标如需追加节点，直接再调本工具，已有节点与证据不会被重置',
       };
     },
 
@@ -266,67 +285,6 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
       };
     },
 
-    /**
-     * 把 SQLite 双图中所有 READY 任务派发给真实 Worker 工兵子智能体。
-     * 这是聊天会话 Lead 唯一的执行入口：图形状态是唯一真相源，任务只在前序实证闭环后才就绪。
-     */
-    async aegis_dispatch_ready(args = {}) {
-      const store = runtime.store;
-      if (!store) throw new Error('Aegis runtime.store 未初始化 (请先调用 aegis_plan_tasks)');
-      if (typeof runtime.actions?.dispatchTaskWave !== 'function') throw new Error('AEGIS_TEAM_UNAVAILABLE: 当前会话未挂载 Agent Teams，无法派发工兵');
-
-      const maxTasks = Number(args.maxTasks) || Infinity;
-
-      // 一次调用内连续推进多波：T1 验证通过后才解锁 T2，而 T2 在派发开始时还不是 READY。
-      // 只扫一遍的话，Lead 必须自己反复调用本工具，实际上它只调一次，任务图就永久停在中途。
-      const report = [];
-      const MAX_WAVES = 12;
-      for (let wave = 0; wave < MAX_WAVES; wave += 1) {
-        store.syncAllTasksFromGraph();
-        const ready = store.state.tasks.filter((t) => t.status === 'READY').slice(0, maxTasks);
-        if (!ready.length) break;
-        const settled = await Promise.allSettled(ready.map((task) => runtime.actions.dispatchTaskWave(task.id)));
-        for (let i = 0; i < ready.length; i += 1) {
-          const r = settled[i];
-          const current = store.getTask(ready[i].id);
-          report.push({
-            id: ready[i].id,
-            role: ready[i].role,
-            status: current?.status,
-            acceptance: current?.acceptance,
-            evidenceIds: current?.outputEvidenceIds || [],
-            error: r.status === 'rejected' ? String(r.reason?.message || r.reason) : null,
-          });
-        }
-      }
-
-      if (!report.length) {
-        const blocked = store.state.tasks.filter((t) => t.status === 'WAITING_DEPS').map((t) => ({ id: t.id, waitingOn: t.dependsOn }));
-        return {
-          ok: true,
-          dispatched: 0,
-          message: blocked.length
-            ? '当前没有就绪任务：所有剩余任务仍在等待前序实证闭环'
-            : '任务依赖图已全部闭环',
-          blocked,
-        };
-      }
-
-      store.graphDB?.projectBlackboard?.();
-      const settled = store.state.tasks.every((t) => ['DONE', 'VERIFIED', 'REJECTED'].includes(t.status));
-      if (settled) {
-        store.setStepStatus('S4', 'DONE');
-        store.setStepStatus('S5', 'DONE');
-        generateRunReport(store);
-      }
-      return {
-        ok: true,
-        dispatched: report.length,
-        tasks: report,
-        tasksStillReady: store.state.tasks.filter((t) => t.status === 'READY').map((t) => t.id),
-        allTasksSettled: settled,
-      };
-    },
 
     async aegis_dispatch_task(args = {}) {
       const taskId = String(args.taskId || '').trim();

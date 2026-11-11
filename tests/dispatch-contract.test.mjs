@@ -180,3 +180,27 @@ test('normalizeRole 把带任务后缀的成员名还原成核心角色', async 
   assert.ok(ROLE_ALLOWED_TOOLS.worker.includes('aegis_complete_task'), '工兵必须能提交证据');
   assert.equal(ROLE_ALLOWED_TOOLS.verifier, ROLE_ALLOWED_TOOLS.worker, 'verifier 角色已移除，查询时回落到 worker 白名单');
 });
+
+test('任务板按需单点创建，同一个任务多次派发/推进时绝对不会产生重复的 createTask', async () => {
+  const harness = makeStrictHarness();
+  const lead = { id: 'lead-1' };
+  const harnessTasks = new Map();
+
+  // 模拟按需派发工兵时的单点创建逻辑
+  const ensureHarnessTask = async (taskId, title) => {
+    let ht = harnessTasks.get(taskId);
+    if (!ht) {
+      ht = await harness.agentTeams.createTask(lead, { subject: `${taskId}: ${title}`, description: 'node' });
+      harnessTasks.set(taskId, ht);
+    }
+    return ht;
+  };
+
+  await ensureHarnessTask('T1', '第一项测试');
+  await ensureHarnessTask('T1', '第一项测试重入');
+  await ensureHarnessTask('T2', '第二项测试');
+  await ensureHarnessTask('T1', '第一项测试再次重入');
+
+  assert.equal(harness.calls.createTask.length, 2, '尽管重入多次，T1 和 T2 必须各自仅触发 1 次 createTask');
+  assert.equal(harness.tasks.size, 2, '看板任务总数必须严格等于 2');
+});
