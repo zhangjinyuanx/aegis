@@ -102,9 +102,10 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
             const taskAbort = new AbortController();
             const p = runtime.actions.dispatchTaskWave(task.id, { signal: taskAbort.signal })
               .catch((err) => {
+                const isAborted = String(err?.message || err).includes('ABORTED');
                 store.updateTask(task.id, {
-                  status: 'FAILED',
-                  progress: `派发执行异常: ${err?.message || err}`,
+                  status: isAborted ? 'CANCELLED' : 'FAILED',
+                  progress: isAborted ? '任务已被中止' : `派发执行异常: ${err?.message || err}`,
                 });
               })
               .finally(() => {
@@ -297,9 +298,10 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
       const taskAbort = new AbortController();
       const p = runtime.actions.dispatchTaskWave(taskId, { extraGuidance, signal: taskAbort.signal })
         .catch((err) => {
+          const isAborted = String(err?.message || err).includes('ABORTED');
           store.updateTask(taskId, {
-            status: 'FAILED',
-            progress: `派发执行异常: ${err?.message || err}`,
+            status: isAborted ? 'CANCELLED' : 'FAILED',
+            progress: isAborted ? '任务已被中止' : `派发执行异常: ${err?.message || err}`,
           });
         })
         .finally(() => {

@@ -1,0 +1,149 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { createToolHandlers } from '../plugins/aegis-orchestrator/tools/handlers.mjs';
+import { createRuntimeActions } from '../plugins/aegis-orchestrator/workflow.mjs';
+
+function createAsyncMockHarness() {
+  const spawned = [];
+  const sentMessages = [];
+  const interrupted = [];
+  const agents = new Map();
+  let seq = 0;
+
+  return {
+    spawned,
+    sentMessages,
+    interrupted,
+    ctx: {
+      agents: {
+        create: async ({ sessionId }) => {
+          const agent = { id: sessionId || 'lead', followup: () => {}, whenIdle: async () => {} };
+          agents.set(agent.id, agent);
+          return { agent };
+        },
+        get: (id) => agents.get(id) || { id, followup: () => {}, whenIdle: async () => {} },
+      },
+      agentTeams: {
+        createTask: async (_lead, { subject }) => ({ id: `ht-${++seq}`, subject, revision: 1, owner: null, status: 'pending' }),
+        getTask: (_lead, id) => ({ id, revision: 1, status: 'in_progress' }),
+        updateTask: async (_lead, { taskId }) => ({ id: taskId, revision: 2 }),
+        spawnTeammate: async (_lead, { name }) => {
+          const id = `member-${name}-${seq++}`;
+          agents.set(id, { id, followup: () => {}, whenIdle: async () => {} });
+          spawned.push({ name, id });
+          return { member: { id, name } };
+        },
+        sendMessage: async (_caller, req) => {
+          sentMessages.push(req);
+          return { messageId: `msg-${++seq}`, status: 'accepted' };
+        },
+        interrupt: async (_lead, memberName) => {
+          interrupted.push(memberName);
+          return { ok: true };
+        },
+      },
+      get: () => null,
+    },
+  };
+}
+
+test('Async Mailbox Event: 异步派发、工兵信箱汇报与级联中断生命周期', async (t) => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-async-mailbox-'));
+
+  const { ctx, spawned, sentMessages, interrupted } = createAsyncMockHarness();
+  const leadAgent = { id: 'lead-planner', followup: () => {}, whenIdle: async () => {} };
+  const runtime = {
+    rootDir: tmpRoot,
+    leadAgent,
+    acceptedTaskIds: new Set(),
+    assistantReplies: new Map(),
+    toolHandlers: {},
+  };
+
+  t.after(async () => {
+    try { await runtime.actions?.drainActiveDispatches?.(); } catch {}
+    try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch {}
+  });
+
+  const actions = createRuntimeActions(ctx, runtime, { AEGIS_ROOT: tmpRoot });
+  const handlers = createToolHandlers(runtime, { AEGIS_ROOT: tmpRoot });
+  Object.assign(runtime.toolHandlers, handlers);
+  runtime.actions = actions;
+
+  // 1. 异步发令：aegis_plan_tasks 规划并自动派发 T1（无阻塞，立即返回 DISPATCHED_ASYNC）
+  const plan = await handlers.aegis_plan_tasks({
+    targetUrl: 'http://127.0.0.1:8080',
+    goalSummary: '测试异步信箱汇报与主控事件唤醒',
+    tasksJson: [
+      { id: 'T1', title: '服务连通性探测', role: 'worker', dependsOn: [] },
+      { id: 'T2', title: '深入漏洞利用', role: 'worker', dependsOn: ['T1'] },
+    ],
+  });
+
+  assert.equal(plan.ok, true);
+  assert.equal(plan.autoDispatched.length, 1);
+  assert.equal(plan.autoDispatched[0].id, 'T1');
+  assert.equal(plan.autoDispatched[0].status, 'DISPATCHED_ASYNC');
+  assert.match(plan.nextAction, /主控请进入待命状态/);
+
+  // 此时后台任务正在排队/运行，主动记录真实落盘实证供门禁核验
+  runtime.store.recordToolEvidence({
+    role: 'worker',
+    taskId: 'T1',
+    tool: 'bash',
+    summary: '服务指纹探测成功',
+    rawContent: 'HTTP/1.1 200 OK\nServer: TestService/1.0',
+  });
+
+  // 模拟工兵回复引用了实证
+  const workerAgentId = spawned[0]?.id;
+  if (workerAgentId) {
+    runtime.assistantReplies.set(workerAgentId, '已探测到服务指纹 [E1]');
+  }
+
+  // 等待后台异步队列完全结案排空
+  await runtime.actions.drainActiveDispatches();
+
+  // 2. 核验门禁通过与图谱级联解锁
+  const t1 = runtime.store.getTask('T1');
+  assert.ok(['DONE', 'VERIFIED'].includes(t1.status), '有真证据通过门禁后状态必须为 VERIFIED/DONE');
+
+  const t2 = runtime.store.getTask('T2');
+  assert.equal(t2.status, 'READY', 'T1 DONE 后下游 T2 必须被 SQL 级联解算为 READY');
+
+  // 3. 核验 Harness 原生 Mailbox 战报投递
+  assert.equal(sentMessages.length, 1, '工兵结案后必须且只能向 Lead 信箱投递一次战报');
+  const msg = sentMessages[0];
+  assert.equal(msg.target, 'lead');
+  assert.match(msg.content[0].text, /【工兵战果汇报】/);
+  assert.match(msg.content[0].text, /门禁通过/);
+  assert.match(msg.content[0].text, /E1/);
+  assert.match(msg.content[0].text, /拓扑解锁: 下游就绪任务 \[T2\]/);
+
+  // 4. 验证级联中断机制 (abortAllDispatches)
+  // 派发就绪的 T2
+  let t2IdleResolve;
+  const t2Agent = {
+    id: 'member-worker-t2',
+    followup: () => {},
+    whenIdle: () => new Promise((resolve) => { t2IdleResolve = resolve; }),
+  };
+  ctx.agents.get = () => t2Agent;
+
+  const dispatchResult = await handlers.aegis_dispatch_task({ taskId: 'T2' });
+  assert.equal(dispatchResult.status, 'DISPATCHED_ASYNC');
+  assert.equal(runtime.activeDispatches.size, 1, '后台应有 1 个在跑任务');
+
+  // 主控触发级联中断
+  const abortedCount = await runtime.actions.abortAllDispatches('测试用户主动取消');
+  assert.equal(abortedCount, 1, '应成功中止 1 个工兵');
+
+  if (t2IdleResolve) t2IdleResolve();
+  await runtime.actions.drainActiveDispatches();
+
+  assert.equal(interrupted.length, 1, '必须调用 Harness agentTeams.interrupt 打断工兵');
+  assert.equal(runtime.store.getTask('T2').status, 'CANCELLED', '被中断的任务状态应记录为 CANCELLED');
+});

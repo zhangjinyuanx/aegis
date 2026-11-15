@@ -14,7 +14,10 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
      * 从 SQLite 图中取出一个 READY 任务，派发真实工兵，等待其落盘 E# 实证并过准出验收门禁。
      * 聊天会话 (aegis_plan_tasks 自动派发) 与本地演练 (startWorkflow) 共用此函数，任务只能来自图。
      */
-    async dispatchTaskWave(taskId, { extraGuidance = '' } = {}) {
+    async dispatchTaskWave(taskId, { extraGuidance = '', signal } = {}) {
+      if (signal?.aborted) {
+        throw new Error(`AEGIS_TASK_ABORTED: 任务 ${taskId} 在启动前已中止`);
+      }
       const store = runtime.store;
       const taskDef = store.getTask(taskId);
       if (!taskDef) throw new Error(`任务 ${taskId} 不存在于双图中`);
@@ -136,13 +139,16 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
       // 因此任务号转小写、角色归一成核心角色。前缀留角色便于日志辨识。
       let spawn;
       try {
+        const spawnSignal = signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(120000)])
+          : AbortSignal.timeout(120000);
         spawn = await driver.spawnTeammate(lead, {
           name: `${normalizeRole(taskDef.role)}-${String(taskId).toLowerCase()}`,
           description: taskDef.title,
           prompt: [{ type: 'text', text: workerPromptText }],
           context: 'fresh',
           provider: 'spawn',
-          signal: AbortSignal.timeout(120000),
+          signal: spawnSignal,
         });
       } catch (err) {
         // 派发没成功就不能让任务停在一个没有人执行的状态上：
@@ -176,6 +182,14 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
         runtime.agentTasks.set(agent.id, taskId);
       }
 
+      // 将真实生成的 memberId 记录入 activeDispatches，供级联中断检索
+      const activeEntry = runtime.activeDispatches?.get(taskId);
+      if (activeEntry) {
+        activeEntry.memberId = spawn.member.id;
+        activeEntry.teammateName = spawn.member.name;
+        activeEntry.agent = agent;
+      }
+
       let softTimer;
       const softTimeoutPromise = new Promise((resolve) => {
         softTimer = setTimeout(() => resolve('TIMEOUT'), TASK_SOFT_TIMEOUT_MS);
@@ -184,7 +198,24 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
 
       let executionResult = 'IDLE';
       try {
-        executionResult = await Promise.race([agent.whenIdle().then(() => 'IDLE'), softTimeoutPromise]);
+        const racePromises = [agent.whenIdle().then(() => 'IDLE'), softTimeoutPromise];
+        if (signal) {
+          racePromises.push(new Promise((_, reject) => {
+            if (signal.aborted) {
+              reject(new Error(`AEGIS_TASK_ABORTED: 任务 ${taskId} 在执行中被外部中断`));
+              return;
+            }
+            signal.addEventListener('abort', () => {
+              reject(new Error(`AEGIS_TASK_ABORTED: 任务 ${taskId} 在执行中被外部中断`));
+            }, { once: true });
+          }));
+        }
+        executionResult = await Promise.race(racePromises);
+      } catch (runErr) {
+        if (driver?.interrupt && spawn?.member?.name) {
+          try { await driver.interrupt(lead, spawn.member.name); } catch {}
+        }
+        throw runErr;
       } finally {
         if (softTimer) clearTimeout(softTimer);
       }
@@ -326,6 +357,26 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
       if (!runtime.activeDispatches || runtime.activeDispatches.size === 0) return [];
       const promises = Array.from(runtime.activeDispatches.values()).map((item) => item.promise);
       return await Promise.allSettled(promises);
+    },
+
+    /**
+     * 级联中断当前所有在跑的工兵（用于用户点击停止、超时或会话销毁）
+     */
+    async abortAllDispatches(reason = 'USER_ABORTED') {
+      if (!runtime.activeDispatches || runtime.activeDispatches.size === 0) return 0;
+      let count = 0;
+      const { driver, lead } = runtime.agentTeams || {};
+      for (const [taskId, item] of runtime.activeDispatches.entries()) {
+        try {
+          item.abortController?.abort(reason);
+          count++;
+          const targetName = item.teammateName || item.memberId;
+          if (targetName && driver?.interrupt && lead) {
+            driver.interrupt(lead, targetName).catch(() => {});
+          }
+        } catch {}
+      }
+      return count;
     },
 
     /**
