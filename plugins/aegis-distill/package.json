@@ -8,11 +8,6 @@
     "test": "node --test"
   },
   "keywords": ["aegis", "dsh", "distill", "expel", "playbook", "learning"],
-  "license": "Apache-2.0",
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    }
-  }
+  "license": "Apache-2.0"
 }
 

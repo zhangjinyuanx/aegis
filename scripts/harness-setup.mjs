@@ -126,7 +126,7 @@ export function setupHarness() {
     fs.writeFileSync(webCordisPath, '[]\n');
   }
 
-  // 2.5 同步 .dsh/profiles/headless/package.json (自动化测试流程停用 access-control，加载独立 distill 插件)
+  // 2.5 同步 .dsh/profiles/headless/package.json (自动化测试流程停用 access-control 与 distill 知识提炼)
   const headlessPkgPath = path.join(headlessProfileDir, 'package.json');
   fs.writeFileSync(
     headlessPkgPath,
@@ -138,7 +138,6 @@ export function setupHarness() {
           '@deepseek-ai/dsh-experimental-agent-team-profile': '0.2.0-rc.2',
           '@aegis/dsh-plugin-gates': '0.2.0',
           '@aegis/dsh-plugin-console': '0.2.0',
-          '@aegis/dsh-plugin-distill': '0.2.0',
         },
         dsh: {
           profile: {
@@ -147,7 +146,6 @@ export function setupHarness() {
               '@deepseek-ai/dsh-headless',
               '@deepseek-ai/dsh-experimental-agent-team-profile',
               '@aegis/dsh-plugin-gates',
-              '@aegis/dsh-plugin-distill',
             ],
           },
         },

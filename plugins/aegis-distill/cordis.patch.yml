@@ -1,4 +1,0 @@
-- insert:
-    - id: aegis-distill
-      name: '@aegis/dsh-plugin-distill'
-      config: {}
