@@ -100,6 +100,12 @@ async function runOneRound(round) {
     const goal = buildGoal(lab.targetUrl);
     roundResult.goal = goal;
 
+    console.log(`\n======================================================`);
+    console.log(`[eval] 🚀 开始第 ${round} 轮真实模型盲测`);
+    console.log(`[eval] 🎯 独立动态靶场: ${lab.targetUrl}`);
+    console.log(`[eval] 📝 输入自然语言目标: "${goal}"`);
+    console.log(`======================================================\n`);
+
     const run = await runHeadless({ aegisRoot: AEGIS_ROOT, goal });
     roundResult.exitCode = run.exitCode;
     roundResult.runDir = run.runDir;
