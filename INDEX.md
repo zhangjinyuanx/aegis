@@ -17,7 +17,7 @@
 | **修改控制台前端界面与状态展示** | [plugins/aegis-console/client.js](plugins/aegis-console/client.js) | Harness 网页端独立嵌入的证据黑板与原件检视器弹窗（任务状态已统一归口右侧原生 Agent Teams 面板） |
 | **执行或补充自动化测试套件** | [tests/lab-target-e2e.test.mjs](tests/lab-target-e2e.test.mjs)<br>[tests/fixtures/lab-server.mjs](tests/fixtures/lab-server.mjs)<br>[tests/root-session-plan.test.mjs](tests/root-session-plan.test.mjs)<br>[tests/dynamic-workflow.test.mjs](tests/dynamic-workflow.test.mjs)<br>[tests/distill.test.mjs](tests/distill.test.mjs)<br>[tests/graph-db.test.mjs](tests/graph-db.test.mjs) | 端到端工作流演练测试、知识提炼单测、SQLite 双图单测（当前 33 项全绿） |
 | **配置运行环境与特权工具链** | [README.md#运行环境与安全工具链](README.md#运行环境与安全工具链)<br>[docs/environment-setup-checklist.md](docs/environment-setup-checklist.md) | Kali/Linux 渗透与取证工具链安装、智能体免交互特权执行（Sudo 免密 / NOPASSWD）配置、完整下载与依赖清单 |
-| **启动环境与排查运行日志** | [scripts/dsh.sh](scripts/dsh.sh)<br>[scripts/harness-setup.mjs](scripts/harness-setup.mjs)<br>[runs/](runs/) | 一键挂载与启动 Harness、插件自动装配软链、历次演练落盘的证据原件 `[E#]` 与报告 |
+| **启动环境与排查运行日志** | [scripts/dsh.sh](scripts/dsh.sh)<br>[scripts/harness-setup.mjs](scripts/harness-setup.mjs)<br>[config/harness/web.patch.yml](config/harness/web.patch.yml)<br>[docs/designs/19-开发约定与实战智能体指令解耦设计.md](docs/designs/19-开发约定与实战智能体指令解耦设计.md)<br>[runs/](runs/) | 一键挂载与启动 Harness、插件自动装配软链、DSH 运行时补丁配置（含 `agent-instructions` 屏蔽以彻底阻断开发约定泄露至实战智能体）、历次演练落盘的证据原件 `[E#]`、会话日志 `transcript.jsonl` 与报告 |
 | **查阅外部参考系统 (ARTEX, Strix 等)** | [references/ARTEX/](references/ARTEX/)<br>[docs/research/ARTEX-INDEX.md](docs/research/ARTEX-INDEX.md)<br>[docs/research/ARTEX-source-architecture.md](docs/research/ARTEX-source-architecture.md) | 开源对标系统完整本地源码（PostgreSQL schema、Traffic 代理）、架构索引与机制精析 |
 
 ---

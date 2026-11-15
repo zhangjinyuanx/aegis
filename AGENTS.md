@@ -13,8 +13,6 @@ Aegis 现已全面统一基于 **DeepSeek Harness (`@deepseek-ai/dsh`)** 插件�
    - 入口命令为 `npm start`（或 `npm run web`）、`npm test`。
 2. **底层共享核心（`src/`）与技能库（`skills/`）**：
    - `src/state/`（SQLite 双图与黑板状态机）、`src/core/`（门禁断言与 ExpeL 提炼算法）、`skills/`（渐进式暴露安全战术手册）作为底层共享支持库，由插件与测试直接调用。
-3. **Pi 历史实现归档（`docs/legacy/pi/`）**：
-   - 早期基于 Pi SDK 的独立控制台实现、测试、脚本与配置已完整归档至 `docs/legacy/pi/`，供历史审阅与参考，主线开发已不再使用。
 
 ---
 
