@@ -1,5 +1,5 @@
 ---
-name: aegis-web-inspect
+name: web-inspect
 description: Web 接口安全测试、常见组件漏洞核验与实证提取。当需要对 Web 接口进行 SQLi、IDOR、路径穿越等测试时调用。
 ---
 
@@ -32,6 +32,7 @@ description: Web 接口安全测试、常见组件漏洞核验与实证提取。
 | **隐藏头与编码隐写** | [references/playbooks.md#header-discovery](./references/playbooks.md#header-discovery) | Set-Cookie 隐藏路径挖掘与多层解码 |
 | **大文件挂起与范围取证拉取** | [references/playbooks.md#file-retrieval](./references/playbooks.md#file-retrieval) | 异常挂起排查、Accept-Ranges 识别与单次全量拉取 |
 | **命令注入 (RCE)** | [references/playbooks.md#command-injection](./references/playbooks.md#command-injection) | 分号/管道符/子Shell拼接、非交互TCP协议注入 |
+| **反弹 Shell 与通道建立** | [references/playbooks.md#reverse-shell](./references/playbooks.md#reverse-shell) | Bash/Python/nc 常用非交互反连规范 |
 
 ## 3. 作业红线
 - 严格遵循最小权限与只读原则，严禁数据破坏或不可逆修改；

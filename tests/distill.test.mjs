@@ -83,17 +83,17 @@ test('Gate 2 & 3 (Authentic Distillation): extracts real commands, triggers, and
     assert.ok(!content.includes('/api/orders/<ID>'), '绝对禁止套用订单越权假模版');
     assert.ok(content.includes('syntax-highlighted') || content.includes('源码'), '成功判定判据中应提取出真实复现特征');
     assert.ok(content.includes('CANDIDATE'), '初始状态应为 CANDIDATE');
-    assert.strictEqual(res.items[0].targetSkill, 'aegis-web-inspect', 'Web RCE 应归入 aegis-web-inspect');
+    assert.strictEqual(res.items[0].targetSkill, 'web-inspect', 'Web RCE 应归入 web-inspect');
 
     // 5. 验证知识晋升 (Promote to Skills)
     const promoteResult = promotePlaybook({
       rootDir: tmpRoot,
       runId: store.runId,
-      targetSkill: 'aegis-web-inspect',
+      targetSkill: 'web-inspect',
     });
     assert.strictEqual(promoteResult.ok, true, '晋升成功');
 
-    const skillRefPath = path.join(tmpRoot, 'skills', 'aegis-web-inspect', 'references', 'playbooks.md');
+    const skillRefPath = path.join(tmpRoot, 'skills', 'web-inspect', 'references', 'playbooks.md');
     assert.ok(fs.existsSync(skillRefPath), '全局 playbooks.md 必须存在');
 
     const promotedContent = fs.readFileSync(skillRefPath, 'utf8');

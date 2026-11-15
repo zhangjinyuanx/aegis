@@ -6,7 +6,7 @@ export const TOOL_DEFINITIONS = [
     'aegis_plan_tasks',
     '根据用户的自然语言安全任务目标，动态拆解任务依赖图 (T1..Tn) 并自动派发就绪工兵开始执行',
     {
-      targetUrl: { type: 'string', description: '从用户自然语言中提取的目标地址（形如 http://<host>:<port>）' },
+      targetUrl: { type: 'string', description: '从用户自然语言中提取的目标地址（支持 IP、端口、域名或 URL，如 192.168.1.100 或 http://...）' },
       goalSummary: { type: 'string', description: '自然语言任务目标简述' },
       tasksJson: {
         type: 'string',

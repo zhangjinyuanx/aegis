@@ -1,0 +1,78 @@
+开源网络安全 Agent 仓库 & Skills / Playbook 提取结果
+•	采集时间：2026-11-11
+•	采集方式：GitHub 直连 git clone --depth 1（API 被限流 403，改用 git 协议）
+•	仓库数量：11 个（全部为公开开源项目）
+•	提取文件：13,650 个（skills / playbook / 相邻 prompt 模板），解压后约 137 MB，压缩包 34 MB
+•	产出目录：security-agents/（repos/ 原始克隆 · extracted/ 提取结果 · index.csv 索引 · skills-playbooks-extracted.zip）
+
+一、11 个仓库总览
+	仓库	GitHub	主语言	定位	提取文件	唯一 Skill	Playbook
+1	CyberStrike	CyberStrikeus/CyberStrike	TypeScript	终端式全自主渗透 agent，内置超大规模 skill 库（CIS Benchmark、OWASP、ATT&CK 分类）	7,825	7,662	4
+2	anthropic-cybersecurity-skills	mukul975/anthropic-cybersecurity-skills	Markdown	754 个结构化安全 skill，映射 MITRE ATT&CK / NIST CSF 2.0 / ATLAS / D3FEND / AI RMF，[agentskills.io](agentskills.io) 标准	4,493	818	36
+3	communitytools	transilienceai/communitytools	Markdown + Python	面向 Claude Code 的渗透 skills / agents / 斜杠命令集（BB 与 HTB 场景）	855	50	0
+4	strix	usestrix/strix	Python	开源"AI 黑客"，自动发现并修复应用漏洞，带 9 个内置 skill	95	9	0
+5	claude-pentest	Stickman230/claude-pentest	Python + Markdown	给 Claude 挂载攻击能力的插件（claude-code-plugin）	168	7	0
+6	PentestGPT	GreyDgl/PentestGPT	Python	学术界代表项目，已升级为 agentic 自主渗透流水线，.agents/skills 结构	43	17	0
+7	T3MP3ST	elder-plinius/T3MP3ST	TypeScript	8‑agent 攻击 swarm，围绕 Claude Code / Codex 的 ReAct 元框架	9	5	3
+8	HackingBuddyGPT	ipa‑lab/HackingBuddyGPT	Python	学术研究向，权限提升 / 自动化渗透的教学与研究基准	3	0	3
+9	PentAGI	vxcontrol/pentagi	Go + TS	自托管多 agent 全链路渗透平台（无 skill 命名，提取 prompt 模板 65 个）	65	0	0
+10	CAI	aliasrobotics/cai	Python	Cybersecurity AI 框架，agents + tools + prompt 体系（提取 prompt 94 个）	94	0	0
+11	HexStrike AI	0x4m4/hexstrike‑ai	Python	MCP Server 形态，把 150+ 安全工具桥接给任意 LLM agent（无独立 skill 文件）	0	0	0
+
+说明：9–11 号仓库本身不使用 SKILL.md 体系，为了不空手而归，对它们做了相邻 prompt 模板兜底提取；11 号只有两个主程序文件（hexstrike_server.py / hexstrike_mcp.py），能力全在代码里，所以为 0。
+
+二、Skill / Playbook 的两种主流形态
+形态 A：SKILL.md 目录制（Agent Skills 标准）
+Plain Text
+skills/<skill‑name>/
+├── SKILL.md          # 触发条件 + 执行步骤 + 边界（YAML front matter: name/description）
+├── references/       # 参考资料、标准原文、workflows.md
+├── scripts/          # agent.py / process.py 可直接跑的脚本
+└── assets/           # 模板
+代表：anthropic‑cybersecurity‑skills（818）、communitytools（50）、strix（9）、claude‑pentest（7）、PentestGPT（17）。
+形态 B：代码内嵌 Playbook（攻击链编排）
+代表与位置：
+文件	作用
+CyberStrike/packages/brain/src/playbook.ts	Playbook 调度核心
+CyberStrike/packages/brain/src/playbooks/aws.ts	AWS 场景攻击链
+CyberStrike/packages/vortex/src/playbook.ts	编排执行器
+HackingBuddyGPT/.../capabilities/pentest_playbook.py	权限提升 playbook
+T3MP3ST/src/resources/ai‑redteam‑playbook.ts	AI 红队测试 playbook
+形态 C：SOAR / IR 类"运营 playbook"（给你做合规/应急更实用）
+anthropic‑cybersecurity‑skills 里这批是真正能落到企业流程的：
+•	building‑incident‑response‑playbook / triaging‑security‑incident‑with‑ir‑playbook
+•	building‑ransomware‑playbook‑with‑cisa‑framework / building‑soc‑playbook‑for‑ransomware
+•	implementing‑soar‑playbook‑for‑phishing / implementing‑soar‑playbook‑with‑palo‑alto‑xsoar
+•	implementing‑ot‑incubation‑response‑playbook（OT 工控侧）
+
+三、目录结构
+Plain Text
+security‑agents/
+├── repos/                     # 11 个原始 shallow 克隆（含 .git）
+├── extracted/                 # ← 你要的东西，按仓库名分目录、保留原始相对路径
+│   ├── CyberStrike/.cyberstrike/skill/...
+│   ├── anthropic‑cybersecurity‑skills/skills/...
+│   ├── communitytools/skills/...
+│   ├── strix/skills/...
+│   ├── claude‑pentest/plugins/pentest/...
+│   ├── PentestGPT/.agents/skills/...
+│   ├── T3MP3ST/...
+│   ├── HackingBuddyGPT/...
+│   ├── pentagi/examples/prompts/...
+│   ├── cai/src/cai/prompts/...
+│   └── hexstrike‑ai/          (空)
+├── index.csv                  # 13,650 行索引：repo / path / type / size_kb / ext
+├── skills‑playbooks‑extracted.zip   # 34 MB，含 extracted + index.csv
+└── extract_skills.py          # 可复跑脚本（改 REPOS 路径即可扩量）
+
+四、怎么用这批文件
+1.	直接挂给 Claude Code / Codex / Cursor：把某个仓库的 skills/ 整个目录拷到项目 .claude/skills/（或对应工具的 skills 根目录），SKILL.md 的 front matter 就会被识别。
+2.	筛选而不是全量加载：13,650 个文件全塞进上下文必爆。先查 index.csv，按 type 和路径关键词筛（如 playbook、dfir、cloud‑defense、attack‑jwt），只挑 10–30 个用。
+3.	看 playbook 学编排逻辑：.ts / .py 里的 playbook 是"阶段 → 工具 → 判据"的状态机，比 markdown skill 更适合改造成你自己的流水线。
+4.	合规提醒：这些都是攻击性工具链，只能在你拥有书面授权的资产上跑；anthropic‑cybersecurity‑skills 的 IR/SOAR 那部分是防守侧，无此限制。
+
+五、复核与已知瑕疵
+•	CyberStrike 首次克隆中断（checkout 被超时打断），已重新完整克隆，git log 正常，21,387 个受控文件；其 skill 库按 CIS Benchmark 层级组织（CIS_benchmarks/Cloud_Providers/AWS/...），因此单个 SKILL.md 只覆盖一个小控制项，数量巨大但颗粒度细。
+•	Security‑Phoenix‑demo 的 Phoenix Security skills 仓库需要认证，未纳入（返回 could not read Username）。
+•	HexStrike AI 无独立 skill/playbook 文件，能力耦合在 MCP server 代码中，如需可用需读 hexstrike_server.py。
+•	全部为 --depth 1 浅克隆，无历史提交。

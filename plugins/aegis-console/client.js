@@ -298,9 +298,9 @@ window.__ModuleLoader__.load({
                         variant: "primary",
                         size: "sm",
                         onClick: async () => {
-                          const res = await apiPost("promote_knowledge", { targetSkill: "aegis-web-inspect" });
+                          const res = await apiPost("promote_knowledge", { targetSkill: "web-inspect" });
                           if (res && res.ok) {
-                            notify("🎉 知识结晶已成功晋升入库 (skills/aegis-web-inspect/references/playbooks.md)！");
+                            notify("🎉 知识结晶已成功晋升入库 (skills/web-inspect/references/playbooks.md)！");
                             loadEvidence("PLAYBOOK");
                           } else {
                             notify(`晋升失败: ${res?.message || "未知原因"}`);

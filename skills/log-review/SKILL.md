@@ -1,5 +1,5 @@
 ---
-name: aegis-log-review
+name: log-review
 description: 基于证据黑板的入侵日志审计、异常流量时序重构与凭据泄露排查规范。
 ---
 

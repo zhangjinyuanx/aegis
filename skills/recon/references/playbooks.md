@@ -11,22 +11,50 @@
 - 获得新目标 IP/域名，需要快速梳理网络边界与开放服务。
 
 ### 探测与测试模式
-- **Pass 1 快速排查**: 跳过反向 DNS 与 ping，限制超时；
+- **Pass 1 快速排查**: 跳过反向 DNS 与主机发现，排查 Top 1000 常用业务端口，限制超时与重试；
 - **Pass 2 精准打靶**: 针对开放端口执行服务版本探测与 NSE 探测。
 
 ```bash
-# Pass 1: 极速端口探测
-nmap -n -Pn --open --top-ports 100 -T4 --max-retries 1 --host-timeout 90s <TARGET_IP> -oG - | awk '/Ports:/{print $0}'
+# Pass 1: Top 1000 常用端口探测 (限制超时 90s，单次重试防止任务挂死)
+nmap -sT -n -Pn --open --top-ports 1000 -T4 --max-retries 1 --host-timeout 90s <TARGET_IP> -oG - | awk '/Ports:/{print $0}'
 
-# Pass 2: 服务版本探测
-nmap -n -Pn -sV -p <PORTS> --host-timeout 120s --script-timeout 30s <TARGET_IP>
+# Pass 2: 服务版本探测 (针对具体开放端口)
+nmap -sT -n -Pn -sV -p <PORTS> --host-timeout 120s --script-timeout 30s <TARGET_IP>
 ```
 
 ### 验证判据
 - 输出具体端口与服务名称（如 `80/tcp open http Apache httpd 2.4.49`）。
 
 ### 注意事项与限制
-- 必须携带 `--host-timeout`，NSE 脚本必须携带 `--script-timeout 30s`，防止任务挂死。
+- 必须携带 `--host-timeout`，NSE 脚本必须携带 `--script-timeout 30s`，防止任务挂死；
+- 若 Top 1000 未发现有效业务，可使用限速全端口补充探测：`nmap -sT -n -Pn --open -p- --min-rate 1000 -T4 --host-timeout 180s <TARGET_IP>`。
+
+---
+
+## 自定义非 HTTP 服务指纹探测 (Service Fingerprinting) <a id="service-fingerprinting"></a>
+`[ExpeL Confidence: 3 | Hits: 1]`
+
+### 适用场景
+- Nmap 扫描到非常规高位端口（如 9999, 1337 等）开放，识别结果为 `unknown` 或 `tcpwrapped`；
+- 目标为基于原始 TCP Socket 交互的私有服务、控制台或回显程序。
+
+### 探测与测试模式
+```bash
+# 1. 尝试原始连接并触发握手 Banner (发送换行或空输入)
+nc -vn -w 3 <TARGET_IP> <PORT>
+
+# 2. 发送标准通用探针 (探测是否为类文本或交互式终端)
+printf "HELP\n" | nc -w 3 <TARGET_IP> <PORT>
+printf "INFO\n" | nc -w 3 <TARGET_IP> <PORT>
+printf "VERSION\n" | nc -w 3 <TARGET_IP> <PORT>
+
+# 3. 使用 Nmap 专用服务探针
+nmap -n -Pn -sV --version-intensity 9 -p <PORT> <TARGET_IP>
+```
+
+### 验证判据
+- 目标输出明确的交互提示符（如 `>>`, `Enter name:`, `Welcome to ...`）或特定的返回协议头。
+
 
 ---
 

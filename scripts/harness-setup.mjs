@@ -67,9 +67,12 @@ export function setupHarness() {
   // 清理已废除并归档的 access-control 历史软链
   for (const base of [rootDir, webProfileDir, headlessProfileDir]) {
     const staleLink = path.join(base, 'node_modules', '@aegis/dsh-plugin-access-control');
-    if (fs.existsSync(staleLink) || fs.lstatSync(staleLink).isSymbolicLink?.()) {
-      try { fs.unlinkSync(staleLink); } catch {}
-    }
+    try {
+      const stat = fs.lstatSync(staleLink);
+      if (stat.isSymbolicLink() || stat.isDirectory() || stat.isFile()) {
+        fs.rmSync(staleLink, { recursive: true, force: true });
+      }
+    } catch {}
   }
 
   for (const [folder, pkgName] of plugins) {

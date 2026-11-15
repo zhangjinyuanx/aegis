@@ -1,0 +1,36 @@
+---
+name: binary-bof
+description: 二进制可执行文件静态逆向、安全缓解机制检查与栈溢出动态调试。当需要分析未知 ELF/PE 二进制、定位缓冲区溢出偏移、排查坏字符或用 gdb/pwntools 构造通用内存破坏 PoC 时调用。
+---
+
+# 二进制逆向与栈溢出调试规范 (Binary Analysis & Stack BOF)
+
+遵循渐进式暴露规范。主文档保持在 100 行内，具体命令与模板查阅 [references/playbooks.md](./references/playbooks.md)。
+
+## 1. 作业流程
+
+1. **静态初筛与缓解检查 (Static Triage & Mitigations)**
+   - 识别文件架构与格式（`file`）、提取关键字符串（`strings`）、检查安全编译选项（`checksec`，确认 NX/PIE/Canary/ASLR 状态）。
+2. **反汇编与危险原语定位 (Disassembly & Sink Audit)**
+   - 反汇编核心函数（`objdump -d` / `gdb`），定位无边界拷贝或格式化输入（如 `strcpy`、`gets`、`sprintf`、`recv` 直接入栈缓冲区）。
+3. **动态 Fuzzing 与精准偏移测量 (Crash & Offset Discovery)**
+   - 使用循环模式字符串（`pwntools` `cyclic`）触发崩溃，在非交互 `gdb -batch` 下读取 `EIP`/`RIP`/`ESP`/`RSP` 寄存器值并反算精准覆盖偏移（`cyclic_find`）。
+4. **坏字符排查与跳转地址检索 (Badchars & Gadget Search)**
+   - 对比内存转储排查会被截断/改写的字节（常见 `\x00\x0a\x0d`）；
+   - 在无 ASLR/PIE 模块中检索 `JMP ESP` / `CALL ESP` 或 ROP gadgets（`ROPgadget` / `objdump`）。
+5. **非破坏性 PoC 验证 (Controlled Exploit Verification)**
+   - 使用 `pwntools` 组装 `padding + ret_addr + nop_sled + shellcode/rop_chain`，先验证控制流劫持（如精准覆盖返回地址），再验证稳定交互或命令回显。
+
+## 2. 参考手册索引 (Context Pointers)
+
+| 场景与需求 | 参考文档位置 | 核心要点 |
+|---|---|---|
+| 静态逆向与编译保护检查 | [references/playbooks.md#static-triage](./references/playbooks.md#static-triage) | `file`/`strings`/`objdump`/`checksec` 快速定性 |
+| GDB 非交互崩溃与偏移测量 | [references/playbooks.md#gdb-offset](./references/playbooks.md#gdb-offset) | `cyclic` 生成与 `gdb -batch` 寄存器取证 |
+| GDB Python 自动化批处理脚本 | [references/playbooks.md#gdb-scripting](./references/playbooks.md#gdb-scripting) | 动态下断点、内存与返回值免人工自动化转储 |
+| 坏字符排查、Gadget 与 pwntools 模板 | [references/playbooks.md#bof-exploit](./references/playbooks.md#bof-exploit) | `JMP ESP` 检索与标准 Python 利用骨架 |
+
+## 3. 作业红线
+- 必须先在本地或隔离副本上通过 `gdb` 验证偏移与跳转地址，再对目标服务发送最终 Payload，避免盲目高频打挂远程服务进程；
+- 严禁依赖猜测性固定偏移，所有偏移与地址必须由调试器寄存器/内存实证推导。
+

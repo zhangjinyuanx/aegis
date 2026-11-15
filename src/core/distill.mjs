@@ -125,15 +125,15 @@ function extractEvidenceCommands(evList = [], runDir = '') {
 function classifyTargetSkill(title = '', text = '') {
   const lower = `${title} ${text}`.toLowerCase();
   if (lower.includes('nmap') || lower.includes('端口') || lower.includes('服务指纹') || lower.includes('syn 探测')) {
-    return 'aegis-recon';
+    return 'recon';
   }
   if (lower.includes('日志') || lower.includes('log') || lower.includes('审计') || lower.includes('forensics')) {
-    return 'aegis-log-review';
+    return 'log-review';
   }
   if (lower.includes('api') || lower.includes('接口') || lower.includes('json schema')) {
-    return 'aegis-api-recon';
+    return 'api-recon';
   }
-  return 'aegis-web-inspect';
+  return 'web-inspect';
 }
 
 /**
@@ -215,7 +215,7 @@ export function distillRunKnowledge(store, options = {}) {
     const title = f.title || '安全漏洞发现';
     const rawText = f.description || f.summary || '';
     const targetSkill = classifyTargetSkill(title, rawText);
-    const category = options.focusArea || (targetSkill === 'aegis-recon' ? 'reconnaissance' : targetSkill === 'aegis-log-review' ? 'log-forensics' : 'web-vulnerability');
+    const category = options.focusArea || (targetSkill === 'recon' ? 'reconnaissance' : targetSkill === 'log-review' ? 'log-forensics' : 'web-vulnerability');
 
     // 1. 真实触发特征 (Triggers & Indicators)
     const trigger = [];
@@ -347,7 +347,7 @@ export function distillRunKnowledge(store, options = {}) {
 export function promotePlaybook({
   rootDir,
   runId,
-  targetSkill = 'aegis-web-inspect',
+  targetSkill = 'web-inspect',
   targetType = 'REFERENCE',
   decision = 'NEW',
   content = null,

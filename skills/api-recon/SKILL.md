@@ -1,5 +1,5 @@
 ---
-name: aegis-api-recon
+name: api-recon
 description: 前端 SPA 与 API 接口侦察。通过静态 JS Bundle 分析与运行时 Hook 提取后端接口清单与调用链。
 ---
 

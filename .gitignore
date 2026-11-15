@@ -33,3 +33,7 @@ __pycache__/
 .t[0-9]*/
 t*work/
 work*/
+
+# 外部提取的大型参考技能库原始文件（137MB+）
+references/skills-playbooks-extracted/
+references/*.zip

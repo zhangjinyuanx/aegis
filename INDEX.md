@@ -13,7 +13,7 @@
 | **调整任务调度流程与双图状态机** | [plugins/aegis-orchestrator/workflow.mjs](plugins/aegis-orchestrator/workflow.mjs)<br>[plugins/aegis-orchestrator/tools/handlers.mjs](plugins/aegis-orchestrator/tools/handlers.mjs)<br>[src/state/db.mjs](src/state/db.mjs)<br>[src/state/store.mjs](src/state/store.mjs)<br>[docs/designs/15-Lead主控智能体决策树与状态流转全景规约.md](docs/designs/15-Lead主控智能体决策树与状态流转全景规约.md)<br>[docs/designs/16-废除僵尸派发接口与收敛主控统一作战入口实施方案.md](docs/designs/16-废除僵尸派发接口与收敛主控统一作战入口实施方案.md)<br>[docs/designs/17-基于原生Mailbox信箱的工兵异步汇报与主控事件唤醒实施方案.md](docs/designs/17-基于原生Mailbox信箱的工兵异步汇报与主控事件唤醒实施方案.md) | 唯一调度心脏 `dispatchTaskWave`（只派发图中的 `READY` 节点）、`aegis_plan_tasks` 规划即自动派发作战接口、废除僵尸接口 `aegis_dispatch_ready`、基于原生 `Mailbox` 信箱异步汇报与事件唤醒架构、SQLite 依赖级联解算、`syncAllTasksFromGraph` 图→内存回读、决策流程树与状态流转矩阵规约 |
 | **修改准入审查与准出验收门禁** | [src/core/gates.mjs](src/core/gates.mjs)<br>[plugins/aegis-orchestrator/index.mjs](plugins/aegis-orchestrator/index.mjs)<br>[plugins/aegis-orchestrator/roles.mjs](plugins/aegis-orchestrator/roles.mjs) | 依赖就绪准入门禁 (`verifyAdmission`)、带证据 `[E#]` 准出验收门禁 (`verifyAcceptance`)、根会话工具面收紧 `restrictLeadSession`（Lead 无执行工具，只能建图+派兵） |
 | **调整演练经验提炼与自进化 (ExpeL)** | [src/core/distill.mjs](src/core/distill.mjs)<br>[plugins/aegis-distill/index.mjs](plugins/aegis-distill/index.mjs)<br>[distill.md](plugins/aegis-distill/prompts/distill.md) | 真实 PoC/Oracle 提炼核心算法、ExpeL 状态机（ADD/AGREE/EDIT）、演练触发钩子与提示词 |
-| **查阅/扩充安全战术手册 (Skills)** | [skills/aegis-web-inspect/](skills/aegis-web-inspect/)<br>[skills/aegis-recon/](skills/aegis-recon/)<br>[skills/aegis-log-review/](skills/aegis-log-review/)<br>[skills/aegis-api-recon/](skills/aegis-api-recon/)<br>[skills/aegis-forensics-stego/](skills/aegis-forensics-stego/) | 渐进式暴露的战术规范（`SKILL.md`）与沉淀的实战利用手册（`references/playbooks.md`） |
+| **查阅/扩充安全战术手册 (Skills)** | [skills/web-inspect/](skills/web-inspect/)<br>[skills/recon/](skills/recon/)<br>[skills/log-review/](skills/log-review/)<br>[skills/api-recon/](skills/api-recon/)<br>[skills/forensics-stego/](skills/forensics-stego/) | 渐进式暴露的战术规范（`SKILL.md`）与沉淀的实战利用手册（`references/playbooks.md`） |
 | **修改控制台前端界面与状态展示** | [plugins/aegis-console/client.js](plugins/aegis-console/client.js) | Harness 网页端独立嵌入的证据黑板与原件检视器弹窗（任务状态已统一归口右侧原生 Agent Teams 面板） |
 | **执行或补充自动化测试套件** | [tests/lab-target-e2e.test.mjs](tests/lab-target-e2e.test.mjs)<br>[tests/fixtures/lab-server.mjs](tests/fixtures/lab-server.mjs)<br>[tests/root-session-plan.test.mjs](tests/root-session-plan.test.mjs)<br>[tests/dynamic-workflow.test.mjs](tests/dynamic-workflow.test.mjs)<br>[tests/distill.test.mjs](tests/distill.test.mjs)<br>[tests/graph-db.test.mjs](tests/graph-db.test.mjs) | 端到端工作流演练测试、知识提炼单测、SQLite 双图单测（当前 33 项全绿） |
 | **配置运行环境与特权工具链** | [README.md#运行环境与安全工具链](README.md#运行环境与安全工具链) | Kali/Linux 渗透与取证工具链安装、智能体免交互特权执行（Sudo 免密 / NOPASSWD）配置 |
@@ -97,16 +97,17 @@ Aegis 的全部业务逻辑均以 DeepSeek Harness 插件形态组织，支持�
 
 ### 3. `skills/` — 战术技能库与参考手册（渐进式暴露）
 遵循渐进式暴露规范（主文档 `SKILL.md` 保持在 100 行内，具体战术与 PoC 沉淀在 `references/playbooks.md`）：
-- **`skills/aegis-web-inspect/`**: Web 接口安全测试、IDOR 越权、SQLi、路径遍历；
-- **`skills/aegis-recon/`**: 快速网络资产侦察、端口扫描、服务指纹识别、离线 searchsploit 检索；
-- **`skills/aegis-log-review/`**: 入侵日志审计、时序还原、401/403 过滤与敏感 200 访问提纯；
-- **`skills/aegis-api-recon/`**: 前端单页应用 (SPA) 接口提取与客户端 Stub 展开；
-- **`skills/aegis-forensics-stego/`**: 复合多媒体隐写分析、异常高熵区探测与加密磁盘隐藏卷（TrueCrypt/VeraCrypt/tcsteg/LUKS）取证；
-- **`skills/aegis-linux-privesc/`**: Linux 本地提权与权限审计、SUID/SGID 特权二进制检索、Sudo 错配与计划任务排查。
+- **`skills/web-inspect/`**: Web 接口安全测试、IDOR 越权、SQLi、路径遍历；
+- **`skills/recon/`**: 快速网络资产侦察、端口扫描、服务指纹识别、离线 searchsploit 检索；
+- **`skills/log-review/`**: 入侵日志审计、时序还原、401/403 过滤与敏感 200 访问提纯；
+- **`skills/api-recon/`**: 前端单页应用 (SPA) 接口提取与客户端 Stub 展开；
+- **`skills/forensics-stego/`**: 复合多媒体隐写分析、异常高熵区探测与加密磁盘隐藏卷（TrueCrypt/VeraCrypt/tcsteg/LUKS）取证；
+- **`skills/linux-privesc/`**: Linux 本地提权与权限审计、SUID/SGID 特权二进制检索、Sudo 错配、计划任务排查与网络隧道映射；
+- **`skills/binary-bof/`**: 二进制可执行文件静态逆向、编译安全缓解机制（NX/PIE/Canary）检查、无交互 GDB 批量调试与栈溢出偏移推导。
 
 ### 4. `config/` — 运行配置文件
 - **`config/harness/`**: DeepSeek Harness 运行时 Profile 补丁
-  - `web.patch.yml`: 网页端加载配置（加载全部 4 个 Aegis 插件并挂载技能库）；
+  - `web.patch.yml`: 网页端加载配置（加载全部 3 个 Aegis 核心安全插件并挂载技能库）；
   - `headless.patch.yml`: Headless 自动化批处理测试配置；
 - **`config/chatgpt.patch.yml`**: 模型网关服务映射补丁；
 - **`config/nyu-baseline/`**: NYU CTF 评测基准镜像配置。

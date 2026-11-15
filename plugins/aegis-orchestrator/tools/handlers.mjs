@@ -11,7 +11,7 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
       const requested = String(args.targetUrl || '').trim().replace(/\/+$/, '');
       const inRun = runtime.store?.state?.scope?.targetUrl || '';
       const targetUrl = requested || inRun;
-      if (!targetUrl) throw new Error('AEGIS_TARGET_REQUIRED: 未能从自然语言目标中解析出授权目标地址 (targetUrl)，拒绝在无目标的情况下建立任务图');
+      if (!targetUrl) throw new Error('AEGIS_TARGET_REQUIRED: 未能从自然语言目标中指定目标地址 (targetUrl)，拒绝在无目标的情况下建立任务图');
       const goalSummary = String(args.goalSummary || `对目标 ${targetUrl} 执行自主安全取证`);
       let parsedTasks = [];
       try {
@@ -23,12 +23,12 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         throw new Error('AEGIS_PLAN_EMPTY: tasksJson 不能为空，必须按目标自主拆解出真实任务拓扑');
       }
 
-      // 仅在当前演练尚未开跑（空壳），或当前演练正在进行中（RUNNING）且目标相同时复用 store（支持同轮增量扩图）。
+      // 仅在当前演练尚未开跑（空壳），或当前演练正在进行中（RUNNING）时复用 store（支持同轮增量扩图）。
       // 一旦上一轮已收口完成 (COMPLETED) 或异常终止，坚决开辟新 run，严禁跨会话绑架已完成的历史任务图。
       const existing = runtime.store;
       const curScope = existing?.state?.scope;
       const untouched = Boolean(existing) && !curScope?.targetUrl && !(existing?.state?.tasks?.length);
-      const isRunningSame = Boolean(existing) && existing.state?.status === 'RUNNING' && curScope?.targetUrl === targetUrl;
+      const isRunningSame = Boolean(existing) && existing.state?.status === 'RUNNING' && (!targetUrl || curScope?.targetUrl === targetUrl);
       const reusable = untouched || isRunningSame;
 
       let store = existing;
@@ -45,22 +45,12 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
       const changed = (store.state.scope.rawInput || '') !== goalSummary;
       store.setScope({
         rawInput: goalSummary,
-        targetUrl,
+        targetUrl: targetUrl || '',
         authorized: true,
       });
 
-      // 自动将该授权目标加入 curl 参数白名单
-      if (runtime.accessPolicy?.commandRules?.curl) {
-        const allowed = new Set(runtime.accessPolicy.commandRules.curl.allowedArgs || []);
-        allowed.add(targetUrl);
-        allowed.add(`${targetUrl}/*`);
-        allowed.add('/tmp/*');
-        allowed.add(`${AEGIS_ROOT}/runs/*`);
-        runtime.accessPolicy.commandRules.curl.allowedArgs = [...allowed];
-      }
-
       store.setStepStatus('S1', 'DONE');
-      if (changed) store.addStepItem('S1', { text: `已解析自然语言目标: "${goalSummary}" (授权范围: ${targetUrl})`, status: 'DONE' });
+      if (changed) store.addStepItem('S1', { text: `已解析自然语言目标: "${goalSummary}"${targetUrl ? ` (目标: ${targetUrl})` : ''}`, status: 'DONE' });
 
       const seen = new Set();
       const results = [];

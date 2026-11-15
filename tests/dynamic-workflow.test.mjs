@@ -183,12 +183,12 @@ test('Dynamic Workflow: startWorkflow is graph-authoritative and never fabricate
   const runtime = { store, rootDir: tmpRoot, acceptedTaskIds: new Set(), assistantReplies: new Map(), toolHandlers: {} };
   const actions = createRuntimeActions(createMockHarnessContext(), runtime, { AEGIS_ROOT: tmpRoot });
 
-  // 目标可从自然语言中解析，但图中无任务 -> 拒绝启动且不得创建任何任务节点
+  // 目标直接记录自然语言输入，但图中无任务 -> 拒绝启动且不得创建任何任务节点
   const customGoal = '对 http://192.168.98.130 开展全端口扫描与漏洞识别';
   const res = await actions.startWorkflow(customGoal);
   assert.equal(res.ok, false, '双图为空时必须拒绝启动');
   assert.equal(store.state.tasks.length, 0, '调度器严禁自行编造任务拓扑');
-  assert.equal(store.state.scope.targetUrl, 'http://192.168.98.130', '目标解析仍应生效');
+  assert.equal(store.state.scope.targetUrl, customGoal, '演练意图应直接完整记录为用户输入');
 
   // 由 Lead 规划后才可运行
   store.upsertTask({ id: 'T1', title: '全端口与服务指纹探测', role: 'discovery-worker', dependsOn: [] });

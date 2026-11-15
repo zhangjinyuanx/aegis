@@ -63,7 +63,7 @@ export function apply(ctx) {
           promotePlaybook({
             rootDir: store.rootDir,
             runId: state.runId,
-            targetSkill: item.targetSkill || 'aegis-web-inspect',
+            targetSkill: item.targetSkill || 'web-inspect',
             targetType: item.targetType || 'REFERENCE',
             decision: item.decision,
           });
@@ -132,7 +132,7 @@ export function apply(ctx) {
               promotePlaybook({
                 rootDir: store.rootDir,
                 runId: store.state.runId,
-                targetSkill: args.targetSkill || item.targetSkill || 'aegis-web-inspect',
+                targetSkill: args.targetSkill || item.targetSkill || 'web-inspect',
                 decision: item.decision,
               });
             }

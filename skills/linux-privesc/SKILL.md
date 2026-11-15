@@ -1,5 +1,5 @@
 ---
-name: aegis-linux-privesc
+name: linux-privesc
 description: Linux 本地提权与权限提升审计。当工兵获取系统命令执行权限后，排查 SUID 特权文件、Sudo 错配、定时任务、特权服务与内核提权时调用。
 ---
 
@@ -18,6 +18,10 @@ description: Linux 本地提权与权限提升审计。当工兵获取系统命�
 4. **内部监听网络与隐藏进程排查 (Local Services & Crons)**
    - 检查仅监听在 `127.0.0.1` 的内部私有服务（`ss -tlpn`）；
    - 查看系统计划任务（`/etc/crontab`, `/etc/cron.*/*`）。
+5. **内网隧道与端口转发 (Tunneling & Pivoting)**
+   - 当目标服务仅绑定在 `127.0.0.1` 无法外联时，使用 `ssh -L` 或 `socat` 映射至本地端口以便外部调试。
+6. **受限环境逃逸与凭据排查 (Restricted Shell & Credential Hunt)**
+   - 针对 rbash 受限环境，利用 SSH 原生能力或预设命令绕过；全盘排查 `.env`、配置文件与历史命令中的敏感凭据。
 
 ## 2. 参考手册索引 (Context Pointers)
 
@@ -26,6 +30,8 @@ description: Linux 本地提权与权限提升审计。当工兵获取系统命�
 | SUID 特权文件排查 | [references/playbooks.md#suid-enumeration](./references/playbooks.md#suid-enumeration) | 定位自定义或高危特权二进制，提取提权路径 |
 | Sudo 错配与免密提权 | [references/playbooks.md#sudo-misconfig](./references/playbooks.md#sudo-misconfig) | 查找 NOPASSWD 指令与危险二进制交互 |
 | 计划任务与本地隐藏服务 | [references/playbooks.md#cron-and-local-ports](./references/playbooks.md#cron-and-local-ports) | 发现 root 属主自动化任务与本地私有端口 |
+| 本地端口转发与隧道 | [references/playbooks.md#tunneling-pivoting](./references/playbooks.md#tunneling-pivoting) | SSH 本地转发与 socat 端口串联 |
+| 受限 Shell 逃逸与凭据猎杀 | [references/playbooks.md#rbash-credentials](./references/playbooks.md#rbash-credentials) | rbash 绕过技巧与全盘敏感配置速查 |
 
 ## 3. 作业红线
 - 提权测试以取得 root/管理员权限实证（如 `id` 输出 `uid=0(root)`）为终点；

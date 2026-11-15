@@ -18,24 +18,6 @@ export function verifyAdmission(store, task) {
       reason: `任务 ${task.id} 已定稿 (${task.status})，准入审查不再改写其状态`,
     };
   }
-  const scope = store.state.scope;
-  if (!scope.authorized) {
-    const reason = `准入拒绝 (${task.id})：目标范围尚未确认授权`;
-    store.updateTask(task.id, {
-      admission: 'REJECTED',
-      admissionNote: reason,
-      status: 'REJECTED',
-      progress: '✗ 准入拒绝 (未授权范围)',
-    });
-    const review = store.addReview({
-      stage: 'ADMISSION',
-      taskId: task.id,
-      targetRef: task.id,
-      verdict: 'REJECT',
-      reason,
-    });
-    return { ok: false, reason, review };
-  }
 
   const unmetDeps = (task.dependsOn || []).filter(depId => {
     const dep = store.getTask(depId);

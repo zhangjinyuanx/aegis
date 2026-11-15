@@ -1,5 +1,5 @@
 ---
-name: aegis-forensics-stego
+name: forensics-stego
 description: 多媒体隐写分析、未知格式复合文件分离与虚拟磁盘加密卷（TrueCrypt/VeraCrypt/tcsteg/LUKS）取证。当遇到可疑文件、伪装媒体（MP4/PNG/JPG/WAV）、未引用高熵间隙或需要利用已知口令解密容器时调用。
 ---
 

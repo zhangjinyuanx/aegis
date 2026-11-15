@@ -90,7 +90,7 @@ test('Aegis Distill Plugin: registers tool and automatically triggers on store c
     assert.ok(!content.includes('/api/orders/<ID>'), '绝不应套用假模版');
 
     // 验证技能库中的全局 playbooks.md 是否已被自动晋升
-    const promotedSkillFile = path.join(tmpRoot, 'skills', 'aegis-web-inspect', 'references', 'playbooks.md');
+    const promotedSkillFile = path.join(tmpRoot, 'skills', 'web-inspect', 'references', 'playbooks.md');
     assert.ok(fs.existsSync(promotedSkillFile), '实战经验必须自动晋升至技能库');
     const promotedContent = fs.readFileSync(promotedSkillFile, 'utf8');
     assert.ok(promotedContent.includes('WebDAV /dav/ 开放危险写方法与目录枚举'), '技能库中应收录该条真实战术');
