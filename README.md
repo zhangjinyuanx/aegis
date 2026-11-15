@@ -74,35 +74,8 @@ Aegis 专为自主渗透与实战取证设计，推荐配合底层安全工具�
   sudo ln -sf /opt/exploitdb/searchsploit /usr/local/bin/searchsploit
   ```
 
-* **WSL2 本地虚拟靶场（VMware VMnet8）网络适配操作**：
-  若在 Windows 11 WSL2 镜像模式下测试本地 VMware 虚拟机（如 `192.168.98.0/24`），请按以下操作步骤配置开机自启与连通：
-  
-  1. **配置 WSL 开机启动挂钩**：
-     在 WSL 终端中编辑 `/etc/wsl.conf`（需 root 权限），追加以下内容：
-     ```ini
-     [boot]
-     systemd=true
-     command="ip link set dev eth3 up && ip addr replace 192.168.98.50/24 dev eth3"
-     ```
-  2. **重启 WSL 使配置生效**：
-     在 Windows PowerShell 中执行彻底关机命令，再重新打开 WSL 终端：
-     ```powershell
-     wsl --shutdown
-     ```
-  3. **Windows 代理客户端守则**：
-     Windows 代理软件（如 Clash Verge）使用常规「系统代理」模式即可，避免开启「全局虚拟网卡模式 (TUN)」，以防止 65535 端口虚假应答。
-  4. **运行期掉线一键拉活（含持续心跳）**：
-     若链路意外掉线或需要防止 Windows 虚拟交换机闲置超时断开，直接运行：
-     ```bash
-     bash scripts/enable-vmnet.sh &
-     ```
-  5. **验证连通性**：
-     ```bash
-     nc -zv -w 1 192.168.98.131 9999 10000
-     ```
-  6. **架构设计与命令速查**：
-     - 底层网络拓扑与抗抖动分析详见设计文档 [docs/designs/18-WSL2与VMware虚拟靶场网络通信实施方案.md](docs/designs/18-WSL2与VMware虚拟靶场网络通信实施方案.md)；
-     - 完整网卡状态检查、开关控制与抓包测试命令详见速查手册 [docs/network-commands.md](docs/network-commands.md)。
+* **完整下载与依赖资源清单（Checklist）**：
+  全新环境搭建、渗透工具包安装、外部对标仓库（ARTEX / Strix 等）下载与字典库准备，详见完整清单文档：[docs/environment-setup-checklist.md](docs/environment-setup-checklist.md)。
 
 ---
 
