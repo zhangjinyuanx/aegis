@@ -14,31 +14,32 @@ const rootDir = path.resolve(__dirname, '..');
 const dshHome = path.join(rootDir, '.dsh');
 const webProfileDir = path.join(dshHome, 'profiles/web');
 const headlessProfileDir = path.join(dshHome, 'profiles/headless');
-const piAuthPath = path.join(rootDir, '.runtime/pi-agent/auth.json');
+const envFilePath = path.join(rootDir, '.env');
 
 /**
- * 解析 DeepSeek API Key：只认两个来源，缺一即失败。
- *  1. 环境变量 DEEPSEEK_API_KEY
- *  2. Pi 凭据库 .runtime/pi-agent/auth.json 的 deepseek.key
- * 绝不再内置任何兜底密钥 (AGENTS.md §2.7)。
+ * 解析 DeepSeek API Key（单一真理源）：
+ * 优先读取系统环境变量 DEEPSEEK_API_KEY，其次读取项目根目录 .env 文件。
  * @returns {{ key: string, source: string }}
  */
-export function resolveApiKey({ env = process.env, authPath = piAuthPath } = {}) {
+export function resolveApiKey({ env = process.env, envPath = envFilePath } = {}) {
   const fromEnv = String(env.DEEPSEEK_API_KEY || '').trim();
-  if (fromEnv) return { key: fromEnv, source: 'env:DEEPSEEK_API_KEY' };
+  if (fromEnv) return { key: fromEnv, source: '环境变量 (DEEPSEEK_API_KEY)' };
 
   try {
-    const raw = JSON.parse(fs.readFileSync(authPath, 'utf8'));
-    const fromPi = String(raw?.deepseek?.key || '').trim();
-    if (fromPi) return { key: fromPi, source: `.runtime/pi-agent/auth.json (deepseek.key)` };
+    if (fs.existsSync(envPath)) {
+      const content = fs.readFileSync(envPath, 'utf8');
+      const match = content.match(/^DEEPSEEK_API_KEY\s*=\s*(.+)$/m);
+      if (match) {
+        const fromFile = match[1].trim().replace(/^['"]|['"]$/g, '');
+        if (fromFile) return { key: fromFile, source: '根目录 (.env)' };
+      }
+    }
   } catch (err) {
     if (err.code !== 'ENOENT') throw err;
   }
 
   throw new Error(
-    'AEGIS_API_KEY_MISSING: 未找到 DeepSeek 凭据。请设置环境变量 DEEPSEEK_API_KEY，' +
-      '或写入 .runtime/pi-agent/auth.json 的 deepseek.key（参见 README「运行环境与安全工具链」）。' +
-      '本脚本不再提供内置兜底密钥。'
+    'AEGIS_API_KEY_MISSING: 未找到 DeepSeek 凭据。请在项目根目录 .env 中写入 DEEPSEEK_API_KEY=sk-...，或设置环境变量。'
   );
 }
 
