@@ -1,4 +1,5 @@
 runs/
+history-runs/
 node_modules/
 docs/research/ARTEX/
 .env
