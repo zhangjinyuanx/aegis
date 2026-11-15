@@ -109,15 +109,15 @@ Aegis 的全部业务逻辑均以 DeepSeek Harness 插件形态组织，支持�
 - **`config/harness/`**: DeepSeek Harness 运行时 Profile 补丁
   - `web.patch.yml`: 网页端加载配置（加载全部 3 个 Aegis 核心安全插件并挂载技能库）；
   - `headless.patch.yml`: Headless 自动化批处理测试配置；
-- **`config/chatgpt.patch.yml`**: 模型网关服务映射补丁；
-- **`config/nyu-baseline/`**: NYU CTF 评测基准镜像配置。
+- **`config/chatgpt.patch.yml`**: 模型网关服务映射补丁。
 
-### 5. `scripts/` — 运行、测试与构建脚本
+### 5. `scripts/` — 运行、测试与评测脚本
+- **`scripts/aegis.sh`**: 系统主启动入口（`npm start`，默认转发至 `dsh.sh web --no-open`）；
 - **`scripts/dsh.sh`**: 启动 DeepSeek Harness 的统一入口脚本；
-- **`scripts/aegis.sh`**: 系统主启动入口（默认转发至 `dsh.sh web --no-open`）；
 - **`scripts/harness-setup.mjs`**: 自动将 `plugins/` 软链接挂载到 Harness profiles，并同步技能库；
-- **`scripts/runtime.sh`**: 注入 Linux Node.js 运行时环境与 PATH 环境变量；
-- **`scripts/npm.sh`**: 使用项目内置 Node.js 运行 npm 指令的包装脚本。
+- **`scripts/runtime.sh`**: 初始化 DSH 环境变量与 `node_modules` 依赖路径；
+- **`scripts/login-chatgpt.sh`**: 大模型网关凭据登录与验证脚本；
+- **`scripts/eval-blind.mjs`**: 真实模型盲测与靶场实战评测执行器（`npm run eval`）。
 
 ### 6. `tests/` — 自动化单测与工作流验证
 所有测试使用 Node.js 原生测试运行器（`node --test`），100% 通过：

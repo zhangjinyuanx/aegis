@@ -14,11 +14,11 @@
     "harness:web": "bash scripts/dsh.sh web --no-open",
     "harness:cli": "bash scripts/dsh.sh headless --patch ./config/chatgpt.patch.yml",
     "harness:login": "bash scripts/login-chatgpt.sh",
-    "test": "bash -c 'source scripts/runtime.sh && node --test tests/*.test.mjs'",
-    "legacy:web": "bash -c 'source scripts/runtime.sh && node docs/legacy/pi/src/web/server.mjs'",
+    "test": "node --test tests/*.test.mjs",
+    "legacy:web": "node docs/legacy/pi/src/web/server.mjs",
     "legacy:pi": "bash docs/legacy/pi/scripts/pi.sh",
-    "legacy:test": "bash -c 'source scripts/runtime.sh && node --test docs/legacy/pi/tests/*.test.mjs'",
-    "eval": "bash -c 'source scripts/runtime.sh && node scripts/eval-blind.mjs'"
+    "legacy:test": "node --test docs/legacy/pi/tests/*.test.mjs",
+    "eval": "node scripts/eval-blind.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "0.87.0",
