@@ -347,6 +347,15 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
         evidenceId: evIds[0],
       });
 
+      // 当全图任务均进入终态，自动收口 S4/S5 并生成战报 (用于 headless 评测与本地终态感知)
+      store.syncAllTasksFromGraph();
+      const allSettled = store.state.tasks.length > 0 && store.state.tasks.every((t) => ['DONE', 'VERIFIED', 'REJECTED'].includes(t.status));
+      if (allSettled) {
+        store.setStepStatus('S4', 'DONE');
+        store.setStepStatus('S5', 'DONE');
+        try { generateRunReport(store); } catch {}
+      }
+
       return { taskId, accepted: Boolean(acceptance.ok), reason: acceptance.reason, evidenceIds: finalTask.outputEvidenceIds || [] };
     },
 
