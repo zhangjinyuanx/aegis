@@ -227,32 +227,34 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
       if (shouldWrapup && typeof agent.followup === 'function') {
         store.addStepItem('S4', { text: `[${taskId}] ${taskDef.role} 触发收尾兜底，注入 settleWrapUpPrompt...`, status: 'RUNNING' });
 
-        agent.followup(
-          createUserMessage({
-            content: [{ type: 'text', text: getWorkerWrapupPrompt() }],
-            source: { kind: 'user' },
-          })
-        );
-
-        let graceTimer;
-        const graceTimeoutPromise = new Promise((resolve) => {
-          graceTimer = setTimeout(() => resolve('GRACE_TIMEOUT'), TASK_WRAPUP_GRACE_MS);
-          if (graceTimer?.unref) graceTimer.unref();
-        });
-        let graceResult = 'IDLE';
         try {
-          graceResult = await Promise.race([agent.whenIdle().then(() => 'IDLE'), graceTimeoutPromise]);
-        } finally {
-          if (graceTimer) clearTimeout(graceTimer);
-        }
+          agent.followup(
+            createUserMessage({
+              content: [{ type: 'text', text: getWorkerWrapupPrompt() }],
+              source: { kind: 'user' },
+            })
+          );
 
-        // 若收尾缓冲依然超时，主动打断未完的 turn，防止后台僵尸工兵继续空转
-        if (graceResult === 'GRACE_TIMEOUT' && driver?.interrupt) {
+          let graceTimer;
+          const graceTimeoutPromise = new Promise((resolve) => {
+            graceTimer = setTimeout(() => resolve('GRACE_TIMEOUT'), TASK_WRAPUP_GRACE_MS);
+            if (graceTimer?.unref) graceTimer.unref();
+          });
+          let graceResult = 'IDLE';
           try {
-            const teammateName = `${normalizeRole(taskDef.role)}-${String(taskId).toLowerCase()}`;
-            await driver.interrupt(lead, teammateName);
-          } catch {}
-        }
+            graceResult = await Promise.race([agent.whenIdle().then(() => 'IDLE'), graceTimeoutPromise]);
+          } finally {
+            if (graceTimer) clearTimeout(graceTimer);
+          }
+
+          // 若收尾缓冲依然超时，主动打断未完的 turn，防止后台僵尸工兵继续空转
+          if (graceResult === 'GRACE_TIMEOUT' && driver?.interrupt) {
+            try {
+              const teammateName = `${normalizeRole(taskDef.role)}-${String(taskId).toLowerCase()}`;
+              await driver.interrupt(lead, teammateName);
+            } catch {}
+          }
+        } catch {}
       }
 
       try {

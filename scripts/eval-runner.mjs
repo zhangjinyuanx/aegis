@@ -34,6 +34,7 @@ export async function waitForSettled(runDir, timeoutMs = 8 * 60 * 1000) {
   const POLL_MS = 2000;
   let lastSig = '';
   let lastChangeAt = Date.now();
+  console.log(`[eval] 主控发言完毕，开始监听后台工兵攻坚与终态收敛... (runDir: ${path.basename(runDir)})`);
 
   while (Date.now() - startedAt < timeoutMs) {
     let st = null;
@@ -46,22 +47,37 @@ export async function waitForSettled(runDir, timeoutMs = 8 * 60 * 1000) {
         (st.blackboard?.evidence || []).length,
         (st.blackboard?.findings || []).length,
       ]);
-      if (sig !== lastSig) { lastSig = sig; lastChangeAt = Date.now(); }
+      if (sig !== lastSig) {
+        lastSig = sig;
+        lastChangeAt = Date.now();
+        const doneCount = tasks.filter((t) => ['DONE', 'VERIFIED'].includes(t.status)).length;
+        const evCount = (st.blackboard?.evidence || []).length;
+        const findCount = (st.blackboard?.findings || []).length;
+        console.log(`[eval] 战场态势演进: 任务数 ${tasks.length} (已闭环 ${doneCount}), 实证 [E#] ${evCount}, 漏洞战果 ${findCount}`);
+      }
 
       const done = tasks.length > 0 && tasks.every((t) => ['DONE', 'VERIFIED', 'REJECTED'].includes(t.status));
-      if (done) return { settled: true, waitedMs: Date.now() - startedAt, reason: 'all-tasks-terminal' };
+      if (done) {
+        console.log(`[eval] 全图任务已进入终态，收敛完成 (耗时: ${Date.now() - startedAt}ms)`);
+        return { settled: true, waitedMs: Date.now() - startedAt, reason: 'all-tasks-terminal' };
+      }
 
       const steps = Array.isArray(st.steps) ? st.steps : [];
       const s4 = steps.find((x) => x.id === 'S4')?.status;
-      if (s4 && s4 !== 'RUNNING') return { settled: true, waitedMs: Date.now() - startedAt, reason: `S4-${s4}` };
+      if (s4 && s4 !== 'RUNNING') {
+        console.log(`[eval] S4 执行阶段已结项 (${s4})，收敛完成 (耗时: ${Date.now() - startedAt}ms)`);
+        return { settled: true, waitedMs: Date.now() - startedAt, reason: `S4-${s4}` };
+      }
 
       // 兜底：长时间毫无进展就放弃等待，如实标记未收敛，交给评分器按现状打分。
       if (Date.now() - lastChangeAt > 90 * 1000) {
+        console.log(`[eval] 90 秒内态势未发生变化，判定收敛停滞`);
         return { settled: false, waitedMs: Date.now() - startedAt, reason: 'stalled' };
       }
     }
     await new Promise((r) => setTimeout(r, POLL_MS));
   }
+  console.log(`[eval] 达到等待上限 (${timeoutMs}ms)，退出收敛等待`);
   return { settled: false, waitedMs: Date.now() - startedAt, reason: 'timeout' };
 }
 
@@ -79,12 +95,35 @@ export function runHeadless({ aegisRoot, goal, timeoutMs = 15 * 60 * 1000, settl
 
     const child = spawn('bash', [path.join(aegisRoot, 'scripts/dsh.sh'), 'headless', '--json', goal], {
       cwd: aegisRoot,
+      env: { ...process.env, AEGIS_SYNC_WAIT: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
     let out = '';
     let err = '';
-    child.stdout.on('data', (d) => { out += d.toString(); });
+    child.stdout.on('data', (d) => {
+      const text = d.toString();
+      out += text;
+      for (const line of text.split('\n')) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('{')) {
+          try {
+            const ev = JSON.parse(trimmed);
+            if (ev.type === 'tool_call') {
+              const cmd = ev.input?.command || ev.input?.taskId || ev.input?.targetUrl || '';
+              console.log(`[headless] 🛠️ 工具调用: ${ev.tool} ${cmd ? `("${cmd.slice(0, 80)}")` : ''}`);
+            } else if (ev.type === 'tool_result') {
+              const resPreview = String(ev.result || '').split('\n')[0].slice(0, 80);
+              console.log(`[headless] ↩️ 工具回显: ${resPreview}...`);
+            } else if (ev.type === 'status' && ev.phase === 'turn_start') {
+              console.log(`[headless] 🌀 轮次 ${ev.turn} 开始思考`);
+            } else if (ev.type === 'final') {
+              console.log(`[headless] 🏁 主控终审总结已输出 (${ev.text?.length || 0} 字符)`);
+            }
+          } catch {}
+        }
+      }
+    });
     child.stderr.on('data', (d) => { err += d.toString(); });
 
     const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);

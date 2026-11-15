@@ -85,33 +85,70 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
 
       let autoDispatchReport = null;
       const shouldAutoDispatch = args.autoDispatch !== false;
+      const syncWait = Boolean(args.syncWait || process.env.AEGIS_SYNC_WAIT);
       if (shouldAutoDispatch && typeof runtime.actions?.dispatchTaskWave === 'function') {
         const maxTasks = Number(args.maxTasks) || Infinity;
         store.syncAllTasksFromGraph();
-                const ready = store.state.tasks.filter((t) => t.status === 'READY').slice(0, maxTasks);
-        if (ready.length > 0) {
-          runtime.activeDispatches ??= new Map();
-          autoDispatchReport = ready.map((task) => ({
-            id: task.id,
-            role: task.role,
-            status: 'DISPATCHED_ASYNC',
-            message: '工兵已在后台并发启动攻坚，完成后通过信箱汇报',
-          }));
 
-          for (const task of ready) {
-            const taskAbort = new AbortController();
-            const p = runtime.actions.dispatchTaskWave(task.id, { signal: taskAbort.signal })
-              .catch((err) => {
-                const isAborted = String(err?.message || err).includes('ABORTED');
-                store.updateTask(task.id, {
-                  status: isAborted ? 'CANCELLED' : 'FAILED',
-                  progress: isAborted ? '任务已被中止' : `派发执行异常: ${err?.message || err}`,
-                });
-              })
-              .finally(() => {
-                runtime.activeDispatches.delete(task.id);
+        if (syncWait) {
+          // 【同步批处理模式】：用于 CLI 无头盲测与批处理，持续调度直到所有就绪节点及其下游级联拓扑结算
+          const report = [];
+          const MAX_WAVES = 16;
+          for (let wave = 0; wave < MAX_WAVES; wave += 1) {
+            store.syncAllTasksFromGraph();
+            const ready = store.state.tasks.filter((t) => t.status === 'READY').slice(0, maxTasks);
+            if (!ready.length) break;
+            const settled = await Promise.allSettled(ready.map((task) => runtime.actions.dispatchTaskWave(task.id)));
+            for (let i = 0; i < ready.length; i += 1) {
+              const r = settled[i];
+              const current = store.getTask(ready[i].id);
+              report.push({
+                id: ready[i].id,
+                role: ready[i].role,
+                status: current?.status,
+                acceptance: current?.acceptance,
+                evidenceIds: current?.outputEvidenceIds || [],
+                error: r.status === 'rejected' ? String(r.reason?.message || r.reason) : null,
               });
-            runtime.activeDispatches.set(task.id, { promise: p, abortController: taskAbort });
+            }
+          }
+          if (report.length > 0) {
+            autoDispatchReport = report;
+            store.graphDB?.projectBlackboard?.();
+            const allSettled = store.state.tasks.every((t) => ['DONE', 'VERIFIED', 'REJECTED'].includes(t.status));
+            if (allSettled) {
+              store.setStepStatus('S4', 'DONE');
+              store.setStepStatus('S5', 'DONE');
+              try { generateRunReport(store); } catch {}
+            }
+          }
+        } else {
+          // 【异步事件驱动模式】：用于 Web 实时持久会话
+          const ready = store.state.tasks.filter((t) => t.status === 'READY').slice(0, maxTasks);
+          if (ready.length > 0) {
+            runtime.activeDispatches ??= new Map();
+            autoDispatchReport = ready.map((task) => ({
+              id: task.id,
+              role: task.role,
+              status: 'DISPATCHED_ASYNC',
+              message: '工兵已在后台并发启动攻坚，完成后通过信箱汇报',
+            }));
+
+            for (const task of ready) {
+              const taskAbort = new AbortController();
+              const p = runtime.actions.dispatchTaskWave(task.id, { signal: taskAbort.signal })
+                .catch((err) => {
+                  const isAborted = String(err?.message || err).includes('ABORTED');
+                  store.updateTask(task.id, {
+                    status: isAborted ? 'CANCELLED' : 'FAILED',
+                    progress: isAborted ? '任务已被中止' : `派发执行异常: ${err?.message || err}`,
+                  });
+                })
+                .finally(() => {
+                  runtime.activeDispatches.delete(task.id);
+                });
+              runtime.activeDispatches.set(task.id, { promise: p, abortController: taskAbort });
+            }
           }
         }
       }
@@ -126,7 +163,9 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         waiting: store.state.tasks.filter((t) => t.status === 'WAITING_DEPS').map((t) => t.id),
         autoDispatched: autoDispatchReport,
         nextAction: autoDispatchReport
-          ? '首波就绪工兵已自动派发至后台；主控请进入待命状态，工兵交卷并通过门禁后会通过 Agent Teams 原生信箱主动向您汇报。'
+          ? (syncWait
+              ? '就绪任务及其下游级联拓扑已全量派发执行完毕；如需针对新发现追加后续任务，直接再次调用本工具（aegis_plan_tasks）扩图即可。'
+              : '首波就绪工兵已自动派发至后台；主控请进入待命状态，工兵交卷并通过门禁后会通过 Agent Teams 原生信箱主动向您汇报。')
           : '同一目标如需追加节点，直接再调本工具，已有节点与证据不会被重置',
       };
     },
