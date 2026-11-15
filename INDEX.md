@@ -116,7 +116,6 @@ Aegis 的全部业务逻辑均以 DeepSeek Harness 插件形态组织，支持�
 - **`scripts/dsh.sh`**: 启动 DeepSeek Harness 的统一入口脚本；
 - **`scripts/harness-setup.mjs`**: 自动将 `plugins/` 软链接挂载到 Harness profiles，并同步技能库；
 - **`scripts/runtime.sh`**: 初始化 DSH 环境变量与 `node_modules` 依赖路径；
-- **`scripts/login-chatgpt.sh`**: 大模型网关凭据登录与验证脚本；
 - **`scripts/eval-blind.mjs`**: 真实模型盲测与靶场实战评测执行器（`npm run eval`）。
 
 ### 6. `tests/` — 自动化单测与工作流验证
