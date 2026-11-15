@@ -37,6 +37,7 @@ export class AegisStateStore extends EventEmitter {
 
     this.state = {
       runId: this.runId,
+      sessionId: null,
       runDir: this.runDir,
       startedAt: now.toISOString(),
       updatedAt: now.toISOString(),
@@ -123,6 +124,36 @@ export class AegisStateStore extends EventEmitter {
     if (status === 'COMPLETED') {
       this.emit('completed', this.state);
     }
+  }
+
+  setSessionId(sessionId) {
+    if (!sessionId) return;
+    this.state.sessionId = sessionId;
+    const sessionLinkPath = path.join(this.runDir, 'session.link');
+    try {
+      const linkInfo = [
+        `sessionId: ${sessionId}`,
+        `runId: ${this.runId}`,
+        `createdAt: ${new Date().toISOString()}`,
+        `dshSessionPattern: .dsh/sessions/*/${sessionId}/session.*`,
+      ].join('\n') + '\n';
+      fs.writeFileSync(sessionLinkPath, linkInfo, 'utf8');
+    } catch {}
+    this._touch();
+  }
+
+  appendTranscript(entry) {
+    if (!entry) return;
+    const transcriptPath = path.join(this.runDir, 'transcript.jsonl');
+    try {
+      const payload = {
+        time: new Date().toISOString(),
+        runId: this.runId,
+        sessionId: this.state.sessionId || null,
+        ...entry,
+      };
+      fs.appendFileSync(transcriptPath, JSON.stringify(payload) + '\n', 'utf8');
+    } catch {}
   }
 
   setBannerAlert(alert) {

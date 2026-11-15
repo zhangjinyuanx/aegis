@@ -95,7 +95,12 @@ function initRuntimeSyncState(ctx, runtime) {
       configurable: true,
       enumerable: true,
       get() {
-        if (!backing) backing = new AegisStateStore({ rootDir: AEGIS_ROOT });
+        if (!backing) {
+          backing = new AegisStateStore({ rootDir: AEGIS_ROOT });
+          if (runtime.currentSessionId) {
+            backing.setSessionId(runtime.currentSessionId);
+          }
+        }
         return backing;
       },
       set(v) { backing = v; },
@@ -278,9 +283,30 @@ function restrictLeadSession(ctx, runtime, agent) {
 function installSessionTelemetry(ctx, runtime) {
   runtime.assistantReplies = new Map();
   ctx.on('session/event', (session, e) => {
-    if (e.type === 'assistant/message') {
-      const text = (e.data.message.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
+    if (session?.id) {
+      runtime.currentSessionId = session.id;
+      if (runtime.store && !runtime.store.state.sessionId) {
+        runtime.store.setSessionId(session.id);
+      }
+    }
+
+    if (e.type === 'user/message') {
+      const text = (e.data?.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
+      if (text && runtime.store) {
+        runtime.store.appendTranscript({ role: 'user', text });
+      }
+    } else if (e.type === 'assistant/message') {
+      const text = (e.data?.message?.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
+      const thinking = (e.data?.message?.content || []).filter((c) => c.type === 'thinking').map((c) => c.thinking).join('\n').trim();
       if (text) runtime.assistantReplies.set(session.id, text);
+      if (runtime.store) {
+        runtime.store.appendTranscript({
+          role: 'assistant',
+          text,
+          thinking: thinking || undefined,
+          usage: e.data?.usage,
+        });
+      }
       if (e.data?.usage && runtime.store) {
         const u = e.data.usage;
         runtime.store.recordModelUsage({
