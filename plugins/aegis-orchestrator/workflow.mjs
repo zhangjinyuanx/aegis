@@ -248,8 +248,43 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
         resultSummary: acceptance.reason,
       });
       store.syncAllTasksFromGraph();
-
       const finalTask = store.getTask(taskId);
+
+      // ==================== [原生 Mailbox 异步事件唤醒] ====================
+      if (typeof ctx.agentTeams?.sendMessage === 'function') {
+        try {
+          const workerAgent = ctx.agents?.get?.(spawn.member.id) || agent;
+          const statusIcon = acceptance.ok ? '✅ 门禁通过 (VERIFIED)' : '❌ 门禁打回 (REJECTED)';
+          const unlocked = store.state.tasks.filter((t) => t.status === 'READY' && t.id !== taskId).map((t) => t.id);
+          const stillRunning = store.state.tasks.filter((t) => t.status === 'RUNNING' && t.id !== taskId).map((t) => t.id);
+
+          const msgLines = [
+            `【工兵战果汇报】${spawn.member.name} 已完成任务 [${taskId}]（${taskDef.title}）`,
+            `- 门禁裁决: ${statusIcon}`,
+            `- 磁盘实证: [${(finalTask?.outputEvidenceIds || evIds).join(', ')}]`,
+            `- 结论说明: ${acceptance.reason}`,
+          ];
+
+          if (unlocked.length > 0) {
+            msgLines.push(`- 拓扑解锁: 下游就绪任务 [${unlocked.join(', ')}] 已解除依赖锁定，可立即派发。`);
+          }
+          if (stillRunning.length > 0) {
+            msgLines.push(`- 战场并行: 任务 [${stillRunning.join(', ')}] 仍在后台攻坚中。若下一步依赖它们，请遵守【0意图法则】等待其完成。`);
+          }
+
+          msgLines.push('', '请主控智能体（Lead）基于此进展评估态势，决定下一步战术。');
+
+          await ctx.agentTeams.sendMessage(workerAgent, {
+            target: 'lead',
+            content: [{ type: 'text', text: msgLines.join('\n') }],
+            signal: AbortSignal.timeout(15000),
+          });
+        } catch (msgErr) {
+          // 容错降级：单测环境或 mock 环境若无完整信箱服务，不阻断双图演进
+        }
+      }
+      // ====================================================================
+
       if (acceptance.ok && ht) {
         runtime.acceptedTaskIds.add(ht.id);
         // Harness 任务板的状态机是 pending -> in_progress -> completed，
@@ -282,6 +317,15 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
       });
 
       return { taskId, accepted: Boolean(acceptance.ok), reason: acceptance.reason, evidenceIds: finalTask.outputEvidenceIds || [] };
+    },
+
+    /**
+     * 等待所有后台正在执行的工兵任务完成并排空队列 (供需要端到端完整状态的外部调用者或测试套件使用)
+     */
+    async drainActiveDispatches() {
+      if (!runtime.activeDispatches || runtime.activeDispatches.size === 0) return [];
+      const promises = Array.from(runtime.activeDispatches.values()).map((item) => item.promise);
+      return await Promise.allSettled(promises);
     },
 
     /**

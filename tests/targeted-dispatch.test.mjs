@@ -145,6 +145,8 @@ test('aegis_plan_tasks: autoDispatch=true 规划即自动并发派发首波就�
   });
 
   assert.equal(plan.ok, true);
+  // 等待后台并发派发的工兵完成
+  await runtime.actions.drainActiveDispatches();
   // T1 与 T2 均无依赖，首波自动并发派发 2 个工兵
   assert.equal(spawnedCount, 2, 'autoDispatch 应并发自动拉起全部 READY 节点');
   assert.equal(plan.autoDispatched.length, 2);

@@ -87,34 +87,30 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
       const shouldAutoDispatch = args.autoDispatch !== false;
       if (shouldAutoDispatch && typeof runtime.actions?.dispatchTaskWave === 'function') {
         const maxTasks = Number(args.maxTasks) || Infinity;
-        const report = [];
-        const MAX_WAVES = 16;
-        for (let wave = 0; wave < MAX_WAVES; wave += 1) {
-          store.syncAllTasksFromGraph();
-          const ready = store.state.tasks.filter((t) => t.status === 'READY').slice(0, maxTasks);
-          if (!ready.length) break;
-          const settled = await Promise.allSettled(ready.map((task) => runtime.actions.dispatchTaskWave(task.id)));
-          for (let i = 0; i < ready.length; i += 1) {
-            const r = settled[i];
-            const current = store.getTask(ready[i].id);
-            report.push({
-              id: ready[i].id,
-              role: ready[i].role,
-              status: current?.status,
-              acceptance: current?.acceptance,
-              evidenceIds: current?.outputEvidenceIds || [],
-              error: r.status === 'rejected' ? String(r.reason?.message || r.reason) : null,
-            });
-          }
-        }
-        if (report.length > 0) {
-          autoDispatchReport = report;
-          store.graphDB?.projectBlackboard?.();
-          const allSettled = store.state.tasks.every((t) => ['DONE', 'VERIFIED', 'REJECTED'].includes(t.status));
-          if (allSettled) {
-            store.setStepStatus('S4', 'DONE');
-            store.setStepStatus('S5', 'DONE');
-            generateRunReport(store);
+        store.syncAllTasksFromGraph();
+                const ready = store.state.tasks.filter((t) => t.status === 'READY').slice(0, maxTasks);
+        if (ready.length > 0) {
+          runtime.activeDispatches ??= new Map();
+          autoDispatchReport = ready.map((task) => ({
+            id: task.id,
+            role: task.role,
+            status: 'DISPATCHED_ASYNC',
+            message: '工兵已在后台并发启动攻坚，完成后通过信箱汇报',
+          }));
+
+          for (const task of ready) {
+            const taskAbort = new AbortController();
+            const p = runtime.actions.dispatchTaskWave(task.id, { signal: taskAbort.signal })
+              .catch((err) => {
+                store.updateTask(task.id, {
+                  status: 'FAILED',
+                  progress: `派发执行异常: ${err?.message || err}`,
+                });
+              })
+              .finally(() => {
+                runtime.activeDispatches.delete(task.id);
+              });
+            runtime.activeDispatches.set(task.id, { promise: p, abortController: taskAbort });
           }
         }
       }
@@ -129,7 +125,7 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         waiting: store.state.tasks.filter((t) => t.status === 'WAITING_DEPS').map((t) => t.id),
         autoDispatched: autoDispatchReport,
         nextAction: autoDispatchReport
-          ? '就绪任务已自动派发执行完毕；如需针对新发现追加后续任务，直接再次调用本工具（aegis_plan_tasks）扩图即可'
+          ? '首波就绪工兵已自动派发至后台；主控请进入待命状态，工兵交卷并通过门禁后会通过 Agent Teams 原生信箱主动向您汇报。'
           : '同一目标如需追加节点，直接再调本工具，已有节点与证据不会被重置',
       };
     },
@@ -297,16 +293,27 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
       }
 
       const extraGuidance = args.extraGuidance ? String(args.extraGuidance).trim() : '';
-      await runtime.actions.dispatchTaskWave(taskId, { extraGuidance });
-      const current = store.getTask(taskId);
+      runtime.activeDispatches ??= new Map();
+      const taskAbort = new AbortController();
+      const p = runtime.actions.dispatchTaskWave(taskId, { extraGuidance, signal: taskAbort.signal })
+        .catch((err) => {
+          store.updateTask(taskId, {
+            status: 'FAILED',
+            progress: `派发执行异常: ${err?.message || err}`,
+          });
+        })
+        .finally(() => {
+          runtime.activeDispatches.delete(taskId);
+        });
+      runtime.activeDispatches.set(taskId, { promise: p, abortController: taskAbort });
+
       return {
-        ok: current?.acceptance === 'PASSED',
+        ok: true,
         taskId,
-        role: current?.role,
-        status: current?.status,
-        acceptance: current?.acceptance,
-        evidenceIds: current?.outputEvidenceIds || [],
-        summary: current?.progress,
+        role: taskDef.role,
+        status: 'DISPATCHED_ASYNC',
+        message: '工兵已在后台异步启动，完成后将通过团队信箱主动向您汇报',
+        nextAction: '请进入待命状态，等待工兵完成战报',
       };
     },
 

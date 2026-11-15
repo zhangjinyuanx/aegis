@@ -12,10 +12,12 @@ import { createRuntimeActions } from '../plugins/aegis-orchestrator/workflow.mjs
  */
 function createRootSessionMock() {
   const spawned = [];
+  const sentMessages = [];
   const agents = new Map();
   let seq = 0;
   return {
     spawned,
+    sentMessages,
     ctx: {
       agents: {
         create: async ({ sessionId }) => {
@@ -35,6 +37,10 @@ function createRootSessionMock() {
           spawned.push({ name, id });
           return { member: { id, name } };
         },
+        sendMessage: async (_caller, req) => {
+          sentMessages.push(req);
+          return { messageId: `msg-${++seq}`, status: 'accepted' };
+        },
       },
       get: () => null,
     },
@@ -47,7 +53,7 @@ test('Root session: plan writes graph.db rows and dispatch spawns real teammates
     try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch {}
   });
 
-  const { ctx, spawned } = createRootSessionMock();
+  const { ctx, spawned, sentMessages } = createRootSessionMock();
   const leadAgent = { id: 'root-lead', followup: () => {}, whenIdle: async () => {} };
   const runtime = { rootDir: tmpRoot, leadAgent, acceptedTaskIds: new Set(), assistantReplies: new Map(), toolHandlers: {} };
   const actions = createRuntimeActions(ctx, runtime, { AEGIS_ROOT: tmpRoot });
@@ -94,14 +100,23 @@ test('Root session: plan writes graph.db rows and dispatch spawns real teammates
   const agentFor = (id) => ctx.agents.get(id);
   assert.ok(plan.autoDispatched, '必须产生自动派发报告');
   assert.equal(plan.autoDispatched.length, 1, '首轮只能派发就绪的 T1');
+  assert.equal(plan.autoDispatched[0].status, 'DISPATCHED_ASYNC', '工兵必须是异步派发到后台');
   assert.equal(spawned.length, 1, '必须真的 spawn 出一个工兵子智能体');
   // 成员名 = <归一化角色>-<小写任务号>：Team 内成员名必须唯一且满足 lower-kebab-case。
   assert.equal(spawned[0].name, 'worker-t1', '工兵名由归一化角色 + 任务号组成，保证 Team 内唯一');
   assert.ok(agentFor(spawned[0].id), 'spawn 出的成员必须是真实会话');
 
+  // 等待后台工兵执行完毕并排空异步队列
+  await runtime.actions.drainActiveDispatches();
+
   // T1 未拿到 E# 证据，准出必然被驳回 -> 下游不得解锁
   assert.equal(runtime.store.getTask('T1').status, 'REJECTED');
   assert.equal(runtime.store.getTask('T2').status, 'WAITING_DEPS', '上游未过门禁时下游不得就绪');
+
+  // 验证工兵结案后确实向 Lead 的信箱推送了战报
+  assert.equal(sentMessages.length, 1, '工兵结案后必须通过信箱向主控汇报一次');
+  assert.equal(sentMessages[0].target, 'lead');
+  assert.match(sentMessages[0].content[0].text, /门禁打回/);
 
   // 无就绪任务时即使再次触发规划，也不得凭空派发
   const blocked = await handlers.aegis_plan_tasks({ tasksJson: [] });
