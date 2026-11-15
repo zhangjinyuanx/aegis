@@ -29,6 +29,8 @@ description: 二进制可执行文件静态逆向、安全缓解机制检查与�
 | GDB 非交互崩溃与偏移测量 | [references/playbooks.md#gdb-offset](./references/playbooks.md#gdb-offset) | `cyclic` 生成与 `gdb -batch` 寄存器取证 |
 | GDB Python 自动化批处理脚本 | [references/playbooks.md#gdb-scripting](./references/playbooks.md#gdb-scripting) | 动态下断点、内存与返回值免人工自动化转储 |
 | 坏字符排查、Gadget 与 pwntools 模板 | [references/playbooks.md#bof-exploit](./references/playbooks.md#bof-exploit) | `JMP ESP` 检索与标准 Python 利用骨架 |
+| 微型缓冲区环境变量注入 (Ret2Env) | [references/playbooks.md#ret2env](./references/playbooks.md#ret2env) | 缓冲区空间狭小时通过环境变量放置 Shellcode |
+| 自定义 argv[0] 传参突破 | [references/playbooks.md#argv0-control](./references/playbooks.md#argv0-control) | `os.execve` / `exec -a` 突破程序名错位传参 |
 
 ## 3. 作业红线
 - 必须先在本地或隔离副本上通过 `gdb` 验证偏移与跳转地址，再对目标服务发送最终 Payload，避免盲目高频打挂远程服务进程；
