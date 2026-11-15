@@ -135,3 +135,4 @@ npm test
 - [ ] 运行 `npm test` 确认 **33 / 33 项门禁全部通过**
 - [ ] 靶机就位并与攻击机处于同一 VMware 虚拟网络（确认 `ping` 与端口可达）
 - [ ] 启动 Aegis 控制台：`npm start` 或 `npm run web`
+
