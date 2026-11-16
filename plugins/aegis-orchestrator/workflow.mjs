@@ -7,6 +7,29 @@ import { runExternalVerifiers } from '../../src/core/verifiers.mjs';
 import { generateRunReport } from '../../src/report/generator.mjs';
 import { loadPrompt, getWorkerWrapupPrompt, normalizeRole } from './roles.mjs';
 
+/**
+ * 抑制 DSH 原生子智能体退出时的二次重复通告 (subagent-settled / Subtask status updated)
+ * 锁定 activation.announced = false，确保主控只接收 Aegis 门禁通过且包含拓扑解锁指令的单一权威团队战报
+ */
+function suppressSubagentSettlementNotice(ctx, childId) {
+  if (!ctx || !childId) return;
+  try {
+    const registry = ctx.subagents?.continuations?.activations;
+    const activation = registry?.get?.(childId) || registry?.resident?.get?.(childId);
+    if (activation) {
+      try {
+        Object.defineProperty(activation, 'announced', {
+          get() { return false; },
+          set() { /* 拒绝被 deliverFollowup 等重置为 true */ },
+          configurable: true,
+        });
+      } catch {
+        activation.announced = false;
+      }
+    }
+  } catch {}
+}
+
 export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEOUT_MS = 360000, TASK_WRAPUP_GRACE_MS = 45000 } = {}) {
   const actions = {
     /**
@@ -150,6 +173,7 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
           provider: 'spawn',
           signal: spawnSignal,
         });
+        suppressSubagentSettlementNotice(ctx, spawn?.member?.id);
       } catch (err) {
         // 派发没成功就不能让任务停在一个没有人执行的状态上：
         // 退回 READY 让它有机会被重新派发，同时把真实原因留给人看。
@@ -268,6 +292,7 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
               source: { kind: 'user' },
             })
           );
+          suppressSubagentSettlementNotice(ctx, spawn?.member?.id);
 
           // 2. 超时即抢占打断：掐死卡死工具，利用 keepInbox: true 唤醒工兵读取收件箱中的收尾指令
           if (executionResult === 'TIMEOUT' && driver?.interrupt) {
@@ -379,10 +404,12 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
             content: [{ type: 'text', text: msgLines.join('\n') }],
             signal: AbortSignal.timeout(15000),
           });
+          suppressSubagentSettlementNotice(ctx, spawn?.member?.id);
         } catch (msgErr) {
           // 容错降级：单测环境或 mock 环境若无完整信箱服务，不阻断双图演进
         }
       }
+      suppressSubagentSettlementNotice(ctx, spawn?.member?.id);
       // ====================================================================
 
       if (acceptance.ok && ht) {

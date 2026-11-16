@@ -11,13 +11,23 @@ function createAsyncMockHarness() {
   const sentMessages = [];
   const interrupted = [];
   const agents = new Map();
+  const subagentActivations = new Map();
   let seq = 0;
 
   return {
     spawned,
     sentMessages,
     interrupted,
+    subagentActivations,
     ctx: {
+      subagents: {
+        continuations: {
+          activations: {
+            get: (id) => subagentActivations.get(id),
+            resident: subagentActivations,
+          },
+        },
+      },
       agents: {
         create: async ({ sessionId }) => {
           const agent = { id: sessionId || 'lead', followup: () => {}, whenIdle: async () => {} };
@@ -33,6 +43,9 @@ function createAsyncMockHarness() {
         spawnTeammate: async (_lead, { name }) => {
           const id = `member-${name}-${seq++}`;
           agents.set(id, { id, followup: () => {}, whenIdle: async () => {} });
+          // 模拟 DSH 内部 spawn 时 activation.announced 初始化为 true
+          const activation = { childId: id, announced: true };
+          subagentActivations.set(id, activation);
           spawned.push({ name, id });
           return { member: { id, name } };
         },
@@ -53,7 +66,7 @@ function createAsyncMockHarness() {
 test('Async Mailbox Event: 异步派发、工兵信箱汇报与级联中断生命周期', async (t) => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-async-mailbox-'));
 
-  const { ctx, spawned, sentMessages, interrupted } = createAsyncMockHarness();
+  const { ctx, spawned, sentMessages, interrupted, subagentActivations } = createAsyncMockHarness();
   const leadAgent = { id: 'lead-planner', followup: () => {}, whenIdle: async () => {} };
   const runtime = {
     rootDir: tmpRoot,
@@ -122,6 +135,14 @@ test('Async Mailbox Event: 异步派发、工兵信箱汇报与级联中断生�
   assert.match(msg.content[0].text, /门禁通过/);
   assert.match(msg.content[0].text, /E1/);
   assert.match(msg.content[0].text, /拓扑解锁: 下游就绪任务 \[T2\]/);
+
+  // 3.1 验证 DSH 原生子智能体二次重复唤醒抑制机制 (Subtask status updated / subagent-settled)
+  const act = subagentActivations.get(workerAgentId);
+  assert.ok(act, '工兵 activation 记录必须存在于激活表中');
+  assert.equal(act.announced, false, '工兵结案时 activation.announced 必须被抑制为 false');
+  // 验证防篡改锁：尝试重置为 true 仍保持 false
+  act.announced = true;
+  assert.equal(act.announced, false, 'activation.announced 必须被锁定为 false，杜绝 DSH 触发二次唤醒');
 
   // 4. 验证级联中断机制 (abortAllDispatches)
   // 派发就绪的 T2
