@@ -170,8 +170,9 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
       };
     },
 
-    async aegis_complete_task(args = {}) {
+    async aegis_stop_task(args = {}) {
       const taskId = String(args.taskId || 'T1').trim();
+      const status = String(args.status || 'COMPLETED').toUpperCase();
       const summary = String(args.summary || args.explanation || '').trim();
       const evidenceId = String(args.evidenceId || '').trim();
       let discoveredEndpoints = [];
@@ -193,18 +194,23 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
       // 1. 实质性活动校验 (Activity Check)：检查该任务是否有执行过工具命令
       const producedIds = task.outputEvidenceIds || [];
       if (producedIds.length === 0) {
-        return { ok: false, taskId, verdict: 'REJECT', reason: '工兵未执行任何工具命令，拒绝空头交付' };
+        return { ok: false, taskId, verdict: 'REJECT', reason: '工兵未执行任何工具命令，拒绝空头停机' };
       }
 
       // 2. 确定工兵认领的核心证据 (优先工兵传参，兜底取本任务最新产生的证据)
       const validClaimId = (evidenceId && producedIds.includes(evidenceId)) ? evidenceId : producedIds[producedIds.length - 1];
 
-      // 将工兵认领的证据与说明回写任务内存态与 SQLite 图数据库
+      // 将工兵认领的证据、说明与停机类型回写任务内存态与 SQLite 图数据库
+      const stopProgress = status === 'INTERRUPTED'
+        ? `工兵已中断封存 [${validClaimId}]: ${summary.slice(0, 60)}`
+        : `工兵已停机交付 [${validClaimId}]: ${summary.slice(0, 60)}`;
+
       store.updateTask(taskId, {
         claimedEvidenceId: validClaimId,
         claimExplanation: summary,
+        stopReason: status,
         status: 'REPORTED',
-        progress: `工兵已自报交付 [${validClaimId}]: ${summary.slice(0, 60)}`,
+        progress: stopProgress,
       });
 
       if (db?.db) {

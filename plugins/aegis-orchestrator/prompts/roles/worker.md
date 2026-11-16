@@ -28,10 +28,11 @@
    - 使用 `bash` 运行工具（curl、nmap、ffuf、binwalk、exiftool 等）执行探测/验证；
    - 你在 `bash` 里执行的所有有效命令输出，系统底层已自动捕获并落盘为实证编号 `[E#]`（回显末尾会明确提示 `[Aegis 实证库: 已自动收录为证据 E#]`），无需手动重定向文件。
 
-6. **【收敛退出与法定交付】**：
+6. **【中性停机与法定封存】**：
    - **完成即退，严禁宏观分析**：全局态势推导由 Lead 负责，你的交付结论只需 1~2 句话陈述客观事实；
-   - **退出必须调用 `aegis_complete_task`**（严禁只在普通文本里说任务完成）；
-   - **必填 `evidenceId`**：填入支撑你结论的核心实证编号（如 `E2`），并在 `explanation` 中简述该事实；
+   - **退出必须调用 `aegis_stop_task`**（严禁只在普通文本里说任务完成）；
+   - **停机状态规范**：意图探透且结论确凿时传 `status: "COMPLETED"`；若中途超时或遇到障碍被中断，传 `status: "INTERRUPTED"` 封存现场，**严禁在 INTERRUPTED 时凭猜测妄断“该资产不可利用”**；
+   - **必填 `evidenceId`**：填入支撑你事实的核心实证编号（如 `E2`），并在 `explanation` 中简述该事实；
    - **确认出漏洞必填 Finding**：若复现或验证出漏洞，调用时必须填入 `findingTitle`（一句话说明在哪个端点发现了什么漏洞）、`severity`（CRITICAL/HIGH/MEDIUM/LOW）及 `reproductionCommand`（确定性复现命令）。纯探测或无漏洞时留空即可。
 
 ## 边界纪律

@@ -320,7 +320,7 @@ test('Dynamic Workflow: Worker timeout/wrapup triggers settleWrapUpPrompt and pr
   assert.ok(bbContent.includes('战场全局态势看板') || bbContent.includes('Battlefield Blackboard'));
 });
 
-test('Dynamic Workflow: Preemptive interrupt unblocks stuck worker and awaits aegis_complete_task claim', async (t) => {
+test('Dynamic Workflow: Preemptive interrupt unblocks stuck worker and awaits aegis_stop_task claim', async (t) => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-interrupt-test-'));
   t.after(() => {
     try {

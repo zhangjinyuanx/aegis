@@ -27,7 +27,7 @@ export function normalizeRole(role) {
 const COMMON_WORKER_TOOLS = [
   'aegis_record_asset',
   'aegis_record_credential',
-  'aegis_complete_task',
+  'aegis_stop_task',
   'bash',
   'read',
   'skill',
@@ -72,6 +72,6 @@ export function getRolePrompt(role) {
 export function getWorkerWrapupPrompt() {
   return loadPrompt(
     'roles/worker-wrapup.md',
-    '你分配的攻坚轮数或时间预算即将耗尽。不要再发起新探测，请依次：(1) 调用 aegis_record_asset / aegis_record_credential 将已观察到的端口/账密入库；(2) 确保证据编号 [E#] 已沉淀；(3) 最后单独用一句话纯文本总结并附带 [E#] 退出。'
+    '你当前执行的意图已达到时间预算上限，已被系统强行中断。严禁猜测定性或仓促否定资产！请依次：(1) 调用 aegis_record_asset / aegis_record_credential 将已观察到的端口/账密入库；(2) 确保证据编号 [E#] 已沉淀；(3) 调用 aegis_stop_task(taskId, evidenceId, summary, status: "INTERRUPTED") 客观陈述中断现场退出。'
   );
 }

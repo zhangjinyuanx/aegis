@@ -1,13 +1,16 @@
-# 任务预算耗尽收尾指令 (Worker Wrap-up Settlement)
+# 任务执行截断与现场封存指令 (Worker Stop Settlement)
 
-你当前执行的意图已接近轮数上限或分配的时间预算阈值。请立即停止所有新的扫描、枚举与漏洞利用探测。
-必须按以下顺序执行终局收尾，防止有效线索遗失：
+你当前执行的意图已达到时间预算上限，已被系统强行中断。
+**【红线警示】：当前探索因超时尚未探透，严禁凭猜测妄下“目标不存在漏洞”或“某资产不可利用”的终局否定结论！**
+
+请立即执行现场封存退出：
 
 1. **写回未存事实与资产 (Atomic Grounding)**：
    - 若发现了新的开放端口、子域名或 Web 端点，立即调用 `aegis_record_asset` 登记入库；
    - 若提取到账号密码、Token、API Key 或敏感凭据，立即调用 `aegis_record_credential` 沉淀到凭据池；
 2. **确认实证原件落地**：
    - 确认关键网络请求报文与命令真实回显已生成对应的磁盘证据编号 `[E#]`（bash 回显末尾已自动为你生成 `[Aegis 实证库: 已自动收录为证据 E#]`）；
-3. **法定收敛退出 (aegis_complete_task)**：
-   - **立即调用 `aegis_complete_task`** 提交你的终局交付，传入你认领的核心实证编号 `evidenceId`（如 E2）与 `summary`/`explanation`。若发现了可利用漏洞，务必附带 `findingTitle` 与 `severity`；若确认无漏洞，可标记 `findingPending: true`。严禁仅在普通文本回复里空说"任务完成"。
+3. **中性停机与现场封存 (aegis_stop_task)**：
+   - **立即调用 `aegis_stop_task`** 封存现场退出，参数：`status: "INTERRUPTED"`, `evidenceId: "E#"`（传入你刚才产生的核心实证编号，如 E2）, `summary: "客观陈述你刚才执行到了哪一步、卡点在哪里"`；
+   - 严禁脑补推论，只需老老实实陈述中断现场退出！严禁仅在普通文本回复里空说"任务完成"。
 

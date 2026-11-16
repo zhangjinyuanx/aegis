@@ -17,13 +17,14 @@ export const TOOL_DEFINITIONS = [
     'aegis_plan_tasks',
   ],
   [
-    'aegis_complete_task',
-    '提交任务结论、认领核心实证编号与已探明端点，解除依赖锁并解锁下游协同任务',
+    'aegis_stop_task',
+    '停止当前意图攻坚，封存执行现场与阶段性实证，解除依赖锁并解锁下游协同任务（严禁在被中断时仓促否定资产或臆造结论）',
     {
       taskId: { type: 'string', description: '任务编号，如 T1' },
-      summary: { type: 'string', description: '任务执行结论与技术分析' },
+      status: { type: 'string', description: '停机类型：COMPLETED（意图探透正常完工）或 INTERRUPTED（超时/受阻现场封存，未下终局定论）' },
+      summary: { type: 'string', description: '客观陈述已执行事实或中断现场（严禁在 INTERRUPTED 时凭猜测下结论）' },
       evidenceId: { type: 'string', description: '本次任务认领的核心实证编号（如终端回显提示的 E1）' },
-      explanation: { type: 'string', description: '对核心实证的语义说明（如该证据第几行证明了结论）' },
+      explanation: { type: 'string', description: '对核心实证的语义说明（如该证据第几行记录了事实）' },
       discoveredEndpointsJson: {
         type: 'string',
         description: '可选：本次任务探明的端点列表 JSON 数组字符串，如 [{"path":"/login","method":"POST","statusCode":200}]',
@@ -34,7 +35,7 @@ export const TOOL_DEFINITIONS = [
       hypothesis: { type: 'string', description: '可选：若存在需后续验证的假设，填写假设内容以记录为 H#' },
       findingPending: { type: 'boolean', description: '仅在任务属于"验证某漏洞是否存在、但本次确认不存在"时填 true，声明已核查且无发现。侦察类任务不要填此项也不要填 findingTitle' },
     },
-    'aegis_complete_task',
+    'aegis_stop_task',
   ],
   [
     'aegis_record_asset',

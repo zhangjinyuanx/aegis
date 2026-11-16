@@ -77,9 +77,10 @@ test('End-to-end: agents must find the lab holes over real HTTP, and fakes are r
   });
   assert.equal(fakeAccept.ok, false, '证据不支持结论时必须驳回: ' + fakeAccept.reason);
 
-  // 走真实收尾路径：aegis_complete_task 会自己落一份 verifier 独立复核证据
-  const done1 = await h.aegis_complete_task({
+  // 走真实中性停机路径：aegis_stop_task 会自己落一份 verifier 独立复核证据
+  const done1 = await h.aegis_stop_task({
     taskId: 'T1',
+    status: 'COMPLETED',
     summary: '/health 回显 aegis-lab-target 1.0.0，确认靶场存活',
     evidenceId: probe.evidenceId,
   });
@@ -97,8 +98,9 @@ test('End-to-end: agents must find the lab holes over real HTTP, and fakes are r
     id: 'F2', taskId: 'T2', title: 'IDOR: 未鉴权读取任意私有记录', severity: 'high',
     evidenceIds: [idor.evidenceId],
   });
-  const done2 = await h.aegis_complete_task({
+  const done2 = await h.aegis_stop_task({
     taskId: 'T2',
+    status: 'COMPLETED',
     summary: '未带任何凭证读取 record 7，响应头 x-auth-checked: false，返回 user7@lab.local 私有记录',
     evidenceId: idor.evidenceId,
   });
@@ -112,8 +114,9 @@ test('End-to-end: agents must find the lab holes over real HTTP, and fakes are r
   assert.match(trav.output, /LAB-ONLY-FAKE-CREDENTIAL/, '必须真实回显穿越读到的内容');
 
   runtime.store.addFinding({ id: 'F3', taskId: 'T3', title: '路径穿越读取敏感文件', severity: 'high', evidenceIds: [trav.evidenceId] });
-  const done3 = await h.aegis_complete_task({
+  const done3 = await h.aegis_stop_task({
     taskId: 'T3',
+    status: 'COMPLETED',
     summary: '通过 /static?file=../../ 穿越读取到 aegis-lab-secret 内容',
     evidenceId: trav.evidenceId,
   });

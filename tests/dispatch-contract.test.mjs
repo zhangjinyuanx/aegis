@@ -177,7 +177,7 @@ test('normalizeRole 把带任务后缀的成员名还原成核心角色', async 
   assert.equal(normalizeRole('verifier-t6'), 'worker');
   assert.equal(normalizeRole('discovery-worker-t1'), 'worker');
   assert.ok(Array.isArray(ROLE_ALLOWED_TOOLS.worker));
-  assert.ok(ROLE_ALLOWED_TOOLS.worker.includes('aegis_complete_task'), '工兵必须能提交证据');
+  assert.ok(ROLE_ALLOWED_TOOLS.worker.includes('aegis_stop_task'), '工兵必须能中性停机与提交证据');
   assert.ok(ROLE_ALLOWED_TOOLS.lead.includes('skill'), 'Lead 必须能查阅技能规范');
   assert.equal(ROLE_ALLOWED_TOOLS.verifier, ROLE_ALLOWED_TOOLS.worker, 'verifier 角色已移除，查询时回落到 worker 白名单');
 });

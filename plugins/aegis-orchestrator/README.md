@@ -33,7 +33,7 @@ flowchart TD
     end
     
     subgraph AcceptancePhase ["阶段三：准出验收与独立双重复核"]
-        WorkerSubmit["Worker 提交 aegis_complete_task\n(必须携带 E# 编号与取证回显)"] --> AcceptanceGate["准出门禁 (verifyAcceptance)\n拦截假阳性与无实证完成"]
+        WorkerSubmit["Worker 提交 aegis_stop_task\n(必须携带 E# 编号与取证回显)"] --> AcceptanceGate["准出门禁 (verifyAcceptance)\n拦截假阳性与无实证完成"]
         AcceptanceGate --> Verifier["独立复核员 Verifier\n(roles/verify-worker.md)"]
         Verifier --> Recheck["aegis_verify_claim 独立复核\n核验脆弱性特征与重现结果"]
         Recheck -- "核验成功" --> FRecord["登记证实漏洞 F#\n解锁下游依赖任务"]
@@ -64,7 +64,7 @@ flowchart TD
 - `index.mjs`：插件生命周期与事件监听
 - `workflow.mjs`：全流程调度与 Actions
 - `roles.mjs`：角色定义与 Prompt 动态加载器
-- `tools/`：`aegis_http_inspect`、`aegis_log_inspect`、`aegis_verify_claim`、`aegis_complete_task`
+- `tools/`：`aegis_http_inspect`、`aegis_log_inspect`、`aegis_verify_claim`、`aegis_stop_task`
 - `prompts/`：
   - `lead.md`：Lead 主控智能体系统提示词
   - `lead-summary-request.md`：全流程结束时请求终审总结的模板提示词
