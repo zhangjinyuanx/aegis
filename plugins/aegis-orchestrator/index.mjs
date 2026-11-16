@@ -26,7 +26,7 @@ export const name = 'aegis-orchestrator';
 // cordis 的 inject 是「服务名 → 拦截配置」映射，数组即纯必需集。
 // agentTeams 由 experimental-agent-team-profile 提供（headless / web 都挂了该 bundle）；
 // 访问处仍走 ctx.agentTeams 存在性判断，缺失时 Lead 自动降级为自带执行工具。
-export const inject = ['tools', 'agents', 'skills', 'agentTeams'];
+export const inject = ['tools', 'agents', 'skills', 'agentTeams', 'subagents'];
 
 export function apply(ctx) {
   installFetchGuard();

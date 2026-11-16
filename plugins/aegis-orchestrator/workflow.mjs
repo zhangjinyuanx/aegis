@@ -14,7 +14,8 @@ import { loadPrompt, getWorkerWrapupPrompt, normalizeRole } from './roles.mjs';
 function suppressSubagentSettlementNotice(ctx, childId) {
   if (!ctx || !childId) return;
   try {
-    const registry = ctx.subagents?.continuations?.activations;
+    const subagents = ctx.subagents || ctx.get?.('subagents') || ctx.reflect?.get?.('subagents', false);
+    const registry = subagents?.continuations?.activations;
     const activation = registry?.get?.(childId) || registry?.resident?.get?.(childId);
     if (activation) {
       try {
@@ -303,7 +304,6 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
               source: { kind: 'user' },
             })
           );
-          suppressSubagentSettlementNotice(ctx, spawn?.member?.id);
 
           // 3. 兜底保护：短延时后若工兵已停稳为 idle 且收件箱仍有待处理指令，补触发一次 wakeDriver
           setTimeout(() => {
@@ -422,7 +422,6 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
           // 容错降级：单测环境或 mock 环境若无完整信箱服务，不阻断双图演进
         }
       }
-      suppressSubagentSettlementNotice(ctx, spawn?.member?.id);
       // ====================================================================
 
       if (acceptance.ok && ht) {
