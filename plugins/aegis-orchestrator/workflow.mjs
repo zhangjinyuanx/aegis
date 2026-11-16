@@ -196,9 +196,34 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
         if (softTimer?.unref) softTimer.unref();
       });
 
+      // 监听工兵调用 aegis_complete_task 自报交付
+      let removeReportListener = null;
+      const waitForReport = new Promise((resolve) => {
+        const check = () => {
+          const t = store.getTask(taskId);
+          if (t && (t.status === 'REPORTED' || t.claimedEvidenceId)) {
+            resolve('REPORTED');
+            return true;
+          }
+          return false;
+        };
+        if (check()) return;
+        const onChange = () => {
+          if (check()) {
+            if (removeReportListener) removeReportListener();
+          }
+        };
+        store.on('change', onChange);
+        removeReportListener = () => store.off('change', onChange);
+      });
+
       let executionResult = 'IDLE';
       try {
-        const racePromises = [agent.whenIdle().then(() => 'IDLE'), softTimeoutPromise];
+        const racePromises = [
+          waitForReport,
+          agent.whenIdle().then(() => 'IDLE'),
+          softTimeoutPromise,
+        ];
         if (signal) {
           racePromises.push(new Promise((_, reject) => {
             if (signal.aborted) {
@@ -218,16 +243,25 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
         throw runErr;
       } finally {
         if (softTimer) clearTimeout(softTimer);
+        if (removeReportListener) removeReportListener();
       }
 
-      // 软超时或首轮无实证时，注入终局收尾指令逼出证据落盘
-      const evBeforeWrapup = store.getTask(taskId)?.outputEvidenceIds || [];
-      const shouldWrapup = executionResult === 'TIMEOUT' || (executionResult === 'IDLE' && evBeforeWrapup.length === 0 && typeof agent.followup === 'function');
+      // 软超时或首轮无实证且未自报交付时，注入终局收尾指令逼出证据落盘
+      const taskClaimBefore = store.getTask(taskId);
+      const isAlreadyReported = taskClaimBefore?.status === 'REPORTED' || Boolean(taskClaimBefore?.claimedEvidenceId);
+      const evBeforeWrapup = taskClaimBefore?.outputEvidenceIds || [];
+      const shouldWrapup = !isAlreadyReported && (
+        executionResult === 'TIMEOUT' ||
+        (executionResult === 'IDLE' && evBeforeWrapup.length === 0 && typeof agent.followup === 'function')
+      );
 
       if (shouldWrapup && typeof agent.followup === 'function') {
-        store.addStepItem('S4', { text: `[${taskId}] ${taskDef.role} 触发收尾兜底，注入 settleWrapUpPrompt...`, status: 'RUNNING' });
+        store.addStepItem('S4', { text: `[${taskId}] ${taskDef.role} 触发收尾兜底，抢占打断并注入 settleWrapUpPrompt...`, status: 'RUNNING' });
 
         try {
+          const teammateName = `${normalizeRole(taskDef.role)}-${String(taskId).toLowerCase()}`;
+
+          // 1. 注入收尾提示词进入收件箱
           agent.followup(
             createUserMessage({
               content: [{ type: 'text', text: getWorkerWrapupPrompt() }],
@@ -235,22 +269,55 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
             })
           );
 
+          // 2. 超时即抢占打断：掐死卡死工具，利用 keepInbox: true 唤醒工兵读取收件箱中的收尾指令
+          if (executionResult === 'TIMEOUT' && driver?.interrupt) {
+            try {
+              await driver.interrupt(lead, teammateName);
+            } catch {}
+          }
+
+          // 3. 关键：打断后绝不秒退！等待工兵调用工具 (aegis_complete_task) 或收尾轮次自然完成
           let graceTimer;
           const graceTimeoutPromise = new Promise((resolve) => {
             graceTimer = setTimeout(() => resolve('GRACE_TIMEOUT'), TASK_WRAPUP_GRACE_MS);
             if (graceTimer?.unref) graceTimer.unref();
           });
+
+          let removeWrapupListener = null;
+          const waitForWrapupReport = new Promise((resolve) => {
+            const check = () => {
+              const t = store.getTask(taskId);
+              if (t && (t.status === 'REPORTED' || t.claimedEvidenceId)) {
+                resolve('REPORTED');
+                return true;
+              }
+              return false;
+            };
+            if (check()) return;
+            const onChange = () => {
+              if (check()) {
+                if (removeWrapupListener) removeWrapupListener();
+              }
+            };
+            store.on('change', onChange);
+            removeWrapupListener = () => store.off('change', onChange);
+          });
+
           let graceResult = 'IDLE';
           try {
-            graceResult = await Promise.race([agent.whenIdle().then(() => 'IDLE'), graceTimeoutPromise]);
+            graceResult = await Promise.race([
+              waitForWrapupReport,
+              agent.whenIdle().then(() => 'IDLE'),
+              graceTimeoutPromise,
+            ]);
           } finally {
             if (graceTimer) clearTimeout(graceTimer);
+            if (removeWrapupListener) removeWrapupListener();
           }
 
-          // 若收尾缓冲依然超时，主动打断未完的 turn，防止后台僵尸工兵继续空转
+          // 若收尾缓冲依然超时且未交付，最后硬熔断打断，防止后台僵尸工兵继续空转
           if (graceResult === 'GRACE_TIMEOUT' && driver?.interrupt) {
             try {
-              const teammateName = `${normalizeRole(taskDef.role)}-${String(taskId).toLowerCase()}`;
               await driver.interrupt(lead, teammateName);
             } catch {}
           }
@@ -261,18 +328,18 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
         store.graphDB?.projectBlackboard?.();
       } catch {}
 
-      // 准出验收：只认磁盘上真实存在的 E# 原件
-      const evIds = store.getTask(taskId).outputEvidenceIds || [];
-      const reply = runtime.assistantReplies.get(agent.id) || `[${evIds.join(', ')}]`;
+      // 准出验收：优先认领工兵显式指定的 claimedEvidenceId，兜底取本任务产生的有效实证
+      const taskClaim = store.getTask(taskId);
+      const claimedEid = taskClaim?.claimedEvidenceId || (taskClaim?.outputEvidenceIds || [])[0];
+      const evIds = taskClaim?.outputEvidenceIds || [];
+      const reply = runtime.assistantReplies.get(agent.id) || taskClaim?.claimExplanation || `[${evIds.join(', ')}]`;
       const isVerifier = String(taskDef.role).includes('verif');
 
-      // 准出验收：核验工兵引用的证据原件非空且真实在盘
-      // 剥离调度层用脆弱正则与 Node fetch 对普通探索任务发起的盲目 GET 重放
       let acceptance = verifyAcceptance(store, taskId, {
         workerText: reply,
         verifierAccepted: true,
-        verifierEvidenceId: isVerifier ? evIds[0] : (evIds[0] || undefined),
-        verifierNote: evIds.length > 0 ? `已登记实证 [${evIds.slice(0, 3).join(', ')}]` : '已完成取证',
+        verifierEvidenceId: claimedEid || (isVerifier ? evIds[0] : (evIds[0] || undefined)),
+        verifierNote: claimedEid ? `已自报认领实证 [${claimedEid}]` : (evIds.length > 0 ? `已登记实证 [${evIds.slice(0, 3).join(', ')}]` : '已完成取证'),
       });
 
       // 准出结果回写图引擎：DONE 才会触发 SQL 级联解锁下游任务

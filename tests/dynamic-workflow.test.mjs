@@ -320,4 +320,86 @@ test('Dynamic Workflow: Worker timeout/wrapup triggers settleWrapUpPrompt and pr
   assert.ok(bbContent.includes('战场全局态势看板') || bbContent.includes('Battlefield Blackboard'));
 });
 
+test('Dynamic Workflow: Preemptive interrupt unblocks stuck worker and awaits aegis_complete_task claim', async (t) => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-interrupt-test-'));
+  t.after(() => {
+    try {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    } catch {}
+  });
+
+  const store = new AegisStateStore({ rootDir: tmpRoot });
+  store.setScope({ targetUrl: 'http://127.0.0.1:18080', authorized: true });
+
+  const ctx = createMockHarnessContext();
+  let interruptCalledWith = null;
+
+  ctx.agentTeams.interrupt = async (lead, targetName) => {
+    interruptCalledWith = targetName;
+  };
+
+  const originalSpawn = ctx.agentTeams.spawnTeammate;
+  ctx.agentTeams.spawnTeammate = async (lead, { name, prompt }) => {
+    const res = await originalSpawn(lead, { name, prompt });
+    const agent = ctx.agents.get(res.member.id);
+
+    // 模拟工兵卡在耗时命令中：whenIdle 永远挂起
+    let idleResolve;
+    agent.whenIdle = () => new Promise((resolve) => { idleResolve = resolve; });
+
+    // 收到收尾 followup 消息后，工兵自报完成
+    agent.followup = async (msg) => {
+      // 产生一条实证并显式自报
+      const ev = store.recordToolEvidence({
+        role: name,
+        taskId: 'T1',
+        tool: 'bash',
+        summary: '探测到敏感文件 /backup.zip',
+        rawContent: 'HTTP 200 OK Content-Length: 1048576',
+      });
+      store.updateTask('T1', {
+        status: 'REPORTED',
+        claimedEvidenceId: ev.id,
+        claimExplanation: '成功自报核心实证',
+      });
+      if (idleResolve) idleResolve();
+    };
+
+    return res;
+  };
+
+  const runtime = {
+    store,
+    rootDir: tmpRoot,
+    acceptedTaskIds: new Set(),
+    assistantReplies: new Map(),
+    toolHandlers: {},
+  };
+
+  const actions = createRuntimeActions(ctx, runtime, {
+    AEGIS_ROOT: tmpRoot,
+    TASK_SOFT_TIMEOUT_MS: 15, // 15ms 快速触发软超时
+    TASK_WRAPUP_GRACE_MS: 100,
+  });
+
+  store.upsertTask({ id: 'T1', title: '执行耗时探测并自报战果', role: 'discovery-worker', dependsOn: [] });
+  store.graphDB._resolveDependencies();
+
+  const res = await actions.startWorkflow();
+  assert.equal(res.ok, true);
+
+  let attempts = 0;
+  while (store.state.status !== 'COMPLETED' && attempts < 50) {
+    await new Promise((r) => setTimeout(r, 15));
+    attempts++;
+  }
+
+  assert.equal(store.state.status, 'COMPLETED');
+  assert.equal(interruptCalledWith, 'worker-t1', '必须在超时后立即对工兵发起抢占式打断');
+  const t1 = store.getTask('T1');
+  assert.equal(t1.status, 'VERIFIED', '工兵自报后任务必须通过准出核验');
+  assert.equal(t1.claimedEvidenceId, 'E1', '准出必须精确对齐工兵认领的实证 E1');
+});
+
+
 
