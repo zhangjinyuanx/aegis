@@ -285,7 +285,18 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
         try {
           const teammateName = `${normalizeRole(taskDef.role)}-${String(taskId).toLowerCase()}`;
 
-          // 1. 注入收尾提示词进入收件箱
+          // 1. 先抢占打断：掐死卡死工具，使当前轮次的 abort signal 变为 aborted
+          if (executionResult === 'TIMEOUT' && driver?.interrupt) {
+            try {
+              await driver.interrupt(lead, teammateName);
+            } catch {}
+          }
+
+          // 2. 打断后注入收尾提示词进入收件箱
+          // 核心机制：在打断后调用 followup，此时 phase.abort.signal.aborted 为 true，
+          // send() 会将 wakingAfterAbort 判定为 true，从而将 phase.wakeRequested 置为 true！
+          // 当被打断的当前轮次退出时，finally 块检测到 wakeRequested 自动拉起新轮次消费收尾指令，
+          // 彻底解决提示词卡在前端输入框排队栏 (QueueDock/queued) 无法触发工兵处理的问题！
           agent.followup(
             createUserMessage({
               content: [{ type: 'text', text: getWorkerWrapupPrompt() }],
@@ -294,12 +305,14 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
           );
           suppressSubagentSettlementNotice(ctx, spawn?.member?.id);
 
-          // 2. 超时即抢占打断：掐死卡死工具，利用 keepInbox: true 唤醒工兵读取收件箱中的收尾指令
-          if (executionResult === 'TIMEOUT' && driver?.interrupt) {
+          // 3. 兜底保护：短延时后若工兵已停稳为 idle 且收件箱仍有待处理指令，补触发一次 wakeDriver
+          setTimeout(() => {
             try {
-              await driver.interrupt(lead, teammateName);
+              if (agent.status === 'idle' && agent.inbox?.hasPending) {
+                agent.wakeDriver?.();
+              }
             } catch {}
-          }
+          }, 100)?.unref?.();
 
           // 3. 关键：打断后绝不秒退！等待工兵调用工具 (aegis_stop_task) 或收尾轮次自然完成
           let graceTimer;
