@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createToolHandlers } from '../plugins/aegis-orchestrator/tools/handlers.mjs';
 import { createRuntimeActions } from '../plugins/aegis-orchestrator/workflow.mjs';
+import { AegisStateStore } from '../src/state/store.mjs';
 
 function createAsyncMockHarness() {
   const spawned = [];
@@ -42,7 +43,9 @@ function createAsyncMockHarness() {
         updateTask: async (_lead, { taskId }) => ({ id: taskId, revision: 2 }),
         spawnTeammate: async (_lead, { name }) => {
           const id = `member-${name}-${seq++}`;
-          agents.set(id, { id, followup: () => {}, whenIdle: async () => {} });
+          let resolveIdle;
+          const idlePromise = new Promise((r) => { resolveIdle = r; });
+          agents.set(id, { id, followup: () => {}, whenIdle: () => idlePromise, resolveIdle });
           // 模拟 DSH 内部 spawn 时 activation.announced 初始化为 true
           const activation = { childId: id, announced: true };
           subagentActivations.set(id, activation);
@@ -67,9 +70,13 @@ test('Async Mailbox Event: 异步派发、工兵信箱汇报与级联中断生�
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-async-mailbox-'));
 
   const { ctx, spawned, sentMessages, interrupted, subagentActivations } = createAsyncMockHarness();
-  const leadAgent = { id: 'lead-planner', followup: () => {}, whenIdle: async () => {} };
+  const leadAgent = { id: 'lead-planner', session: { id: 'lead-session-async' }, followup: () => {}, whenIdle: async () => {} };
+  const store = new AegisStateStore({ rootDir: tmpRoot });
+  store.setSessionId(leadAgent.session.id);
   const runtime = {
     rootDir: tmpRoot,
+    store,
+    getRunStore: () => store,
     leadAgent,
     acceptedTaskIds: new Set(),
     assistantReplies: new Map(),
@@ -94,7 +101,7 @@ test('Async Mailbox Event: 异步派发、工兵信箱汇报与级联中断生�
       { id: 'T1', title: '服务连通性探测', role: 'worker', dependsOn: [] },
       { id: 'T2', title: '深入漏洞利用', role: 'worker', dependsOn: ['T1'] },
     ],
-  });
+  }, { agent: leadAgent });
 
   assert.equal(plan.ok, true);
   assert.equal(plan.autoDispatched.length, 1);
@@ -102,7 +109,7 @@ test('Async Mailbox Event: 异步派发、工兵信箱汇报与级联中断生�
   assert.equal(plan.autoDispatched[0].status, 'DISPATCHED_ASYNC');
   assert.match(plan.nextAction, /主控请进入待命状态/);
 
-  // 此时后台任务正在排队/运行，主动记录真实落盘实证供门禁核验
+  // 此时后台任务正在排队/运行，主动记录真实落盘实证并显式调用停机工具交卷
   runtime.store.recordToolEvidence({
     role: 'worker',
     taskId: 'T1',
@@ -111,18 +118,24 @@ test('Async Mailbox Event: 异步派发、工兵信箱汇报与级联中断生�
     rawContent: 'HTTP/1.1 200 OK\nServer: TestService/1.0',
   });
 
-  // 模拟工兵回复引用了实证
+  // 模拟工兵回复引用了实证并调用 aegis_stop_task(COMPLETED)
   const workerAgentId = spawned[0]?.id;
   if (workerAgentId) {
     runtime.assistantReplies.set(workerAgentId, '已探测到服务指纹 [E1]');
   }
+  await handlers.aegis_stop_task({
+    taskId: 'T1',
+    status: 'COMPLETED',
+    evidenceId: 'E1',
+    summary: '已探测到服务指纹 TestService/1.0',
+  }, { agent: leadAgent });
 
   // 等待后台异步队列完全结案排空
   await runtime.actions.drainActiveDispatches();
 
   // 2. 核验门禁通过与图谱级联解锁
   const t1 = runtime.store.getTask('T1');
-  assert.ok(['DONE', 'VERIFIED'].includes(t1.status), '有真证据通过门禁后状态必须为 VERIFIED/DONE');
+  assert.equal(t1.status, 'VERIFIED', '有真证据且显式停机通过门禁后状态必须为 VERIFIED');
 
   const t2 = runtime.store.getTask('T2');
   assert.equal(t2.status, 'READY', 'T1 DONE 后下游 T2 必须被 SQL 级联解算为 READY');
@@ -154,8 +167,11 @@ test('Async Mailbox Event: 异步派发、工兵信箱汇报与级联中断生�
   };
   ctx.agents.get = () => t2Agent;
 
-  const dispatchResult = await handlers.aegis_dispatch_task({ taskId: 'T2' });
-  assert.equal(dispatchResult.status, 'DISPATCHED_ASYNC');
+  // 通过单一工具 aegis_plan_tasks 提交刚解锁的 T2 触发精准异步派发（仅派发 T2）
+  const dispatchResult = await handlers.aegis_plan_tasks({
+    tasksJson: [{ id: 'T2', guidance: '深入验证越权载荷' }],
+  }, { agent: leadAgent });
+  assert.equal(dispatchResult.autoDispatched?.[0]?.status, 'DISPATCHED_ASYNC');
   assert.equal(runtime.activeDispatches.size, 1, '后台应有 1 个在跑任务');
 
   // 主控触发级联中断
@@ -166,5 +182,5 @@ test('Async Mailbox Event: 异步派发、工兵信箱汇报与级联中断生�
   await runtime.actions.drainActiveDispatches();
 
   assert.equal(interrupted.length, 1, '必须调用 Harness agentTeams.interrupt 打断工兵');
-  assert.equal(runtime.store.getTask('T2').status, 'CANCELLED', '被中断的任务状态应记录为 CANCELLED');
+  assert.equal(runtime.store.getTask('T2').status, 'UNVERIFIED', '被中断未闭环的任务状态应收口为 UNVERIFIED');
 });

@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { AegisGraphDB } from '../src/state/db.mjs';
 
 /**
  * 等这一轮的工兵把证据落盘。
@@ -20,7 +21,7 @@ import { spawn } from 'node:child_process';
  * 工兵子会话可能还在取证，此时读 state.json 只会拿到 tasks=RUNNING / evidence=[] 的中间态。
  *
  * 收敛判据只认「任务图真的走完了」：
- *   - 所有任务都进入终态（VERIFIED / REJECTED），或
+ *   - 所有任务都进入终态（VERIFIED / UNVERIFIED），或
  *   - S4 不再是 RUNNING。
  * 不能用「文件多久没变」判收敛——进程已经退出时文件同样不再变化，那只是死了，不是做完了。
  *
@@ -29,7 +30,6 @@ import { spawn } from 'node:child_process';
  * @returns {Promise<{settled:boolean, waitedMs:number, reason:string}>}
  */
 export async function waitForSettled(runDir, timeoutMs = 8 * 60 * 1000) {
-  const statePath = path.join(runDir, 'state.json');
   const startedAt = Date.now();
   const POLL_MS = 2000;
   let lastSig = '';
@@ -37,8 +37,7 @@ export async function waitForSettled(runDir, timeoutMs = 8 * 60 * 1000) {
   console.log(`[eval] 主控发言完毕，开始监听后台工兵攻坚与终态收敛... (runDir: ${path.basename(runDir)})`);
 
   while (Date.now() - startedAt < timeoutMs) {
-    let st = null;
-    try { st = JSON.parse(fs.readFileSync(statePath, 'utf8')); } catch { /* 写一半或尚未生成 */ }
+    const st = loadStoreState(runDir);
 
     if (st) {
       const tasks = st.tasks || [];
@@ -50,13 +49,13 @@ export async function waitForSettled(runDir, timeoutMs = 8 * 60 * 1000) {
       if (sig !== lastSig) {
         lastSig = sig;
         lastChangeAt = Date.now();
-        const doneCount = tasks.filter((t) => ['DONE', 'VERIFIED'].includes(t.status)).length;
+        const doneCount = tasks.filter((t) => t.status === 'VERIFIED').length;
         const evCount = (st.blackboard?.evidence || []).length;
         const findCount = (st.blackboard?.findings || []).length;
         console.log(`[eval] 战场态势演进: 任务数 ${tasks.length} (已闭环 ${doneCount}), 实证 [E#] ${evCount}, 漏洞战果 ${findCount}`);
       }
 
-      const done = tasks.length > 0 && tasks.every((t) => ['DONE', 'VERIFIED', 'REJECTED'].includes(t.status));
+      const done = tasks.length > 0 && tasks.every((t) => ['VERIFIED', 'UNVERIFIED'].includes(t.status));
       if (done) {
         console.log(`[eval] 全图任务已进入终态，收敛完成 (耗时: ${Date.now() - startedAt}ms)`);
         return { settled: true, waitedMs: Date.now() - startedAt, reason: 'all-tasks-terminal' };
@@ -167,9 +166,21 @@ function listRuns(aegisRoot) {
   }
 }
 
-/** 从 runDir 里把 store 状态读回来（评测进程与 headless 子进程不共享内存） */
+/** 从 runDir 里把 store 状态读回来（WAL 只读直连 graph.db，兼容老目录 state.json） */
 export function loadStoreState(runDir) {
   if (!runDir) return null;
+  const dbPath = path.join(runDir, 'graph.db');
+  if (fs.existsSync(dbPath)) {
+    let db = null;
+    try {
+      db = new AegisGraphDB(dbPath, { runDir, readonly: true });
+      return db.exportSnapshot();
+    } catch {
+      // 回落尝试老目录 state.json
+    } finally {
+      db?.close?.();
+    }
+  }
   const p = path.join(runDir, 'state.json');
   if (!fs.existsSync(p)) return null;
   try {

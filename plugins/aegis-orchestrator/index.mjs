@@ -13,7 +13,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { AegisStateStore } from '../../src/state/store.mjs';
-import { TaskMonitor } from '../../src/core/monitor.mjs';
 
 import { TOOL_DEFINITIONS, createToolHandlers } from './tools/index.mjs';
 import { createRuntimeActions } from './workflow.mjs';
@@ -29,8 +28,6 @@ export const name = 'aegis-orchestrator';
 export const inject = ['tools', 'agents', 'skills', 'agentTeams', 'subagents'];
 
 export function apply(ctx) {
-  installFetchGuard();
-
   const runtime = (globalThis.__AEGIS_RUNTIME__ ??= {});
   initRuntimeSyncState(ctx, runtime);
 
@@ -48,76 +45,42 @@ export function apply(ctx) {
 
   // 4. 挂载控制台交互 Actions
   runtime.actions = createRuntimeActions(ctx, runtime, { AEGIS_ROOT });
-
-  // 5. 异步准备后台环境
-  initAsyncBackground(ctx, runtime);
-}
-
-function installFetchGuard() {
-  if (globalThis.__AEGIS_FETCH_GUARD__) return;
-  globalThis.__AEGIS_FETCH_GUARD__ = true;
-  const rawFetch = globalThis.fetch.bind(globalThis);
-  globalThis.fetch = (input, init) => {
-    const url = typeof input === 'string' ? input : input?.url || '';
-    if (url.includes('api.deepseek.com') && url.endsWith('/messages') && typeof init?.body === 'string') {
-      try {
-        const b = JSON.parse(init.body);
-        b.max_tokens = Math.min(b.max_tokens || 4096, 4096);
-        delete b.output_config;
-        b.thinking = { type: 'disabled' };
-        init = { ...init, body: JSON.stringify(b) };
-      } catch {}
-    }
-    return rawFetch(input, init);
-  };
 }
 
 function initRuntimeSyncState(ctx, runtime) {
   runtime.ctx = ctx;
   runtime.rootDir = AEGIS_ROOT;
+  runtime.store ??= null; // 纯只读初始值：未收到 Root 首轮用户消息前恒为 null，绝不隐式建库
+  runtime.runsBySession ??= new Map();
+  runtime.sessionToRoot ??= new Map();
   runtime.agentRoles ??= new Map();
   runtime.agentTasks ??= new Map();
   runtime.acceptedTaskIds ??= new Set();
 
-  // 这里**不在启动时建 run 目录**。
-  //
-  // 启动时还不知道测试目标是什么：此时建出来的 store 里 scope.targetUrl 是空的，
-  // 紧接着 aegis_plan_tasks 拿到真实目标后因"目标不同"判定不可复用，又建一个新 run。
-  // 结果是每次运行都在 runs/ 下留一个 0 任务、0 证据的空壳目录。
-  // 这些空壳会污染评测的 run 目录选择（评测按新出现目录挑一个来读），
-  // 还会让用户看到一堆空历史记录。
-  //
-  // 改成惰性创建：谁先真正要读写状态，谁就触发建 run。那时目标已经就位，
-  // 一次运行只会产生一个 run 目录。
-  if (!runtime.store) {
-    let backing = null;
-    Object.defineProperty(runtime, 'store', {
-      configurable: true,
-      enumerable: true,
-      get() {
-        if (!backing) {
-          backing = new AegisStateStore({ rootDir: AEGIS_ROOT });
-          if (runtime.currentSessionId) {
-            backing.setSessionId(runtime.currentSessionId);
-          }
-        }
-        return backing;
-      },
-      set(v) { backing = v; },
-    });
-  }
-}
-
-async function initAsyncBackground(ctx, runtime) {
-  try {
-    // 目标范围只能来自用户自然语言目标：插件启动时不预设任何靶场地址
-    if (!runtime.monitor) {
-      runtime.monitor = new TaskMonitor(runtime.store, { stallThresholdMs: 8000, pollIntervalMs: 1000 });
-      runtime.monitor.start();
+  runtime.ensureRunForSession = (sessionId, { forceNew = false } = {}) => {
+    if (!forceNew && sessionId && runtime.runsBySession.has(sessionId)) {
+      return runtime.runsBySession.get(sessionId);
     }
-  } catch (err) {
-    console.warn('[aegis-gates] 异步环境初始化提示:', err?.message || err);
-  }
+    const store = new AegisStateStore({ rootDir: AEGIS_ROOT });
+    if (sessionId) {
+      store.setSessionId(sessionId);
+      runtime.runsBySession.set(sessionId, store);
+      runtime.sessionToRoot.set(sessionId, sessionId);
+    }
+    runtime.store = store;
+    if (runtime.agentTeams) {
+      runtime.agentTeams.harnessTasks = new Map();
+    }
+    return store;
+  };
+
+  runtime.getRunStore = (agentOrSession) => {
+    const sid = agentOrSession?.session?.id || (agentOrSession?.header ? agentOrSession.id : (typeof agentOrSession === 'string' ? agentOrSession : null));
+    if (!sid) return null;
+    const parentSid = agentOrSession?.session?.header?.parentSession || agentOrSession?.header?.parentSession;
+    const rootSid = runtime.sessionToRoot.get(sid) || (parentSid && runtime.sessionToRoot.get(parentSid)) || parentSid || sid;
+    return runtime.runsBySession.get(rootSid) || null;
+  };
 }
 
 function installSkillsAndTools(ctx, runtime) {
@@ -169,7 +132,7 @@ function installSkillsAndTools(ctx, runtime) {
           description,
           parameters,
           output: { schema: { type: 'json' }, render: (_a, v) => [{ type: 'text', text: JSON.stringify(v) }] },
-          execute: (args) => execute(args),
+          execute: (args, exec) => execute(args, exec),
         })
       )
     );
@@ -178,7 +141,12 @@ function installSkillsAndTools(ctx, runtime) {
 
 function installRoleGuards(ctx, runtime) {
   ctx.on('agent/created', ({ agent }) => {
+    const sid = agent.session?.id;
     const parentId = agent.session.header.parentSession;
+    if (sid) {
+      const rootSid = parentId ? (runtime.sessionToRoot.get(parentId) || parentId) : sid;
+      runtime.sessionToRoot.set(sid, rootSid);
+    }
     if (!parentId) {
       // 根会话即天然唯一的战术规划与调度大脑 (真 Lead)，直接收录引用
       runtime.leadAgent = agent;
@@ -195,7 +163,7 @@ function installRoleGuards(ctx, runtime) {
 
     runtime.agentRoles.set(agent.id, role);
     if (memberName) {
-      const match = memberName.match(/^worker-(t\d+)$/i);
+      const match = memberName.match(/^worker-(.+)$/i);
       if (match) {
         runtime.agentTasks.set(agent.id, match[1].toUpperCase());
       }
@@ -222,14 +190,17 @@ function installRoleGuards(ctx, runtime) {
       if (exec.name === 'team_task_update' && exec.arguments?.action === 'complete') {
         const tid = String(exec.arguments.task_id || '');
         if (!runtime.acceptedTaskIds.has(tid)) {
-          runtime.store.state.metrics.fakeCompletionsBlocked += 1;
-          runtime.store.addReview({
-            stage: 'ACCEPTANCE',
-            taskId: tid,
-            targetRef: tid,
-            verdict: 'REJECT',
-            reason: `准出门禁拦截：角色 ${role} 试图在无 E# 磁盘证据的情况下将任务 ${tid} 标记为完成`,
-          });
+          const guardStore = runtime.getRunStore(agent);
+          if (guardStore) {
+            guardStore.incrementMetric?.('fakeCompletionsBlocked');
+            guardStore.addReview({
+              stage: 'ACCEPTANCE',
+              taskId: tid,
+              targetRef: tid,
+              verdict: 'REJECT',
+              reason: `准出门禁拦截：角色 ${role} 试图在无 E# 磁盘证据的情况下将任务 ${tid} 标记为完成`,
+            });
+          }
           return 'AEGIS_EVIDENCE_REQUIRED: 缺少已核验的 E# 磁盘证据原件，禁止直接完成任务。';
         }
       }
@@ -269,6 +240,18 @@ function restrictLeadSession(ctx, runtime, agent) {
     return assembly;
   });
 
+  agent.ctx.on('agent/pre-step', async (payload, next) => {
+    const decision = await next();
+    if (decision.kind === 'reject' || payload?.signal?.aborted) return decision;
+
+    const incoming = payload?.messages || decision.messages || [];
+    const hasUserPrompt = incoming.some((m) => m?.source?.kind === 'user');
+    if (hasUserPrompt && !runtime.getRunStore(agent) && agent.session?.id) {
+      runtime.ensureRunForSession(agent.session.id);
+    }
+    return decision;
+  });
+
   agent.ctx.tools.guard((exec) => {
     if (!allowed.includes(exec.name)) {
       const hint = teamAvailable
@@ -283,39 +266,57 @@ function restrictLeadSession(ctx, runtime, agent) {
 function installSessionTelemetry(ctx, runtime) {
   runtime.assistantReplies = new Map();
   ctx.on('session/event', (session, e) => {
-    if (session?.id) {
-      runtime.currentSessionId = session.id;
-      if (runtime.store && !runtime.store.state.sessionId) {
-        runtime.store.setSessionId(session.id);
-      }
+    const sid = session?.id;
+    const isRoot = !session?.header?.parentSession;
+    if (sid && isRoot) {
+      runtime.currentSessionId = sid;
+    }
+
+    const store = runtime.getRunStore(session);
+    if (!store) return;
+
+    if (sid && isRoot && !store.state.sessionId) {
+      store.setSessionId(sid);
     }
 
     if (e.type === 'user/message') {
       const text = (e.data?.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
-      if (text && runtime.store) {
-        runtime.store.appendTranscript({ role: 'user', text });
+      if (text) {
+        store.appendTranscript({ role: 'user', sessionId: sid || null, text });
       }
     } else if (e.type === 'assistant/message') {
       const text = (e.data?.message?.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
       const thinking = (e.data?.message?.content || []).filter((c) => c.type === 'thinking').map((c) => c.thinking).join('\n').trim();
-      if (text) runtime.assistantReplies.set(session.id, text);
-      if (runtime.store) {
-        runtime.store.appendTranscript({
-          role: 'assistant',
-          text,
-          thinking: thinking || undefined,
-          usage: e.data?.usage,
-        });
-      }
-      if (e.data?.usage && runtime.store) {
+      if (text && sid) runtime.assistantReplies.set(sid, text);
+      store.appendTranscript({
+        role: 'assistant',
+        sessionId: sid || null,
+        text,
+        thinking: thinking || undefined,
+        usage: e.data?.usage,
+      });
+      if (e.data?.usage) {
         const u = e.data.usage;
-        runtime.store.recordModelUsage({
+        store.recordModelUsage({
           tokensIn: u.inputTokens || 0,
           tokensOut: u.outputTokens || 0,
           cacheReadTokens: u.cacheReadTokens || 0,
         });
       }
     }
+  });
+
+  // 当主控 (Root Lead) 完成最后一轮汇总进入 idle 且无在跑工兵时，正式把 Run 收口为 COMPLETED 并刷新 report.md
+  ctx.on('agent/status', ({ agent, status }) => {
+    if (status !== 'idle' || runtime.workflowRunning) return;
+    if (agent?.session?.header?.parentSession) return;
+    if ((runtime.activeDispatches?.size || 0) > 0) return;
+    const store = runtime.getRunStore(agent) || runtime.store;
+    const sid = agent?.session?.id;
+    runtime.actions?.settleRunIfComplete?.(store, {
+      finalize: true,
+      leadSummary: (sid && runtime.assistantReplies?.get(sid)) || '',
+    });
   });
 }
 
@@ -324,8 +325,8 @@ function installSessionTelemetry(ctx, runtime) {
  *
  * 当工兵调用原生 `bash` 或其他命令工具时：
  * 1. 拦截有效标准输出/回显，无需模型手写文件重定向；
- * 2. 自动入库到 Aegis 黑板与磁盘原件 (runs/.../evidence/E#-bash.log)；
- * 3. 将 `[Aegis 实证库: 已自动收录为证据 E#]` 注入回显末尾，模型可直接引用 E# 提交任务。
+ * 2. 先入 SQLite `exchanges` 存正文与索引，再同步镜像到 runs/.../evidence/E#-bash.log；
+ * 3. 将 `[Aegis 实证库: 已自动收录为证据 E#]` 注入回显末尾，模型按编号直查即可。
  */
 function installAutoEvidenceCapture(ctx, runtime) {
   ctx.on('tools/post-execute', async (exec, result, next) => {
@@ -342,7 +343,7 @@ function installAutoEvidenceCapture(ctx, runtime) {
       return decision;
     }
 
-    const store = runtime.store;
+    const store = runtime.getRunStore(exec.agent);
     if (!store) return decision;
 
     // 提取命令回显文本
@@ -373,8 +374,14 @@ function installAutoEvidenceCapture(ctx, runtime) {
 
     // 解析当前调用的所属智能体与对应任务 ID
     const agentId = exec.agent?.id;
-    const role = (agentId && runtime.agentRoles?.get(agentId)) || 'worker';
-    const taskId = (agentId && runtime.agentTasks?.get(agentId)) || 'T1';
+    const mappedTask = agentId && runtime.agentTasks?.get(agentId);
+    const mappedRole = agentId && runtime.agentRoles?.get(agentId);
+    const isRootLead = !mappedTask && (
+      (agentId && runtime.leadAgent?.id === agentId) ||
+      (exec.agent?.session?.header !== undefined && !exec.agent.session.header?.parentSession)
+    );
+    const role = isRootLead ? 'lead' : (mappedRole || 'worker');
+    const taskId = isRootLead ? 'LEAD' : (mappedTask || 'T1');
     const command = String(exec.arguments?.command || '').trim();
 
     // 格式化证据摘要与原件
@@ -400,48 +407,7 @@ function installAutoEvidenceCapture(ctx, runtime) {
       },
     });
 
-    // 对标 ARTEX exchanges：同步在 SQLite 中建立结构化物理证据与流量索引
-    try {
-      const db = store.graphDB;
-      if (db?.recordExchange) {
-        let httpMethod = null;
-        let httpPath = null;
-        let httpStatus = null;
-
-        const methodMatch = command.match(/\b(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\b/i) || trimmed.match(/^(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s+/i);
-        if (methodMatch) httpMethod = methodMatch[1].toUpperCase();
-
-        const urlMatch = command.match(/https?:\/\/[^\s'"`)<>;|]+/);
-        if (urlMatch) {
-          try {
-            const u = new URL(urlMatch[0]);
-            httpPath = `${u.pathname}${u.search}`;
-          } catch {}
-        } else {
-          const relMatch = command.match(/(?:GET|POST|PUT|DELETE|PATCH|HEAD)\s+(\/[^\s'"`)<>;|]*)/i);
-          if (relMatch) httpPath = relMatch[1];
-        }
-
-        const statusMatch = trimmed.match(/HTTP\/[0-9.]+\s+([0-9]{3})/i);
-        if (statusMatch) httpStatus = Number(statusMatch[1]);
-
-        db.recordExchange({
-          id: ev.id,
-          taskId,
-          role,
-          tool: exec.name,
-          command,
-          filePath: ev.relPath || ev.filePath,
-          byteSize: ev.bytes || Buffer.byteLength(trimmed, 'utf8'),
-          method: httpMethod,
-          urlPath: httpPath,
-          statusCode: httpStatus,
-          summary,
-        });
-      }
-    } catch {}
-
-    // 将收录标记追加回模型回显中
+    // 回显仅保留纯编号 E#（正文与路径已统一托管至 graph.db，避免长路径挤占上下文）
     const noticeText = `\n\n[Aegis 实证库: 已自动收录为证据 ${ev.id}]`;
     const originalBlocks = decision.content || result.content || [{ type: 'text', text: trimmed }];
 

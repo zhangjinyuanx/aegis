@@ -19,7 +19,7 @@ flowchart TD
     end
     
     subgraph DataStore ["底层数据持久化"]
-        StateApi <--> Store["AegisStateStore 内存实例\n(state.json / blackboard.jsonl)"]
+        StateApi <--> Store["AegisStateStore 内存包装\n(SQLite: graph.db)"]
         ActionApi --> RuntimeActions["runtime.actions 执行动作"]
         EvApi <--> EvDisk["磁盘原件目录 (runs/.../evidence/)"]
         ReportApi <--> ReportFile["交付报告 (runs/.../report.md)"]

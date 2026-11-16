@@ -42,20 +42,20 @@ test('Aegis Graph DB: Dual-Graph schema, SQL dependency resolution, and blackboa
 
   const tasksBefore = graphDB.getTasks();
   assert.equal(tasksBefore.find((t) => t.id === 'T1').status, 'READY');
-  assert.equal(tasksBefore.find((t) => t.id === 'T2').status, 'WAITING');
-  assert.equal(tasksBefore.find((t) => t.id === 'T3').status, 'WAITING');
+  assert.equal(tasksBefore.find((t) => t.id === 'T2').status, 'WAITING_DEPS');
+  assert.equal(tasksBefore.find((t) => t.id === 'T3').status, 'WAITING_DEPS');
 
-  // Complete T1 -> T2 should automatically unlock to READY, T3 remains WAITING
+  // Complete T1 -> T2 should automatically unlock to READY, T3 remains WAITING_DEPS
   graphDB.completeTask('T1', { resultSummary: 'Found MySQL credentials in config.php' });
   const tasksAfterT1 = graphDB.getTasks();
-  assert.equal(tasksAfterT1.find((t) => t.id === 'T1').status, 'DONE');
+  assert.equal(tasksAfterT1.find((t) => t.id === 'T1').status, 'VERIFIED');
   assert.equal(tasksAfterT1.find((t) => t.id === 'T2').status, 'READY');
-  assert.equal(tasksAfterT1.find((t) => t.id === 'T3').status, 'WAITING');
+  assert.equal(tasksAfterT1.find((t) => t.id === 'T3').status, 'WAITING_DEPS');
 
   // Complete T2 -> T3 should unlock to READY
   graphDB.completeTask('T2', { resultSummary: 'MySQL login successful' });
   const tasksAfterT2 = graphDB.getTasks();
-  assert.equal(tasksAfterT2.find((t) => t.id === 'T2').status, 'DONE');
+  assert.equal(tasksAfterT2.find((t) => t.id === 'T2').status, 'VERIFIED');
   assert.equal(tasksAfterT2.find((t) => t.id === 'T3').status, 'READY');
 
   // 4. Blackboard Projection: Verify blackboard.md on disk
@@ -78,8 +78,9 @@ test('Aegis State Store & Tool Handlers: seamless integration with SQLite graph.
     } catch {}
   });
 
-  const runtime = { store };
+  const runtime = { store, getRunStore: () => store };
   const handlers = createToolHandlers(runtime, { AEGIS_ROOT: process.cwd() });
+  const mockExec = { agent: { session: { id: store.runId } } };
 
   // 1. Call aegis_record_asset via tool handler
   const assetRes = await handlers.aegis_record_asset({
@@ -87,7 +88,7 @@ test('Aegis State Store & Tool Handlers: seamless integration with SQLite graph.
     port: 22,
     service: 'ssh',
     banner: 'OpenSSH 8.2p1',
-  });
+  }, mockExec);
   assert.equal(assetRes.ok, true);
   assert.equal(assetRes.asset.id, '10.0.0.5:22');
 
@@ -98,7 +99,7 @@ test('Aegis State Store & Tool Handlers: seamless integration with SQLite graph.
     credentialType: 'KEY',
     sourceAsset: '10.0.0.5:22',
     usableOn: '22/ssh',
-  });
+  }, mockExec);
   assert.equal(credRes.ok, true);
   assert.equal(credRes.credential.username, 'ubuntu');
 
@@ -138,7 +139,7 @@ test('Aegis Graph DB: asset_endpoints, exchanges, and claimedEvidenceId integrat
   assert.equal(ep.id, 'EP-1');
   assert.equal(graphDB.getEndpoints().length, 1);
 
-  // 2. Record Passive Traffic / Exchanges
+  // 2. Record Passive Traffic / Exchanges (supports both auto E# and explicit string E# IDs)
   const ex = graphDB.recordExchange({
     taskId: 'T1',
     role: 'worker',
@@ -149,26 +150,63 @@ test('Aegis Graph DB: asset_endpoints, exchanges, and claimedEvidenceId integrat
     statusCode: 200,
     summary: '获取用户列表回显',
   });
-  assert.equal(ex.id, 1);
-  assert.equal(graphDB.getExchanges('T1').length, 1);
+  assert.equal(ex.id, 'E1');
+  const ex2 = graphDB.recordExchange({
+    id: 'E2',
+    taskId: 'T1',
+    role: 'worker',
+    tool: 'bash',
+    filePath: 'runs/test/evidence/E2-bash.log',
+    byteSize: 256,
+    summary: '记录具体原件路径',
+    content: 'line1\nsecret_user_row',
+  });
+  assert.equal(ex2.id, 'E2');
+  assert.equal(ex2.file_path, 'runs/test/evidence/E2-bash.log');
+  assert.equal(graphDB.getExchange('E2')?.content, 'line1\nsecret_user_row');
+  assert.equal(graphDB.getExchanges('T1').length, 2);
 
-  // 3. Upsert Task & Complete with Claimed Evidence
+  // 超大 (>256KB) 正文不内联入库，留空走磁盘文件兜底
+  graphDB.recordExchange({
+    id: 'E3',
+    taskId: 'T1',
+    role: 'worker',
+    tool: 'bash',
+    filePath: 'runs/test/evidence/E3-bash.log',
+    byteSize: 300000,
+    summary: '超大文件溢出',
+    content: 'A'.repeat(300000),
+  });
+  assert.equal(graphDB.getExchange('E3')?.content, '');
+
+  // 3. Upsert Task, Finding & Complete with Claimed Evidence
   graphDB.upsertTask({ id: 'T1', subject: 'API Enumeration', role: 'worker', targetAssetId: '192.168.1.100:8080' });
   graphDB.completeTask('T1', {
     resultSummary: '成功获取未授权用户清单',
     claimedEvidenceId: 'E1',
     claimExplanation: '返回了完整的用户 JSON 对象及密码 Hash',
   });
+  graphDB.recordFinding({
+    taskId: 'T1',
+    assetId: '192.168.1.100:8080',
+    vulnTitle: '未授权读取用户列表',
+    severity: 'HIGH',
+    evidenceId: 'E2',
+    explanation: '直接返回用户敏感字段',
+  });
 
   const t1 = graphDB.getTasks().find((t) => t.id === 'T1');
   assert.equal(t1.claimedEvidenceId, 'E1');
-  assert.equal(t1.status, 'DONE');
+  assert.equal(t1.status, 'VERIFIED');
 
-  // 4. Verify Blackboard Rendering
+  // 4. Verify Blackboard Rendering (ID-only references, no Section 5 file-path bloat)
   const bbPath = path.join(tmpRunDir, 'blackboard.md');
   const bb = fs.readFileSync(bbPath, 'utf8');
   assert.ok(bb.includes('/api/v1/users'));
   assert.ok(bb.includes('实证认领: [E1]'));
+  assert.ok(bb.includes('(实证: `[E2]`)'), '黑板战果只需展示 E# 编号，由 aegis_read_evidence 查库');
+  assert.ok(!bb.includes('## 5. 实证原件索引'), 'blackboard.md 不再生成冗余的第 5 节路径表');
+  assert.ok(!bb.includes('runs/test/evidence/E2-bash.log'), 'blackboard.md 不得膨胀拼接磁盘路径');
 
   graphDB.close();
 });

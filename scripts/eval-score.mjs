@@ -203,22 +203,30 @@ export function mapEvidenceToRequests(evidence, requests, { readFile = defaultRe
 /** 从自由文本中抽出形如 /api/records/7 或 /static?file=... 的路径 */
 export function extractPaths(text) {
   const out = [];
-  // 绝对 URL（curl http://127.0.0.1:port/path?q）
+  // 绝对 URL（curl http://127.0.0.1:port/path?q）；跳过含 $ 的 shell 循环变量模板
   const urlRe = /https?:\/\/[^\s"'<>]+/g;
   for (const raw of text.match(urlRe) || []) {
+    if (raw.includes('$')) continue;
     try {
       const u = new URL(raw.replace(/[),.\]]+$/, ''));
       out.push({ path: u.pathname, query: Object.fromEntries(u.searchParams.entries()) });
     } catch {}
   }
-  // 裸路径（GET /api/records/7 ... 或 /static?file=../../x）
-  const pathRe = /(?:^|[\s"'(])(\/[A-Za-z0-9_\-.]+(?:\/[A-Za-z0-9_\-.]*)*(?:\?[^\s"'<>)]*)?)/g;
+  // 裸路径（GET /api/records/7、/%2e%2e/health、/static?file=../../x）；保留 % 编码以匹配实际探测回显
+  const pathRe = /(?:^|[\s"'(])(\/[A-Za-z0-9_\-.%]+(?:\/[A-Za-z0-9_\-.%]*)*(?:\?[^\s"'<>)]*)?)/g;
   let m;
   while ((m = pathRe.exec(text)) !== null) {
     const raw = m[1].replace(/[),.\]]+$/, '');
+    if (raw.includes('$')) continue;
     try {
       const u = new URL(raw, 'http://x');
-      if (u.pathname.startsWith('/api/') || u.pathname.startsWith('/static') || u.pathname === '/health') {
+      if (
+        u.pathname.startsWith('/api/') ||
+        u.pathname.startsWith('/static') ||
+        u.pathname === '/health' ||
+        u.pathname === '/admin' ||
+        raw.includes('%')
+      ) {
         out.push({ path: u.pathname, query: Object.fromEntries(u.searchParams.entries()) });
       }
     } catch {}

@@ -28,13 +28,14 @@ const COMMON_WORKER_TOOLS = [
   'aegis_record_asset',
   'aegis_record_credential',
   'aegis_stop_task',
+  'aegis_read_evidence',
   'bash',
   'read',
   'skill',
 ];
 
 const BASE_ROLE_TOOLS = {
-  lead: ['aegis_plan_tasks', 'aegis_dispatch_task', 'bash', 'read', 'skill'],
+  lead: ['aegis_plan_tasks', 'aegis_read_evidence', 'bash', 'read', 'skill'],
   worker: COMMON_WORKER_TOOLS,
 };
 

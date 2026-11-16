@@ -4,15 +4,15 @@
 export const TOOL_DEFINITIONS = [
   [
     'aegis_plan_tasks',
-    '根据用户的自然语言安全任务目标，动态拆解任务依赖图 (T1..Tn) 并自动派发就绪工兵开始执行',
+    '唯一任务图编排与精准派发工具：新增节点、更新未运行节点 (WAITING_DEPS/READY) 的指引与依赖、传 status="UNVERIFIED" 废止旧链，并自动派发本次提交中处于 READY 的工兵',
     {
       targetUrl: { type: 'string', description: '从用户自然语言中提取的目标地址（支持 IP、端口、域名或 URL，如 192.168.1.100 或 http://...）' },
       goalSummary: { type: 'string', description: '自然语言任务目标简述' },
       tasksJson: {
         type: 'string',
-        description: 'JSON 数组字符串，每项格式为 {"id":"T1","title":"任务标题","role":"worker","dependsOn":[],"guidance":"战术指引"}',
+        description: 'JSON 数组字符串，每项格式为 {"id":"T1","title":"任务标题","role":"worker","dependsOn":[],"guidance":"战术指引"}；对未执行的 WAITING_DEPS/READY 节点传同 id 可更新 guidance/dependsOn 并派发，或传 "status":"UNVERIFIED" 作废旧枝；已跑完节点只读，改道请新建 T#B',
       },
-      autoDispatch: { type: 'boolean', description: '可选：是否自动派发就绪工兵，默认 true（规划即执行）' },
+      autoDispatch: { type: 'boolean', description: '可选：是否自动派发本次点名且就绪的工兵，默认 true' },
     },
     'aegis_plan_tasks',
   ],
@@ -64,13 +64,28 @@ export const TOOL_DEFINITIONS = [
     'aegis_record_credential',
   ],
   [
-    'aegis_dispatch_task',
-    '显式派发指定编号 (taskId) 的就绪任务给工兵子智能体执行，支持携带即时战略指引，并在其提交 E# 实证后自动推进双图与门禁',
+    'aegis_read_evidence',
+    '按编号直接读取当前运行的实证原文、实证/资产/凭据/黑板清单 (E/F/O/H/R/A/C)、任务实证清单 (T#) 或全局态势黑板，无需文件路径',
     {
-      taskId: { type: 'string', required: true, description: '要派发的任务唯一编号，如 T1 或 T2' },
-      extraGuidance: { type: 'string', description: '可选：主控智能体本次追加的即时战术指令与排查侧重' },
+      id: {
+        type: 'string',
+        required: true,
+        description: '查询编号：实证 "E137"（原始输出）、任务 "T10"（名下 E# 清单）、单条记录 "F1"/"O2"/"H1"/"R3"/"CRED-1"、清单 "E"/"F"/"O"/"H"/"R"/"A"/"C"（或 ASSETS/CREDS），或 "BLACKBOARD"（全局态势）',
+      },
+      offset: {
+        type: 'number',
+        description: '可选：1-based 起始行号或列表起始序号（传负数如 -50 表示从末尾倒数读取）',
+      },
+      limit: {
+        type: 'number',
+        description: '可选：最多返回行数（文本默认 150，最大 500）或列表条目数（列表默认 50，最大 200）',
+      },
+      query: {
+        type: 'string',
+        description: '可选：不区分大小写关键词过滤（读取 E#/BLACKBOARD 时仅返回匹配行并保留原始行号；查列表时按关键词筛选条目）',
+      },
     },
-    'aegis_dispatch_task',
+    'aegis_read_evidence',
   ],
 ];
 

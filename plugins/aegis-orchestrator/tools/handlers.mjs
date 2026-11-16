@@ -1,15 +1,79 @@
-import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
-import { AegisStateStore, SEALED_TASK_STATUS } from '../../../src/state/store.mjs';
-import { verifyAdmission, verifyAcceptance } from '../../../src/core/gates.mjs';
-import { looksExploitable } from '../../../src/core/findings.mjs';
-import { generateRunReport } from '../../../src/report/generator.mjs';
+import { verifyAcceptance } from '../../../src/core/gates.mjs';
+
+function resolveWindow(total, offset = 1, limit, defaultLimit = 150, maxLimit = 500) {
+  const maxItems = Math.min(Math.max(Math.trunc(Number(limit) || defaultLimit), 1), maxLimit);
+  const rawOffset = Math.trunc(Number(offset));
+  const startIdx = Number.isFinite(rawOffset) && rawOffset < 0
+    ? Math.max(0, total + rawOffset)
+    : Math.max(0, (Number.isFinite(rawOffset) && rawOffset > 0 ? rawOffset : 1) - 1);
+  return { startIdx, endLimit: Math.min(total, startIdx + maxItems) };
+}
+
+function sliceLines(raw, offset = 1, limit = 150, maxChars = 12000, query = '') {
+  const rawLines = String(raw ?? '').replace(/\r?\n$/, '').split(/\r?\n/);
+  const q = String(query || '').trim().toLowerCase();
+  const entries = rawLines
+    .map((line, i) => [i + 1, line])
+    .filter(([, line]) => !q || line.toLowerCase().includes(q));
+  const { startIdx, endLimit } = resolveWindow(entries.length, offset, limit, 150, 500);
+  const out = [];
+  let charCount = 0;
+  let endIdx = startIdx;
+  let charTruncated = false;
+  for (let i = startIdx; i < endLimit; i++) {
+    const [lineNo, text] = entries[i];
+    const formatted = `${lineNo}: ${text}`;
+    if (charCount + formatted.length > maxChars) {
+      if (out.length === 0) {
+        out.push(`${formatted.slice(0, maxChars)}... [单行过长已按 ${maxChars} 字符截断]`);
+        endIdx = i + 1;
+      }
+      charTruncated = true;
+      break;
+    }
+    out.push(formatted);
+    charCount += formatted.length + 1;
+    endIdx = i + 1;
+  }
+  return {
+    totalLines: rawLines.length,
+    ...(q ? { matchedLines: entries.length } : {}),
+    startLine: entries.length === 0 ? 0 : startIdx + 1,
+    endLine: endIdx,
+    truncated: charTruncated || endIdx < entries.length || startIdx > 0,
+    content: out.join('\n'),
+  };
+}
+
+function paginateItems(items, offset = 1, limit = 50, query = '') {
+  const q = String(query || '').trim().toLowerCase();
+  const filtered = q ? items.filter((item) => JSON.stringify(item).toLowerCase().includes(q)) : items;
+  const { startIdx, endLimit } = resolveWindow(filtered.length, offset, limit, 50, 200);
+  const sliced = filtered.slice(startIdx, endLimit);
+  return {
+    count: filtered.length,
+    total: filtered.length,
+    offset: filtered.length === 0 ? 0 : startIdx + 1,
+    returned: sliced.length,
+    truncated: endLimit < filtered.length || startIdx > 0,
+    items: sliced,
+  };
+}
 
 export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
+  const requireStore = (exec) => {
+    const store = runtime.getRunStore?.(exec?.agent) ?? null;
+    if (!store) {
+      throw new Error('AEGIS_RUN_NOT_INITIALIZED: 活跃运行实例不存在，请先通过主控首轮用户消息触发创建');
+    }
+    return store;
+  };
+
   return {
-    async aegis_plan_tasks(args = {}) {
+    async aegis_plan_tasks(args = {}, exec = null) {
+      const store = requireStore(exec);
       const requested = String(args.targetUrl || '').trim().replace(/\/+$/, '');
-      const inRun = runtime.store?.state?.scope?.targetUrl || '';
+      const inRun = store.state?.scope?.targetUrl || '';
       const targetUrl = requested || inRun;
       if (!targetUrl) throw new Error('AEGIS_TARGET_REQUIRED: 未能从自然语言目标中指定目标地址 (targetUrl)，拒绝在无目标的情况下建立任务图');
       const goalSummary = String(args.goalSummary || `对目标 ${targetUrl} 执行自主安全取证`);
@@ -19,29 +83,10 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
       } catch (e) {
         throw new Error(`tasksJson 格式错误，需为合法 JSON 数组: ${e.message}`);
       }
-      if (!parsedTasks.length && !(runtime.store?.state?.tasks?.length)) {
+      if (!parsedTasks.length && !(store.state?.tasks?.length)) {
         throw new Error('AEGIS_PLAN_EMPTY: tasksJson 不能为空，必须按目标自主拆解出真实任务拓扑');
       }
 
-      // 仅在当前演练尚未开跑（空壳），或当前演练正在进行中（RUNNING）时复用 store（支持同轮增量扩图）。
-      // 一旦上一轮已收口完成 (COMPLETED) 或异常终止，坚决开辟新 run，严禁跨会话绑架已完成的历史任务图。
-      const existing = runtime.store;
-      const curScope = existing?.state?.scope;
-      const untouched = Boolean(existing) && !curScope?.targetUrl && !(existing?.state?.tasks?.length);
-      const isRunningSame = Boolean(existing) && existing.state?.status === 'RUNNING' && (!targetUrl || curScope?.targetUrl === targetUrl);
-      const reusable = untouched || isRunningSame;
-
-      let store = existing;
-      if (!reusable) {
-        store = new AegisStateStore({
-          rootDir: AEGIS_ROOT,
-          modelName: 'deepseek-official/deepseek-flash (Natural Language Autonomous)',
-        });
-        runtime.store = store;
-        if (runtime.agentTeams) {
-          runtime.agentTeams.harnessTasks = new Map();
-        }
-      }
       const changed = (store.state.scope.rawInput || '') !== goalSummary;
       store.setScope({
         rawInput: goalSummary,
@@ -49,56 +94,62 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         authorized: true,
       });
 
+      if (store.state.status === 'COMPLETED') {
+        store.setStatus('RUNNING');
+      }
       store.setStepStatus('S1', 'DONE');
       if (changed) store.addStepItem('S1', { text: `已解析自然语言目标: "${goalSummary}"${targetUrl ? ` (目标: ${targetUrl})` : ''}`, status: 'DONE' });
 
-      const seen = new Set();
+      const touchedIds = new Set();
       const results = [];
+      const skipped = [];
       for (const t of parsedTasks) {
-        const id = String(t.id || `T${results.length + 1}`);
-        // 同一目标内的补充规划只允许新增节点，绝不因为一次措辞变化把已完成节点的
-        // 标题/意图整行覆盖掉（那会让 T9 拿 T8 的 guidance 去跑）。
-        if (seen.has(id) || store.getTask(id)) continue;
-        seen.add(id);
+        const id = String(t.id || `T${results.length + skipped.length + 1}`);
+        if (touchedIds.has(id)) continue;
+        const existing = store.getTask(id);
+        if (existing && ['RUNNING', 'VERIFIED', 'UNVERIFIED'].includes(existing.status)) {
+          skipped.push({ id, status: existing.status, reason: '节点已执行或进入只读终态，禁止原地覆盖；如需换路请新建节点（如 T#B）' });
+          continue;
+        }
+        touchedIds.add(id);
+        const retire = String(t.status || '').toUpperCase() === 'UNVERIFIED';
         const taskObj = store.upsertTask({
           id,
-          title: String(t.title || t.subject || '未命名任务'),
-          guidance: t.guidance ? String(t.guidance) : '',
-          // 工兵已收敛为单一通用 worker（Artex 风格），模型不指定角色时默认就是它。
-          role: String(t.role || 'worker'),
-          dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn : [],
+          title: t.title || t.subject || existing?.title || '未命名任务',
+          guidance: t.guidance !== undefined ? String(t.guidance) : (existing?.guidance || ''),
+          role: t.role ? String(t.role) : (existing?.role || 'worker'),
+          ...(retire ? { status: 'UNVERIFIED', progress: '✗ 主控已废止', resultSummary: String(t.guidance || t.reason || '主控废止/改道') } : {}),
+          dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn : undefined,
         });
-        const adm = verifyAdmission(store, taskObj);
-        results.push({ id: taskObj.id, title: taskObj.title, status: taskObj.status, admission: adm.ok ? 'PASSED' : 'WAITING_DEPS', reason: adm.reason });
+        results.push({ id: taskObj.id, title: taskObj.title, status: taskObj.status, updated: Boolean(existing) });
       }
       store.setStatus('RUNNING');
 
       store.setStepStatus('S2', 'DONE');
-      store.addStepItem('S2', { text: `AI 已自主拆解 ${results.length} 个任务 (${results.map((r) => r.id).join(' -> ')})`, status: 'DONE' });
+      if (results.length > 0) {
+        store.addStepItem('S2', { text: `AI 已自主编排 ${results.length} 个任务 (${results.map((r) => r.id).join(' -> ')})`, status: 'DONE' });
+      }
       store.setStepStatus('S3', 'DONE');
-      store.addStepItem('S3', { text: `准入审查完成：就绪任务 [${results.filter((r) => r.admission === 'PASSED').map((r) => r.id).join(', ')}]`, status: 'DONE' });
+      store.addStepItem('S3', { text: `依赖审查完成：就绪任务 [${results.filter((r) => r.status === 'READY').map((r) => r.id).join(', ')}]`, status: 'DONE' });
       store.setStepStatus('S4', 'RUNNING');
 
-      // 依赖解算交给 SQLite：READY 只代表"前序实证已闭环"，不代表许可证已发放
+      // 依赖解算交给 SQLite
       store.graphDB?._resolveDependencies?.();
-      store.syncAllTasksFromGraph();
 
       let autoDispatchReport = null;
       const shouldAutoDispatch = args.autoDispatch !== false;
       const syncWait = Boolean(args.syncWait || process.env.AEGIS_SYNC_WAIT);
       if (shouldAutoDispatch && typeof runtime.actions?.dispatchTaskWave === 'function') {
         const maxTasks = Number(args.maxTasks) || Infinity;
-        store.syncAllTasksFromGraph();
 
         if (syncWait) {
           // 【同步批处理模式】：用于 CLI 无头盲测与批处理，持续调度直到所有就绪节点及其下游级联拓扑结算
           const report = [];
           const MAX_WAVES = 16;
           for (let wave = 0; wave < MAX_WAVES; wave += 1) {
-            store.syncAllTasksFromGraph();
-            const ready = store.state.tasks.filter((t) => t.status === 'READY').slice(0, maxTasks);
+            const ready = store.state.tasks.filter((t) => t.status === 'READY' && !runtime.activeDispatches?.has(t.id)).slice(0, maxTasks);
             if (!ready.length) break;
-            const settled = await Promise.allSettled(ready.map((task) => runtime.actions.dispatchTaskWave(task.id)));
+            const settled = await Promise.allSettled(ready.map((task) => runtime.actions.dispatchTaskWave(task.id, { store })));
             for (let i = 0; i < ready.length; i += 1) {
               const r = settled[i];
               const current = store.getTask(ready[i].id);
@@ -106,7 +157,6 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
                 id: ready[i].id,
                 role: ready[i].role,
                 status: current?.status,
-                acceptance: current?.acceptance,
                 evidenceIds: current?.outputEvidenceIds || [],
                 error: r.status === 'rejected' ? String(r.reason?.message || r.reason) : null,
               });
@@ -114,17 +164,14 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
           }
           if (report.length > 0) {
             autoDispatchReport = report;
-            store.graphDB?.projectBlackboard?.();
-            const allSettled = store.state.tasks.every((t) => ['DONE', 'VERIFIED', 'REJECTED'].includes(t.status));
-            if (allSettled) {
-              store.setStepStatus('S4', 'DONE');
-              store.setStepStatus('S5', 'DONE');
-              try { generateRunReport(store); } catch {}
-            }
+            store.graphDB?.compileBlackboardMarkdown?.();
+            runtime.actions?.settleRunIfComplete?.(store);
           }
         } else {
-          // 【异步事件驱动模式】：用于 Web 实时持久会话
-          const ready = store.state.tasks.filter((t) => t.status === 'READY').slice(0, maxTasks);
+          // 【异步事件驱动模式】：精准派发本次显式提交/更新且处于 READY 的任务，绝不盲扫误拉未点名旧节点
+          const ready = store.state.tasks
+            .filter((t) => t.status === 'READY' && touchedIds.has(t.id) && !runtime.activeDispatches?.has(t.id))
+            .slice(0, maxTasks);
           if (ready.length > 0) {
             runtime.activeDispatches ??= new Map();
             autoDispatchReport = ready.map((task) => ({
@@ -136,12 +183,13 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
 
             for (const task of ready) {
               const taskAbort = new AbortController();
-              const p = runtime.actions.dispatchTaskWave(task.id, { signal: taskAbort.signal })
+              const p = runtime.actions.dispatchTaskWave(task.id, { signal: taskAbort.signal, store })
                 .catch((err) => {
                   const isAborted = String(err?.message || err).includes('ABORTED');
                   store.updateTask(task.id, {
-                    status: isAborted ? 'CANCELLED' : 'FAILED',
-                    progress: isAborted ? '任务已被中止' : `派发执行异常: ${err?.message || err}`,
+                    status: 'UNVERIFIED',
+                    progress: isAborted ? '✗ 任务已被中止' : `✗ 派发执行异常: ${err?.message || err}`,
+                    resultSummary: isAborted ? '任务已被外部中止' : `派发执行异常: ${err?.message || err}`,
                   });
                 })
                 .finally(() => {
@@ -153,11 +201,16 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         }
       }
 
+      if ((runtime.activeDispatches?.size || 0) === 0) {
+        runtime.actions?.settleRunIfComplete?.(store);
+      }
+
       return {
         ok: true,
         runId: store.runId,
         targetUrl,
         tasks: results,
+        ...(skipped.length > 0 ? { skipped } : {}),
         existing: store.state.tasks.filter((t) => !results.some((r) => r.id === t.id)).map((t) => ({ id: t.id, status: t.status })),
         ready: store.state.tasks.filter((t) => t.status === 'READY').map((t) => t.id),
         waiting: store.state.tasks.filter((t) => t.status === 'WAITING_DEPS').map((t) => t.id),
@@ -165,12 +218,12 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         nextAction: autoDispatchReport
           ? (syncWait
               ? '就绪任务及其下游级联拓扑已全量派发执行完毕；如需针对新发现追加后续任务，直接再次调用本工具（aegis_plan_tasks）扩图即可。'
-              : '首波就绪工兵已自动派发至后台；主控请进入待命状态，工兵交卷并通过门禁后会通过 Agent Teams 原生信箱主动向您汇报。')
-          : '同一目标如需追加节点，直接再调本工具，已有节点与证据不会被重置',
+              : '本次点名的就绪工兵已自动派发至后台；主控请进入待命状态，工兵交卷并通过门禁后会通过 Agent Teams 原生信箱主动向您汇报。')
+          : '如需启动下游已就绪节点或改绑/废止未运行分支，直接调用 aegis_plan_tasks 提交对应节点 id 即可',
       };
     },
 
-    async aegis_stop_task(args = {}) {
+    async aegis_stop_task(args = {}, exec = null) {
       const taskId = String(args.taskId || 'T1').trim();
       const status = String(args.status || 'COMPLETED').toUpperCase();
       const summary = String(args.summary || args.explanation || '').trim();
@@ -184,7 +237,7 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
           if (Array.isArray(parsed)) discoveredEndpoints = parsed;
         } catch {}
       }
-      const store = runtime.store;
+      const store = requireStore(exec);
       const db = store.graphDB;
       const task = store.getTask(taskId);
       if (!task) return { ok: false, reason: `未找到任务 ${taskId}` };
@@ -208,20 +261,8 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
       store.updateTask(taskId, {
         claimedEvidenceId: validClaimId,
         claimExplanation: summary,
-        stopReason: status,
-        status: 'REPORTED',
         progress: stopProgress,
       });
-
-      if (db?.db) {
-        try {
-          db.db.prepare(`
-            UPDATE tasks
-            SET claimed_evidence_id = ?, claim_explanation = ?, updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?;
-          `).run(validClaimId, summary, taskId);
-        } catch {}
-      }
 
       // 3. 沉淀已探明的端点资产 (Asset Endpoints)
       if (db?.recordEndpoint) {
@@ -242,15 +283,13 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         }
       }
 
-      const citedText = validClaimId && !summary.includes(validClaimId) ? `${summary} [${validClaimId}]` : summary;
       const acc = verifyAcceptance(store, taskId, {
-        workerText: citedText,
-        verifierAccepted: true,
-        verifierEvidenceId: validClaimId,
-        verifierNote: `已登记核心实证 [${validClaimId}]`,
+        workerText: summary,
+        claimedEvidenceId: validClaimId,
+        stopReason: status,
       });
 
-      if (!acc.ok) {
+      if (!acc.ok && !acc.interrupted) {
         return { ok: false, taskId, verdict: 'REJECT', reason: acc.reason };
       }
 
@@ -261,7 +300,7 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         evidenceIds: [validClaimId].filter(Boolean),
       });
 
-      // 4. 若确认出漏洞，结构化登记战果 (Finding)
+      // 4. 若确认出漏洞，结构化登记战果 (Finding，由 store.addFinding 单口落盘 graph.db + state)
       if (args.findingTitle) {
         const title = String(args.findingTitle);
         const sev = String(args.severity || 'HIGH').toUpperCase();
@@ -270,27 +309,14 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         store.addFinding({
           role: 'worker',
           taskId,
+          assetId: task.targetAssetId || '127.0.0.1',
           title,
           severity: sev,
           text: summary,
           evidenceIds: [validClaimId].filter(Boolean),
           verifierEvidenceId: validClaimId,
+          reproductionCommand: repCmd,
         });
-
-        if (db?.recordFinding) {
-          try {
-            db.recordFinding({
-              taskId,
-              assetId: task.targetAssetId || '127.0.0.1',
-              vulnTitle: title,
-              severity: sev,
-              evidenceId: validClaimId,
-              explanation: summary,
-              reproductionCommand: repCmd,
-              verified: 1,
-            });
-          } catch {}
-        }
       }
 
       if (args.hypothesis) {
@@ -303,70 +329,21 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         });
       }
 
-      // 5. 准出判定唯一性：这里只登记自报状态，最终准出与 SQL 级联在 workflow 推进
       const allVerified = store.state.tasks.length > 0 && store.state.tasks.every((t) => t.status === 'VERIFIED');
 
       return {
         ok: true,
         taskId,
-        verdict: 'REPORTED',
+        verdict: acc.ok ? 'VERIFIED' : 'UNVERIFIED',
         claimedEvidenceId: validClaimId,
-        reason: `${acc.reason}（自报已登记，等待派发流程验收）`,
+        reason: acc.reason,
         unlockedReadyTasks: store.state.tasks.filter((t) => t.status === 'READY').map((t) => t.id),
         allTasksCompleted: allVerified,
       };
     },
 
-
-    async aegis_dispatch_task(args = {}) {
-      const taskId = String(args.taskId || '').trim();
-      if (!taskId) throw new Error('AEGIS_TASK_ID_REQUIRED: 必须指定要派发的任务唯一编号 (taskId)');
-      const store = runtime.store;
-      if (!store) throw new Error('Aegis runtime.store 未初始化 (请先调用 aegis_plan_tasks)');
-      if (typeof runtime.actions?.dispatchTaskWave !== 'function') throw new Error('AEGIS_TEAM_UNAVAILABLE: 当前会话未挂载 Agent Teams，无法派发工兵');
-
-      store.syncAllTasksFromGraph();
-      const taskDef = store.getTask(taskId);
-      if (!taskDef) throw new Error(`AEGIS_TASK_NOT_FOUND: 任务编号 ${taskId} 在任务图中不存在`);
-
-      if (taskDef.status === 'DONE' || taskDef.status === 'VERIFIED') {
-        return { ok: true, taskId, status: taskDef.status, message: `任务 ${taskId} 已完成且实证已闭环，无需重复派发` };
-      }
-
-      if (taskDef.status === 'WAITING_DEPS' || taskDef.status === 'WAITING') {
-        const unmetDeps = (taskDef.dependsOn || []).filter((depId) => !['DONE', 'VERIFIED'].includes(store.getTask(depId)?.status));
-        throw new Error(`AEGIS_DEPENDENCIES_UNMET: 任务 ${taskId} 存在未闭环的前置依赖 [${unmetDeps.join(', ')}]，拒绝违规抢跑派发`);
-      }
-
-      const extraGuidance = args.extraGuidance ? String(args.extraGuidance).trim() : '';
-      runtime.activeDispatches ??= new Map();
-      const taskAbort = new AbortController();
-      const p = runtime.actions.dispatchTaskWave(taskId, { extraGuidance, signal: taskAbort.signal })
-        .catch((err) => {
-          const isAborted = String(err?.message || err).includes('ABORTED');
-          store.updateTask(taskId, {
-            status: isAborted ? 'CANCELLED' : 'FAILED',
-            progress: isAborted ? '任务已被中止' : `派发执行异常: ${err?.message || err}`,
-          });
-        })
-        .finally(() => {
-          runtime.activeDispatches.delete(taskId);
-        });
-      runtime.activeDispatches.set(taskId, { promise: p, abortController: taskAbort });
-
-      return {
-        ok: true,
-        taskId,
-        role: taskDef.role,
-        status: 'DISPATCHED_ASYNC',
-        message: '工兵已在后台异步启动，完成后将通过团队信箱主动向您汇报',
-        nextAction: '请进入待命状态，等待工兵完成战报',
-      };
-    },
-
-    async aegis_record_asset(args = {}) {
-      const store = runtime.store;
-      if (!store) throw new Error('Aegis runtime.store 未初始化');
+    async aegis_record_asset(args = {}, exec = null) {
+      const store = requireStore(exec);
       const rawHost = String(args.host || store.state?.scope?.targetUrl || '127.0.0.1').replace(/^https?:\/\//, '').replace(/[:\/].*$/, '');
       const asset = store.recordAsset({
         host: rawHost,
@@ -380,9 +357,8 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
       return { ok: true, asset, message: `资产 [${asset.id}] 已沉淀入库 (graph.db) 并同步生成 blackboard.md` };
     },
 
-    async aegis_record_credential(args = {}) {
-      const store = runtime.store;
-      if (!store) throw new Error('Aegis runtime.store 未初始化');
+    async aegis_record_credential(args = {}, exec = null) {
+      const store = requireStore(exec);
       const cred = store.recordCredential({
         username: String(args.username || '').trim(),
         password: args.password ? String(args.password).trim() : null,
@@ -391,6 +367,106 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         usablePattern: args.usableOn ? String(args.usableOn).trim() : null,
       });
       return { ok: true, credential: cred, message: `凭据 [${cred.id}] (${cred.username}) 已加入凭据池 (graph.db) 并同步生成 blackboard.md` };
+    },
+
+    async aegis_read_evidence(args = {}, exec = null) {
+      const store = requireStore(exec);
+      const rawId = String(args.id || '').trim().replace(/^\[|\]$/g, '').toUpperCase();
+      if (!rawId) throw new Error('AEGIS_EVIDENCE_ID_REQUIRED: 请传入编号（如 E137、T10、F1/O2/H1/R3/CRED-1、清单 E/F/O/H/R/A/C 或 BLACKBOARD）');
+      const query = String(args.query || '').trim();
+
+      if (rawId === 'BLACKBOARD' || rawId === 'BB') {
+        const bb = store.state?.blackboard || {};
+        const md = store.graphDB?.compileBlackboardMarkdown?.() || '';
+        const countsNote = `\n> 黑板附加记录: 观测 O(${bb.observations?.length || 0}) | 假设 H(${bb.hypotheses?.length || 0}) | 门禁审查 R(${bb.reviews?.length || 0}) | 实证 E(${bb.evidence?.length || 0}) —— 可传 "E"/"O"/"H"/"R"/"A"/"C" 或具体编号/query 查询\n`;
+        return { ok: true, id: 'BLACKBOARD', ...sliceLines(md + countsNote, args.offset, args.limit, 12000, query) };
+      }
+
+      const bb = store.state?.blackboard || {};
+      const listLoaders = {
+        E: () => (bb.evidence || []).map((ev) => ({
+          id: ev.id,
+          taskId: ev.taskId || null,
+          role: ev.role || 'worker',
+          tool: ev.tool || 'bash',
+          bytes: ev.bytes || 0,
+          summary: ev.summary || '',
+        })),
+        F: () => bb.findings || [],
+        O: () => bb.observations || [],
+        H: () => bb.hypotheses || [],
+        R: () => bb.reviews || [],
+        A: () => store.graphDB?.getAssets?.() || [],
+        ASSETS: () => store.graphDB?.getAssets?.() || [],
+        C: () => store.graphDB?.getCredentials?.() || [],
+        CREDS: () => store.graphDB?.getCredentials?.() || [],
+        CREDENTIALS: () => store.graphDB?.getCredentials?.() || [],
+      };
+
+      if (listLoaders[rawId]) {
+        const category = { ASSETS: 'A', CREDS: 'C', CREDENTIALS: 'C' }[rawId] || rawId;
+        return { ok: true, category, ...paginateItems(listLoaders[rawId](), args.offset, args.limit, query) };
+      }
+
+      const itemMatch = rawId.match(/^(?:([FOHR])(\d+)|CRED-(\d+))$/);
+      if (itemMatch) {
+        const cat = itemMatch[1] || 'C';
+        const item = listLoaders[cat]().find((x) => String(x.id).toUpperCase() === rawId);
+        return item ? { ok: true, item } : { ok: false, error: `未找到记录 ${rawId}` };
+      }
+
+      if (rawId === 'LEAD') {
+        const items = (store.graphDB?.getExchanges?.('LEAD') || []).map((ex) => {
+          const cmd = ex.command ? ex.command.replace(/\s+/g, ' ').slice(0, 100) : (ex.summary || '');
+          return { id: ex.id, tool: ex.tool || 'bash', bytes: ex.byte_size || 0, summary: cmd };
+        });
+        const page = paginateItems(items, args.offset, args.limit, query);
+        return {
+          ok: true,
+          id: 'LEAD',
+          title: '主控 (Lead) 自跑直采实证',
+          status: 'LEAD',
+          stopReason: null,
+          summary: `共收录主控自跑实证 ${page.total} 条`,
+          evidenceCount: page.total,
+          truncated: page.truncated,
+          evidence: page.items,
+        };
+      }
+
+      if (/^T\d+$/.test(rawId)) {
+        const task = store.getTask(rawId);
+        if (!task) return { ok: false, error: `未找到任务 ${rawId}` };
+        const items = (task.outputEvidenceIds || []).map((eid) => {
+          const ev = store.getEvidence(eid);
+          const cmd = ev?.metadata?.command ? ev.metadata.command.replace(/\s+/g, ' ').slice(0, 100) : (ev?.summary || '');
+          return { id: eid, tool: ev?.tool || 'bash', bytes: ev?.bytes || 0, summary: cmd };
+        });
+        const page = paginateItems(items, args.offset, args.limit, query);
+        return {
+          ok: true,
+          id: rawId,
+          title: task.title,
+          status: task.status,
+          stopReason: task.stopReason || null,
+          summary: task.resultSummary || task.progress || '',
+          evidenceCount: page.total,
+          truncated: page.truncated,
+          evidence: page.items,
+        };
+      }
+
+      const ev = store.readEvidenceContent(rawId);
+      if (!ev) return { ok: false, error: `未找到实证 ${rawId}` };
+      return {
+        ok: true,
+        id: ev.id,
+        taskId: ev.taskId || null,
+        tool: ev.tool,
+        command: ev.metadata?.command || '',
+        bytes: ev.bytes || 0,
+        ...sliceLines(ev.raw, args.offset, args.limit, 12000, query),
+      };
     },
   };
 }

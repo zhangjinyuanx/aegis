@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createToolHandlers } from '../plugins/aegis-orchestrator/tools/handlers.mjs';
 import { createRuntimeActions } from '../plugins/aegis-orchestrator/workflow.mjs';
+import { AegisStateStore } from '../src/state/store.mjs';
 
 /**
  * 复现"聊天会话 Lead"路径：拥有 aegis_plan_tasks（内置默认 autoDispatch 自动派发），
@@ -54,22 +55,34 @@ test('Root session: plan writes graph.db rows and dispatch spawns real teammates
   });
 
   const { ctx, spawned, sentMessages } = createRootSessionMock();
-  const leadAgent = { id: 'root-lead', followup: () => {}, whenIdle: async () => {} };
-  const runtime = { rootDir: tmpRoot, leadAgent, acceptedTaskIds: new Set(), assistantReplies: new Map(), toolHandlers: {} };
+  const leadAgent = { id: 'root-lead', session: { id: 'root-session-1' }, followup: () => {}, whenIdle: async () => {} };
+  const runtime = { rootDir: tmpRoot, store: null, leadAgent, acceptedTaskIds: new Set(), assistantReplies: new Map(), toolHandlers: {} };
   const actions = createRuntimeActions(ctx, runtime, { AEGIS_ROOT: tmpRoot });
   const handlers = createToolHandlers(runtime, { AEGIS_ROOT: tmpRoot });
   Object.assign(runtime.toolHandlers, handlers);
   runtime.actions = actions;
 
+  // 0) 未经过用户首轮消息初始化 Run 时禁止任何工具建库
+  await assert.rejects(
+    () => handlers.aegis_plan_tasks({ targetUrl: 'http://127.0.0.1:9', tasksJson: [{ id: 'T1', title: 'x', role: 'worker' }] }, { agent: leadAgent }),
+    /AEGIS_RUN_NOT_INITIALIZED/
+  );
+
+  // 模拟 Root 首轮消息创建唯一 Run
+  const store = new AegisStateStore({ rootDir: tmpRoot });
+  store.setSessionId(leadAgent.session.id);
+  runtime.store = store;
+  runtime.getRunStore = () => store;
+
   // 1) 无目标时拒绝规划（不产生幻影目标）
   await assert.rejects(
-    () => handlers.aegis_plan_tasks({ tasksJson: [{ id: 'T1', title: 'x', role: 'discovery-worker' }] }),
+    () => handlers.aegis_plan_tasks({ tasksJson: [{ id: 'T1', title: 'x', role: 'discovery-worker' }] }, { agent: leadAgent }),
     /AEGIS_TARGET_REQUIRED/
   );
 
   // 2) 空拓扑拒绝规划
   await assert.rejects(
-    () => handlers.aegis_plan_tasks({ targetUrl: 'http://127.0.0.1:9', tasksJson: [] }),
+    () => handlers.aegis_plan_tasks({ targetUrl: 'http://127.0.0.1:9', tasksJson: [] }, { agent: leadAgent }),
     /AEGIS_PLAN_EMPTY/
   );
 
@@ -82,8 +95,9 @@ test('Root session: plan writes graph.db rows and dispatch spawns real teammates
       { id: 'T2', title: '接口越权测试', role: 'discovery-worker', dependsOn: ['T1'] },
       { id: 'T3', title: '独立复核', role: 'verifier', dependsOn: ['T2'] },
     ],
-  });
+  }, { agent: leadAgent });
   assert.equal(plan.ok, true);
+  assert.equal(plan.runId, store.runId, '必须复用首轮消息已创建的唯一 runId');
 
   // 图真的落库：SQLite 中必须查到 3 个节点
   const dbPath = path.join(runtime.store.runDir, 'graph.db');
@@ -109,16 +123,17 @@ test('Root session: plan writes graph.db rows and dispatch spawns real teammates
   // 等待后台工兵执行完毕并排空异步队列
   await runtime.actions.drainActiveDispatches();
 
-  // T1 未拿到 E# 证据，准出必然被驳回 -> 下游不得解锁
-  assert.equal(runtime.store.getTask('T1').status, 'REJECTED');
+  // T1 未拿到 E# 证据，准出必然被驳回 -> 收口为 UNVERIFIED，下游不得解锁
+  assert.equal(runtime.store.getTask('T1').status, 'UNVERIFIED');
   assert.equal(runtime.store.getTask('T2').status, 'WAITING_DEPS', '上游未过门禁时下游不得就绪');
 
   // 验证工兵结案后确实向 Lead 的信箱推送了战报
   assert.equal(sentMessages.length, 1, '工兵结案后必须通过信箱向主控汇报一次');
   assert.equal(sentMessages[0].target, 'lead');
-  assert.match(sentMessages[0].content[0].text, /门禁打回/);
+  assert.match(sentMessages[0].content[0].text, /准出打回/);
 
-  // 无就绪任务时即使再次触发规划，也不得凭空派发
-  const blocked = await handlers.aegis_plan_tasks({ tasksJson: [] });
+  // 无就绪任务时即使再次触发规划，也不得凭空派发或切换 runId
+  const blocked = await handlers.aegis_plan_tasks({ tasksJson: [] }, { agent: leadAgent });
+  assert.equal(blocked.runId, store.runId);
   assert.equal(blocked.autoDispatched, null, '无就绪任务时不得凭空派发');
 });

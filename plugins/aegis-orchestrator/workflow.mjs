@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
-import { verifyAdmission, verifyAcceptance } from '../../src/core/gates.mjs';
+import { verifyAcceptance } from '../../src/core/gates.mjs';
 import { runExternalVerifiers } from '../../src/core/verifiers.mjs';
 import { generateRunReport } from '../../src/report/generator.mjs';
 import { loadPrompt, getWorkerWrapupPrompt, normalizeRole } from './roles.mjs';
@@ -38,13 +38,17 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
      * 从 SQLite 图中取出一个 READY 任务，派发真实工兵，等待其落盘 E# 实证并过准出验收门禁。
      * 聊天会话 (aegis_plan_tasks 自动派发) 与本地演练 (startWorkflow) 共用此函数，任务只能来自图。
      */
-    async dispatchTaskWave(taskId, { extraGuidance = '', signal } = {}) {
+    async dispatchTaskWave(taskId, { signal, store: passedStore = null } = {}) {
       if (signal?.aborted) {
         throw new Error(`AEGIS_TASK_ABORTED: 任务 ${taskId} 在启动前已中止`);
       }
-      const store = runtime.store;
+      const store = passedStore || runtime.store;
+      if (!store) throw new Error(`AEGIS_RUN_NOT_INITIALIZED: 活跃运行实例不存在`);
       const taskDef = store.getTask(taskId);
       if (!taskDef) throw new Error(`任务 ${taskId} 不存在于双图中`);
+      if (['VERIFIED', 'UNVERIFIED'].includes(taskDef.status)) {
+        throw new Error(`AEGIS_TASK_SEALED: 任务 ${taskId} 已进入不可变终态 (${taskDef.status})，禁止原地重派，请用 aegis_plan_tasks 新建分支`);
+      }
 
       if (!ctx.agentTeams) throw new Error('AEGIS_TEAM_UNAVAILABLE: Agent Teams 未挂载');
       // 聊天模式由根会话 Lead 亲自带队；演练/单测模式复用已有 lead 或 mock agent
@@ -74,23 +78,39 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
         }
       }
 
-      // 这里不先写 RUNNING：真正的"开跑"是 spawnTeammate 成功那一刻。
-      // 提前写死会让构造期/派发期的任何异常在任务图上留下一个永远不再推进的 RUNNING，
-      // 而该任务的下游会一直等一个没有人正在执行的前置。开跑状态在 spawn 成功后再落。
+      store.updateTask(taskId, {
+        status: 'READY',
+        claimedEvidenceId: null,
+        claimExplanation: null,
+        resultSummary: '',
+      }, { recordActivity: false });
+
       const bbPath = path.join(store.runDir, 'blackboard.md');
       const blackboardContent = fs.existsSync(bbPath) ? fs.readFileSync(bbPath, 'utf8') : '';
 
-      // 提取前置任务已落盘的 E# 证据资产，明确告知工兵上游产物位置
+      // 三路汇集前置/引用/主控 E# 原语（dep 输出 + guidance 点名 E# + LEAD 近期实证），防止脚本交接断链
       const upstreamEvidenceItems = [];
+      const seenRefEids = new Set();
+      const pushRefEvidence = (eid, sourceTag) => {
+        if (!eid || seenRefEids.has(eid)) return;
+        const ev = store.getEvidence(eid);
+        if (!ev) return;
+        seenRefEids.add(eid);
+        const cmdSnippet = ev.metadata?.command ? ev.metadata.command.replace(/\s+/g, ' ').slice(0, 220) : (ev.summary || ev.tool);
+        upstreamEvidenceItems.push(`- [${eid}] (${sourceTag} / ${ev.tool}): ${cmdSnippet}`);
+      };
       for (const depId of (taskDef.dependsOn || [])) {
         const depTask = store.getTask(depId);
-        const evIds = depTask?.outputEvidenceIds || [];
-        for (const eid of evIds) {
-          const ev = store.getEvidence(eid);
-          if (ev) {
-            upstreamEvidenceItems.push(`- [${eid}] (前置任务 ${depId} 产出): 文件路径 \`${ev.relPath || ev.filePath}\` - ${ev.summary || ev.tool}`);
-          }
+        for (const eid of (depTask?.outputEvidenceIds || [])) {
+          pushRefEvidence(eid, depId);
         }
+      }
+      const guidanceRefs = (taskDef.guidance || '').match(/\bE\d+\b/gi) || [];
+      for (const rawRef of guidanceRefs) {
+        pushRefEvidence(rawRef.toUpperCase(), '指引引用脚本/原语');
+      }
+      for (const leadEx of (store.graphDB?.getExchanges?.('LEAD') || []).slice(-16)) {
+        pushRefEvidence(leadEx.id, '主控实证 LEAD');
       }
 
       // 提取黑板凭据池中已沉淀的有效密钥/Token
@@ -102,10 +122,7 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
         return `- [${c.id}] 账号/类型: \`${c.username}\` | 凭据值: ${passText}${srcText}${patternText}`;
       });
 
-      const leadGuidanceParts = [];
-      if (taskDef.guidance) leadGuidanceParts.push(`> 规划期战略提示: ${taskDef.guidance}`);
-      if (extraGuidance) leadGuidanceParts.push(`> 派发期即时指令: ${extraGuidance}`);
-      const leadGuidanceText = leadGuidanceParts.join('\n');
+      const leadGuidanceText = taskDef.guidance ? `> 主控战术指引: ${taskDef.guidance}` : '';
 
       const promptSections = [
         `# 任务专属战术意图 (Target Intent): [${taskId}] ${taskDef.title}`,
@@ -123,8 +140,8 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
 
       if (upstreamEvidenceItems.length > 0) {
         promptSections.push(
-          '## 前置依赖任务已核验实证 (Upstream Evidence Files):',
-          '前置任务已将探测到的端点、截获凭据或分析结果落盘为以下证据文件，可直接用 read 或 bash 查看：',
+          '## 前置已核验实证与可复用脚本原语 (Upstream & Referenced Evidence IDs):',
+          '以下编号含已验证脚本源码与落盘路径；直接复用时请调用 aegis_read_evidence({ id: "E#" }) 读取完整源码与路径，严禁重头重写：',
           ...upstreamEvidenceItems,
           ''
         );
@@ -185,7 +202,12 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
         throw err;
       }
 
-      store.updateTask(taskId, { status: 'RUNNING', progress: `▶ 正在攻坚: ${taskDef.title}` });
+      if (store.getTask(taskId)?.status === 'READY') {
+        store.updateTask(taskId, {
+          status: 'RUNNING',
+          progress: `▶ 正在攻坚: ${taskDef.title}`,
+        });
+      }
 
       // 工兵已真实开跑：顺手将前台看板推进为 in_progress，让 UI 实时显示为进行中
       if (ht && driver?.updateTask) {
@@ -215,202 +237,114 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
         activeEntry.agent = agent;
       }
 
-      let softTimer;
-      const softTimeoutPromise = new Promise((resolve) => {
-        softTimer = setTimeout(() => resolve('TIMEOUT'), TASK_SOFT_TIMEOUT_MS);
-        if (softTimer?.unref) softTimer.unref();
-      });
-
-      // 监听工兵调用 aegis_stop_task 自报交付
-      let removeReportListener = null;
-      const waitForReport = new Promise((resolve) => {
-        const check = () => {
-          const t = store.getTask(taskId);
-          if (t && (t.status === 'REPORTED' || t.claimedEvidenceId)) {
-            resolve('REPORTED');
-            return true;
-          }
-          return false;
+      // 合并正跑期与收尾期双监听：统一等待停机工具调用、空闲或超时，并透传外部中止信号
+      const waitTurn = (ms) => new Promise((resolve, reject) => {
+        const cleanup = () => {
+          clearTimeout(timer);
+          store.off('change', check);
+          signal?.removeEventListener?.('abort', onAbort);
         };
-        if (check()) return;
-        const onChange = () => {
-          if (check()) {
-            if (removeReportListener) removeReportListener();
-          }
+        const onAbort = () => {
+          cleanup();
+          reject(new Error(`AEGIS_TASK_ABORTED: 任务 ${taskId} 在执行中被外部中断`));
         };
-        store.on('change', onChange);
-        removeReportListener = () => store.off('change', onChange);
+        if (signal?.aborted) return onAbort();
+        const done = (tag) => { cleanup(); resolve(tag); };
+        const check = () => { if (store.getTask(taskId)?.claimedEvidenceId) done('STOPPED'); };
+        const timer = setTimeout(() => done('TIMEOUT'), ms);
+        timer.unref?.();
+        store.on('change', check);
+        signal?.addEventListener?.('abort', onAbort, { once: true });
+        agent.whenIdle().then(() => done('IDLE'), () => done('IDLE'));
+        check();
       });
 
       let executionResult = 'IDLE';
       try {
-        const racePromises = [
-          waitForReport,
-          agent.whenIdle().then(() => 'IDLE'),
-          softTimeoutPromise,
-        ];
-        if (signal) {
-          racePromises.push(new Promise((_, reject) => {
-            if (signal.aborted) {
-              reject(new Error(`AEGIS_TASK_ABORTED: 任务 ${taskId} 在执行中被外部中断`));
-              return;
-            }
-            signal.addEventListener('abort', () => {
-              reject(new Error(`AEGIS_TASK_ABORTED: 任务 ${taskId} 在执行中被外部中断`));
-            }, { once: true });
-          }));
-        }
-        executionResult = await Promise.race(racePromises);
+        executionResult = await waitTurn(TASK_SOFT_TIMEOUT_MS);
       } catch (runErr) {
         if (driver?.interrupt && spawn?.member?.name) {
           try { await driver.interrupt(lead, spawn.member.name); } catch {}
         }
         throw runErr;
-      } finally {
-        if (softTimer) clearTimeout(softTimer);
-        if (removeReportListener) removeReportListener();
       }
 
-      // 软超时或首轮无实证且未自报交付时，注入终局收尾指令逼出证据落盘
-      const taskClaimBefore = store.getTask(taskId);
-      const isAlreadyReported = taskClaimBefore?.status === 'REPORTED' || Boolean(taskClaimBefore?.claimedEvidenceId);
-      const evBeforeWrapup = taskClaimBefore?.outputEvidenceIds || [];
-      const shouldWrapup = !isAlreadyReported && (
-        executionResult === 'TIMEOUT' ||
-        (executionResult === 'IDLE' && evBeforeWrapup.length === 0 && typeof agent.followup === 'function')
-      );
-
-      if (shouldWrapup && typeof agent.followup === 'function') {
+      // 未调 aegis_stop_task 即退出或超时时，无条件注入一次收尾指令
+      if (!store.getTask(taskId)?.claimedEvidenceId && typeof agent.followup === 'function') {
         store.addStepItem('S4', { text: `[${taskId}] ${taskDef.role} 触发收尾兜底，抢占打断并注入 settleWrapUpPrompt...`, status: 'RUNNING' });
-
         try {
           const teammateName = `${normalizeRole(taskDef.role)}-${String(taskId).toLowerCase()}`;
-
-          // 1. 先抢占打断：掐死卡死工具，使当前轮次的 abort signal 变为 aborted
           if (executionResult === 'TIMEOUT' && driver?.interrupt) {
-            try {
-              await driver.interrupt(lead, teammateName);
-            } catch {}
+            try { await driver.interrupt(lead, teammateName); } catch {}
           }
-
-          // 2. 打断后注入收尾提示词进入收件箱
-          // 核心机制：在打断后调用 followup，此时 phase.abort.signal.aborted 为 true，
-          // send() 会将 wakingAfterAbort 判定为 true，从而将 phase.wakeRequested 置为 true！
-          // 当被打断的当前轮次退出时，finally 块检测到 wakeRequested 自动拉起新轮次消费收尾指令，
-          // 彻底解决提示词卡在前端输入框排队栏 (QueueDock/queued) 无法触发工兵处理的问题！
-          agent.followup(
-            createUserMessage({
-              content: [{ type: 'text', text: getWorkerWrapupPrompt() }],
-              source: { kind: 'user' },
-            })
-          );
-
-          // 3. 兜底保护：短延时后若工兵已停稳为 idle 且收件箱仍有待处理指令，补触发一次 wakeDriver
-          setTimeout(() => {
-            try {
-              if (agent.status === 'idle' && agent.inbox?.hasPending) {
-                agent.wakeDriver?.();
-              }
-            } catch {}
-          }, 100)?.unref?.();
-
-          // 3. 关键：打断后绝不秒退！等待工兵调用工具 (aegis_stop_task) 或收尾轮次自然完成
-          let graceTimer;
-          const graceTimeoutPromise = new Promise((resolve) => {
-            graceTimer = setTimeout(() => resolve('GRACE_TIMEOUT'), TASK_WRAPUP_GRACE_MS);
-            if (graceTimer?.unref) graceTimer.unref();
-          });
-
-          let removeWrapupListener = null;
-          const waitForWrapupReport = new Promise((resolve) => {
-            const check = () => {
-              const t = store.getTask(taskId);
-              if (t && (t.status === 'REPORTED' || t.claimedEvidenceId)) {
-                resolve('REPORTED');
-                return true;
-              }
-              return false;
-            };
-            if (check()) return;
-            const onChange = () => {
-              if (check()) {
-                if (removeWrapupListener) removeWrapupListener();
-              }
-            };
-            store.on('change', onChange);
-            removeWrapupListener = () => store.off('change', onChange);
-          });
-
-          let graceResult = 'IDLE';
-          try {
-            graceResult = await Promise.race([
-              waitForWrapupReport,
-              agent.whenIdle().then(() => 'IDLE'),
-              graceTimeoutPromise,
-            ]);
-          } finally {
-            if (graceTimer) clearTimeout(graceTimer);
-            if (removeWrapupListener) removeWrapupListener();
+          agent.followup(createUserMessage({ content: [{ type: 'text', text: getWorkerWrapupPrompt() }], source: { kind: 'user' } }));
+          setTimeout(() => { try { if (agent.status === 'idle' && agent.inbox?.hasPending) agent.wakeDriver?.(); } catch {} }, 100)?.unref?.();
+          if (await waitTurn(TASK_WRAPUP_GRACE_MS) === 'TIMEOUT' && driver?.interrupt) {
+            try { await driver.interrupt(lead, teammateName); } catch {}
           }
-
-          // 若收尾缓冲依然超时且未交付，最后硬熔断打断，防止后台僵尸工兵继续空转
-          if (graceResult === 'GRACE_TIMEOUT' && driver?.interrupt) {
-            try {
-              await driver.interrupt(lead, teammateName);
-            } catch {}
-          }
-        } catch {}
+        } catch (wrapErr) {
+          if (String(wrapErr?.message || wrapErr).includes('ABORTED')) throw wrapErr;
+        }
       }
 
-      try {
-        store.graphDB?.projectBlackboard?.();
-      } catch {}
-
-      // 准出验收：优先认领工兵显式指定的 claimedEvidenceId，兜底取本任务产生的有效实证
+      // 单一裁决闭环：调过 aegis_stop_task 则已裁决为 VERIFIED/UNVERIFIED；仅在未调停机工具时兜底裁决
       const taskClaim = store.getTask(taskId);
-      const claimedEid = taskClaim?.claimedEvidenceId || (taskClaim?.outputEvidenceIds || [])[0];
+      const explicitClaimedId = taskClaim?.claimedEvidenceId || null;
       const evIds = taskClaim?.outputEvidenceIds || [];
-      const reply = runtime.assistantReplies.get(agent.id) || taskClaim?.claimExplanation || `[${evIds.join(', ')}]`;
-      const isVerifier = String(taskDef.role).includes('verif');
-
-      let acceptance = verifyAcceptance(store, taskId, {
-        workerText: reply,
-        verifierAccepted: true,
-        verifierEvidenceId: claimedEid || (isVerifier ? evIds[0] : (evIds[0] || undefined)),
-        verifierNote: claimedEid ? `已自报认领实证 [${claimedEid}]` : (evIds.length > 0 ? `已登记实证 [${evIds.slice(0, 3).join(', ')}]` : '已完成取证'),
-      });
-
-      // 准出结果回写图引擎：DONE 才会触发 SQL 级联解锁下游任务
-      store.graphDB?.completeTask?.(taskId, {
-        status: acceptance.ok ? 'DONE' : 'REJECTED',
-        resultSummary: acceptance.reason,
-      });
-      store.syncAllTasksFromGraph();
+      const agentReply = (agent.session?.id && runtime.assistantReplies?.get(agent.session.id)) || runtime.assistantReplies?.get(agent.id) || '';
+      const reply = (taskClaim?.claimExplanation || '').trim() || agentReply || `[${evIds.join(', ')}]`;
+      if (!explicitClaimedId || !['VERIFIED', 'UNVERIFIED'].includes(taskClaim?.status)) {
+        verifyAcceptance(store, taskId, {
+          workerText: reply,
+          claimedEvidenceId: explicitClaimedId,
+          stopReason: explicitClaimedId ? 'COMPLETED' : 'INTERRUPTED',
+        });
+      }
       const finalTask = store.getTask(taskId);
+      const outcome = finalTask?.status || 'UNVERIFIED';
+      const isVerified = outcome === 'VERIFIED';
+      const allEvIds = finalTask?.outputEvidenceIds || evIds;
+      const hasEv = allEvIds.length > 0;
+      const reasonText = finalTask?.resultSummary || finalTask?.progress || '';
 
       // ==================== [原生 Mailbox 异步事件唤醒] ====================
       if (typeof ctx.agentTeams?.sendMessage === 'function') {
         try {
           const workerAgent = ctx.agents?.get?.(spawn.member.id) || agent;
-          const statusIcon = acceptance.ok ? '✅ 门禁通过 (VERIFIED)' : '❌ 门禁打回 (REJECTED)';
+          const statusIcon = isVerified
+            ? '✅ 门禁通过 (VERIFIED)'
+            : '⚠ 未核验封存 (UNVERIFIED — 不解锁下游，不可原地重跑，换路请用 aegis_plan_tasks 建分支)';
+          const stopTag = isVerified
+            ? '✅ COMPLETED（意图探透正常停机）'
+            : (!explicitClaimedId
+                ? (hasEv ? '⚠ UNSTOPPED（工兵未调停机工具即退出或截断——保留阶段实证但禁止当作完成）' : '❌ UNSTOPPED（0 实证空手退出）')
+                : (hasEv ? '⏸ UNVERIFIED/INTERRUPTED（受阻封存，阶段实证可查）' : '❌ UNVERIFIED（无实证打回）'));
+          const stepLines = allEvIds.map((eid) => {
+            const ev = store.getEvidence(eid);
+            const cmdHint = ev?.metadata?.command ? ev.metadata.command.replace(/\s+/g, ' ').slice(0, 70) : (ev?.summary || '');
+            const sizeHint = ev?.bytes ? ` (${ev.bytes}B)` : '';
+            return `  - [${eid}] ${cmdHint}${sizeHint}`;
+          });
           const unlocked = store.state.tasks.filter((t) => t.status === 'READY' && t.id !== taskId).map((t) => t.id);
           const stillRunning = store.state.tasks.filter((t) => t.status === 'RUNNING' && t.id !== taskId).map((t) => t.id);
 
           const msgLines = [
-            `【工兵战果汇报】${spawn.member.name} 已完成任务 [${taskId}]（${taskDef.title}）`,
+            `【工兵战果汇报】${spawn.member.name} 已结束任务 [${taskId}]（${taskDef.title}）`,
+            `- 停机形态: ${stopTag}`,
             `- 门禁裁决: ${statusIcon}`,
-            `- 磁盘实证: [${(finalTask?.outputEvidenceIds || evIds).join(', ')}]`,
-            `- 结论说明: ${acceptance.reason}`,
+            `- 工兵总结: ${reply}`,
+            `- 门禁说明: ${reasonText}`,
+            ...(stepLines.length > 0 ? ['- 尝试步骤与实证编号 (可用 aegis_read_evidence 按编号读取):', ...stepLines] : []),
           ];
 
           if (unlocked.length > 0) {
-            msgLines.push(`- 拓扑解锁: 下游就绪任务 [${unlocked.join(', ')}] 已解除依赖锁定，可立即派发。`);
+            msgLines.push(`- 拓扑解锁: 下游就绪任务 [${unlocked.join(', ')}] 已解除依赖锁定；如需按本轮实证更新指引并发车，直接调用 aegis_plan_tasks 提交对应节点 id 即可。`);
           }
           if (stillRunning.length > 0) {
             msgLines.push(`- 战场并行: 任务 [${stillRunning.join(', ')}] 仍在后台攻坚中。若下一步依赖它们，请遵守【0意图法则】等待其完成。`);
           }
 
-          msgLines.push('', '请主控智能体（Lead）基于此进展评估态势，决定下一步战术。');
+          msgLines.push('', '请主控智能体（Lead）基于上述完整总结评估态势；如需核查任意 E# 原始输出或最新全局黑板，请直接调用 aegis_read_evidence({ id: "E#" | "BLACKBOARD" })。');
 
           await ctx.agentTeams.sendMessage(workerAgent, {
             target: 'lead',
@@ -424,7 +358,7 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
       }
       // ====================================================================
 
-      if (acceptance.ok && ht) {
+      if (isVerified && ht) {
         runtime.acceptedTaskIds.add(ht.id);
         // Harness 任务板的状态机是 pending -> in_progress -> completed，
         // 跨过 claim 直接 complete 会被拒（only an in-progress task can complete）。
@@ -450,21 +384,31 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
       }
 
       store.addStepItem('S4', {
-        text: `${taskDef.role} ${acceptance.ok ? '执行完成' : '被门禁打回'} [${taskId}] ${acceptance.reason}`,
-        status: acceptance.ok ? 'DONE' : 'FAILED',
+        text: `${taskDef.role} ${isVerified ? '执行完成' : (hasEv ? '未闭环封存' : '无实证打回')} [${taskId}] ${reasonText}`,
+        status: isVerified ? 'DONE' : (hasEv ? 'WARN' : 'FAILED'),
         evidenceId: evIds[0],
       });
 
       // 当全图任务均进入终态，自动收口 S4/S5 并生成战报 (用于 headless 评测与本地终态感知)
-      store.syncAllTasksFromGraph();
-      const allSettled = store.state.tasks.length > 0 && store.state.tasks.every((t) => ['DONE', 'VERIFIED', 'REJECTED'].includes(t.status));
-      if (allSettled) {
-        store.setStepStatus('S4', 'DONE');
-        store.setStepStatus('S5', 'DONE');
-        try { generateRunReport(store); } catch {}
-      }
+      actions.settleRunIfComplete(store);
 
-      return { taskId, accepted: Boolean(acceptance.ok), reason: acceptance.reason, evidenceIds: finalTask.outputEvidenceIds || [] };
+      return { taskId, accepted: isVerified, reason: reasonText, evidenceIds: allEvIds };
+    },
+
+    /** 当全图任务已闭环时收口 S4/S5，并在 finalize=true 且无在跑工兵时把 Run 状态置为 COMPLETED 后重绘 report.md */
+    settleRunIfComplete(storeArg = runtime.store, { finalize = false, leadSummary = '' } = {}) {
+      const store = storeArg;
+      const tasks = store?.state?.tasks || [];
+      if (!store || tasks.length === 0) return false;
+      if (!tasks.every((t) => ['VERIFIED', 'UNVERIFIED'].includes(t.status))) return false;
+      store.setStepStatus('S4', 'DONE');
+      store.setStepStatus('S5', 'DONE');
+      if (finalize && (runtime.activeDispatches?.size || 0) === 0) {
+        store.setStepStatus('S6', 'DONE');
+        if (store.state.status !== 'COMPLETED') store.setStatus('COMPLETED');
+      }
+      try { generateRunReport(store, leadSummary ? { leadSummary } : undefined); } catch {}
+      return true;
     },
 
     /**
@@ -527,7 +471,7 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
       (async () => {
         let leadHandle;
         try {
-          const agentOptions = { provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'off', maxTokens: 800 };
+          const agentOptions = { provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', maxTokens: 16384 };
           leadHandle = await ctx.agents.create({ sessionId: randomUUID(), meta: { cwd: AEGIS_ROOT }, agentOptions });
           const lead = leadHandle.agent;
 
@@ -548,12 +492,10 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
           // 那一波结束时 Lead 手中往往还有待收敛的面，它随后追加的任务必须并在同一轮里，
           // 否则就会被判成新一轮、另开一个 run 目录、E# 从 1 重新计数，把证据链劈成两段。
           for (let wave = 0; wave < 32; wave++) {
-            store.syncAllTasksFromGraph();
             const ready = store.state.tasks.filter((t) => t.status === 'READY');
             if (!ready.length) {
               // 本波清空：给 Lead 一次基于已有结果续规划的机会；它没有新增就真正收尾。
               const planned = await promptLeadForNextWave(lead, store, runtime);
-              store.syncAllTasksFromGraph();
               if (!planned || !store.state.tasks.some((t) => t.status === 'READY')) break;
               continue;
             }
@@ -565,7 +507,7 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
           store.setStepStatus('S4', 'DONE');
 
           store.setStepStatus('S5', 'RUNNING');
-          const settledTasks = store.state.tasks.filter((t) => ['DONE', 'VERIFIED'].includes(t.status) && !['lead', 'aegis-lead'].includes(t.role));
+          const settledTasks = store.state.tasks.filter((t) => t.status === 'VERIFIED' && !['lead', 'aegis-lead'].includes(t.role));
           if (!settledTasks.length) {
             store.setStepStatus('S5', 'FAILED');
             store.setStatus('FAILED', '没有任何任务通过准出验收门禁，拒绝生成终审报告');
@@ -613,14 +555,6 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
       return { ok: true, message: '已通过 ctx.agentTeams 启动原生多智能体协同演练（同时挂载至网页左侧会话栏）' };
     },
 
-    async steerTask(taskId, note) {
-      const store = runtime.store;
-      if (!store.getTask(taskId)) return { ok: false, message: `未找到任务 ${taskId}` };
-      store.recordIntervention({ action: 'STEER', targetTaskId: taskId, message: note || '人工介入解除异常并恢复任务' });
-      store.updateTask(taskId, { status: 'READY', activeTool: null, progress: `↺ 人工介入已恢复: ${note || '重新就绪'}` });
-      return { ok: true, message: `已对任务 ${taskId} 执行人工介入恢复` };
-    },
-
     async buildReport() {
       const res = generateRunReport(runtime.store);
       return { ok: true, reportPath: res.reportPath, content: res.markdown };
@@ -658,16 +592,16 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
  */
 async function promptLeadForNextWave(lead, store, runtime) {
   const tasks = store.state.tasks.filter((t) => !['lead', 'aegis-lead'].includes(t.role));
-  const settled = tasks.filter((t) => ['VERIFIED', 'REJECTED'].includes(t.status));
+  const settled = tasks.filter((t) => ['VERIFIED', 'UNVERIFIED'].includes(t.status));
   if (!settled.length) return false;
 
   const before = new Set(tasks.map((t) => t.id));
   const verified = settled.filter((t) => t.status === 'VERIFIED');
-  const rejected = settled.filter((t) => t.status === 'REJECTED');
+  const unverified = settled.filter((t) => t.status === 'UNVERIFIED');
   const lines = [
-    `本轮已完成 ${settled.length} 个任务节点（通过 ${verified.length}，驳回 ${rejected.length}）。`,
+    `本轮已完成 ${settled.length} 个任务节点（通过 ${verified.length}，未核验 ${unverified.length}）。`,
     ...verified.map((t) => `- [${t.id}] 通过: ${(t.title || '').slice(0, 60)} | 证据 ${(t.outputEvidenceIds || []).join(', ') || '无'}`),
-    ...rejected.map((t) => `- [${t.id}] 驳回: ${(t.acceptanceNote || t.progress || '')}`.slice(0, 120)),
+    ...unverified.map((t) => `- [${t.id}] 未核验: ${(t.resultSummary || t.progress || '')}`.slice(0, 120)),
     '',
     '请基于上述结果判断：是否还有未收敛的攻击面需要继续取证？',
     '- 若已查透，只回复 `DONE`，不要调用任何工具。',
@@ -686,7 +620,6 @@ async function promptLeadForNextWave(lead, store, runtime) {
     return false;
   }
 
-  store.syncAllTasksFromGraph();
   return store.state.tasks.some((t) => !before.has(t.id) && t.status === 'READY');
 }
 

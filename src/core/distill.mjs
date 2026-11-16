@@ -279,7 +279,7 @@ export function distillRunKnowledge(store, options = {}) {
   const playbookLines = [];
   playbookLines.push(`# 演练经验总结 (Learned Playbook)`);
   playbookLines.push(``);
-  playbookLines.push(`> 本手册基于演练真实交付物（report.md 与 state.json）提炼，杜绝模版化虚构。采用 ExpeL 规则状态机（ADD/AGREE/EDIT/REMOVE）进行生命周期演进。`);
+  playbookLines.push(`> 本手册基于演练真实交付物（report.md 与 graph.db）提炼，杜绝模版化虚构。采用 ExpeL 规则状态机（ADD/AGREE/EDIT/REMOVE）进行生命周期演进。`);
   playbookLines.push(``);
   playbookLines.push(`- **演练实例**: \`${state.runId}\``);
   playbookLines.push(`- **生成时间**: \`${now}\``);
@@ -320,15 +320,14 @@ export function distillRunKnowledge(store, options = {}) {
   const playbookPath = path.join(store.runDir, 'learned-playbook.md');
   fs.writeFileSync(playbookPath, fullPlaybookContent, 'utf8');
 
-  store.state.blackboard.distilledPlaybook = {
+  store.setDistilledPlaybook?.({
     relPath: path.relative(store.rootDir, playbookPath),
     title: distilledItems[0]?.title || '安全演练总结',
     category: distilledItems[0]?.category || 'web-vulnerability',
     status: 'CANDIDATE',
     itemsCount: distilledItems.length,
     generatedAt: now,
-  };
-  store._touch?.();
+  });
 
   return {
     ok: true,

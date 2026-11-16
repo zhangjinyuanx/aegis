@@ -12,7 +12,8 @@ description: Linux 本地提权与权限提升审计。当工兵获取系统命�
 1. **环境与权限快速基线 (Baseline Enumeration)**
    - 收集当前用户、组信息、操作系统发行版与内核版本（`id`, `whoami`, `uname -a`）。
 2. **SUID / SGID 特权二进制检索 (SUID Discovery)**
-   - 重点排查具备 SUID 特权标记（`4000`）的非系统标准可执行文件，对照 GTFOBins 判定是否可用于特权逃逸。
+   - 重点排查具备 SUID 特权标记（`4000`）的非系统标准可执行文件，对照 GTFOBins 判定是否可用于特权逃逸；
+   - **中间身份跃迁重枚举**：当通过 SUID 或服务溢出获得中间 `euid`/`uid`（尤其是 `euid != 0` 的非零系统 UID）时，必须在新权限上下文下重新执行 `find / -perm -4000` 并对比低权限结果，同时复查此前返回 `Permission denied` 的目录（如 `/opt`、`/var`、`/home/*`），防止遗漏多级跳板。
 3. **Sudo 规则与免密执行审计 (Sudo Rights)**
    - 检查当前会话可免密执行的特权命令（`sudo -l -n`）。
 4. **内部监听网络与隐藏进程排查 (Local Services & Crons)**

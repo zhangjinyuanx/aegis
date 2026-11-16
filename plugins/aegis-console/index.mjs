@@ -31,7 +31,7 @@ function listRecentRuns(rootDir) {
   if (!fs.existsSync(runsDir)) return [];
   return fs
     .readdirSync(runsDir, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && fs.existsSync(path.join(runsDir, d.name, 'state.json')))
+    .filter((d) => d.isDirectory() && (fs.existsSync(path.join(runsDir, d.name, 'graph.db')) || fs.existsSync(path.join(runsDir, d.name, 'state.json'))))
     .map((d) => d.name)
     .sort()
     .reverse()
@@ -135,10 +135,6 @@ export function apply(ctx) {
             const result = await actions.startWorkflow(body.goal);
             return sendJson(res, result);
           }
-          if (action === 'steer_task') {
-            const result = await actions.steerTask(body.taskId, body.note);
-            return sendJson(res, result);
-          }
           if (action === 'build_report') {
             const result = await actions.buildReport();
             return sendJson(res, result);
@@ -153,7 +149,7 @@ export function apply(ctx) {
           }
           if (action === 'switch_run' && body.runId && runtime.rootDir) {
             const targetRunDir = path.join(runtime.rootDir, 'runs', String(body.runId));
-            if (fs.existsSync(path.join(targetRunDir, 'state.json'))) {
+            if (fs.existsSync(path.join(targetRunDir, 'graph.db')) || fs.existsSync(path.join(targetRunDir, 'state.json'))) {
               runtime.store = AegisStateStore.loadFromRunDir(targetRunDir);
               return sendJson(res, { ok: true, message: `已切换至历史运行记录 ${body.runId}` });
             }

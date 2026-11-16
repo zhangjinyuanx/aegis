@@ -112,17 +112,18 @@ test('Dynamic Workflow: Mock lab execution with SQLite dual-graph and blackboard
     },
   };
 
-  // 模拟工兵真实产出：按任务编号落盘一条 E# 证据
+  // 模拟工兵真实产出：按任务编号落盘一条 E# 证据并显式认领完成
   globalThis.__AEGIS_TEST_SPAWN_HOOK__ = async ({ prompt }) => {
     const taskId = prompt[0].text.match(/\[T\d+\]/)?.[0].slice(1, -1);
     if (taskId) {
-      store.recordToolEvidence({
+      const ev = store.recordToolEvidence({
         role: 'worker',
         taskId,
         tool: 'aegis_exec',
         summary: `${taskId} 取证输出`,
         rawContent: `observed ${taskId} raw output`,
       });
+      store.updateTask(taskId, { claimedEvidenceId: ev.id, claimExplanation: `${taskId} 探透完成` });
     }
   };
   t.after(() => { delete globalThis.__AEGIS_TEST_SPAWN_HOOK__; });
@@ -156,7 +157,7 @@ test('Dynamic Workflow: Mock lab execution with SQLite dual-graph and blackboard
   const tasksInDb = store.graphDB.getTasks();
   assert.equal(tasksInDb.length, 3, 'SQLite graph.db 中必须只注册 Lead 规划的 3 个任务（调度器不得自行补任务）');
   for (const t of tasksInDb) {
-    assert.equal(t.status, 'DONE', `任务 ${t.id} 应当最终闭环为 DONE`);
+    assert.equal(t.status, 'VERIFIED', `任务 ${t.id} 应当最终闭环为 VERIFIED`);
   }
   assert.equal(mockCtx.tasks.size, 3, 'Harness 任务板的任务数量必须精准与双图任务一致 (3 个)，按需挂载不得重复创建');
 
@@ -232,16 +233,17 @@ test('Dynamic Workflow: Worker timeout/wrapup triggers settleWrapUpPrompt and pr
     const agent = ctx.agents.get(res.member.id);
     agent.followup = (msg) => {
       wrapupMessages.push({ role: name, msg });
-      // 收尾提示词生效后，工兵补齐本任务证据
+      // 收尾提示词生效后，工兵补齐本任务证据并显式认领
       const taskId = wrapupMessages.length && store.state.tasks.find((tk) => tk.status === 'RUNNING')?.id;
       if (taskId) {
-        store.recordToolEvidence({
+        const ev = store.recordToolEvidence({
           role: name,
           taskId,
           tool: 'aegis_exec',
           summary: `${taskId} 收尾取证输出`,
           rawContent: `observed ${taskId} raw output after wrapup`,
         });
+        store.updateTask(taskId, { claimedEvidenceId: ev.id, claimExplanation: `${taskId} 收尾补齐实证` });
       }
     };
     return res;
@@ -358,7 +360,6 @@ test('Dynamic Workflow: Preemptive interrupt unblocks stuck worker and awaits ae
         rawContent: 'HTTP 200 OK Content-Length: 1048576',
       });
       store.updateTask('T1', {
-        status: 'REPORTED',
         claimedEvidenceId: ev.id,
         claimExplanation: '成功自报核心实证',
       });

@@ -104,7 +104,7 @@ export function generateRunReport(store, { leadSummary = '' } = {}) {
   lines.push('');
 
   const markdown = lines.join('\n');
-  store.state.reportMarkdown = markdown;
+  store.setReportMarkdown?.(markdown);
 
   const reportPath = path.join(store.runDir, 'report.md');
   fs.writeFileSync(reportPath, markdown, 'utf8');
@@ -196,8 +196,7 @@ export function generateRunReport(store, { leadSummary = '' } = {}) {
     },
     files: {
       reportMd: path.relative(store.rootDir, reportPath),
-      stateJson: path.relative(store.rootDir, path.join(store.runDir, 'state.json')),
-      blackboardJsonl: path.relative(store.rootDir, path.join(store.runDir, 'blackboard.jsonl')),
+      graphDb: path.relative(store.rootDir, store.dbPath),
       transcriptJsonl: path.relative(store.rootDir, path.join(store.runDir, 'transcript.jsonl')),
       sessionLink: path.relative(store.rootDir, path.join(store.runDir, 'session.link')),
     },
@@ -205,7 +204,6 @@ export function generateRunReport(store, { leadSummary = '' } = {}) {
 
   const resultPath = path.join(store.runDir, 'result.json');
   fs.writeFileSync(resultPath, JSON.stringify(resultPayload, null, 2) + '\n', 'utf8');
-  store._saveState();
 
   return { markdown, reportPath, resultPath, resultPayload };
 }
