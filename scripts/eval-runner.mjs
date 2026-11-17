@@ -21,8 +21,7 @@ import { AegisGraphDB } from '../src/state/db.mjs';
  * 工兵子会话可能还在取证，此时读 state.json 只会拿到 tasks=RUNNING / evidence=[] 的中间态。
  *
  * 收敛判据只认「任务图真的走完了」：
- *   - 所有任务都进入终态（VERIFIED / UNVERIFIED），或
- *   - S4 不再是 RUNNING。
+ *   - 所有任务都进入终态（VERIFIED / UNVERIFIED）。
  * 不能用「文件多久没变」判收敛——进程已经退出时文件同样不再变化，那只是死了，不是做完了。
  *
  * @param {string} runDir
@@ -59,13 +58,6 @@ export async function waitForSettled(runDir, timeoutMs = 8 * 60 * 1000) {
       if (done) {
         console.log(`[eval] 全图任务已进入终态，收敛完成 (耗时: ${Date.now() - startedAt}ms)`);
         return { settled: true, waitedMs: Date.now() - startedAt, reason: 'all-tasks-terminal' };
-      }
-
-      const steps = Array.isArray(st.steps) ? st.steps : [];
-      const s4 = steps.find((x) => x.id === 'S4')?.status;
-      if (s4 && s4 !== 'RUNNING') {
-        console.log(`[eval] S4 执行阶段已结项 (${s4})，收敛完成 (耗时: ${Date.now() - startedAt}ms)`);
-        return { settled: true, waitedMs: Date.now() - startedAt, reason: `S4-${s4}` };
       }
 
       // 兜底：长时间毫无进展就放弃等待，如实标记未收敛，交给评分器按现状打分。
@@ -166,27 +158,19 @@ function listRuns(aegisRoot) {
   }
 }
 
-/** 从 runDir 里把 store 状态读回来（WAL 只读直连 graph.db，兼容老目录 state.json） */
+/** 从 runDir 里把 store 状态读回来（WAL 只读直连 graph.db） */
 export function loadStoreState(runDir) {
   if (!runDir) return null;
   const dbPath = path.join(runDir, 'graph.db');
-  if (fs.existsSync(dbPath)) {
-    let db = null;
-    try {
-      db = new AegisGraphDB(dbPath, { runDir, readonly: true });
-      return db.exportSnapshot();
-    } catch {
-      // 回落尝试老目录 state.json
-    } finally {
-      db?.close?.();
-    }
-  }
-  const p = path.join(runDir, 'state.json');
-  if (!fs.existsSync(p)) return null;
+  if (!fs.existsSync(dbPath)) return null;
+  let db = null;
   try {
-    return JSON.parse(fs.readFileSync(p, 'utf8'));
+    db = new AegisGraphDB(dbPath, { runDir, readonly: true });
+    return db.exportSnapshot();
   } catch {
     return null;
+  } finally {
+    db?.close?.();
   }
 }
 

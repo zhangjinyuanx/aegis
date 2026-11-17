@@ -87,18 +87,11 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         throw new Error('AEGIS_PLAN_EMPTY: tasksJson 不能为空，必须按目标自主拆解出真实任务拓扑');
       }
 
-      const changed = (store.state.scope.rawInput || '') !== goalSummary;
       store.setScope({
         rawInput: goalSummary,
         targetUrl: targetUrl || '',
         authorized: true,
       });
-
-      if (store.state.status === 'COMPLETED') {
-        store.setStatus('RUNNING');
-      }
-      store.setStepStatus('S1', 'DONE');
-      if (changed) store.addStepItem('S1', { text: `已解析自然语言目标: "${goalSummary}"${targetUrl ? ` (目标: ${targetUrl})` : ''}`, status: 'DONE' });
 
       const touchedIds = new Set();
       const results = [];
@@ -124,14 +117,6 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         results.push({ id: taskObj.id, title: taskObj.title, status: taskObj.status, updated: Boolean(existing) });
       }
       store.setStatus('RUNNING');
-
-      store.setStepStatus('S2', 'DONE');
-      if (results.length > 0) {
-        store.addStepItem('S2', { text: `AI 已自主编排 ${results.length} 个任务 (${results.map((r) => r.id).join(' -> ')})`, status: 'DONE' });
-      }
-      store.setStepStatus('S3', 'DONE');
-      store.addStepItem('S3', { text: `依赖审查完成：就绪任务 [${results.filter((r) => r.status === 'READY').map((r) => r.id).join(', ')}]`, status: 'DONE' });
-      store.setStepStatus('S4', 'RUNNING');
 
       // 依赖解算交给 SQLite
       store.graphDB?._resolveDependencies?.();
@@ -242,8 +227,6 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
       const task = store.getTask(taskId);
       if (!task) return { ok: false, reason: `未找到任务 ${taskId}` };
 
-      store.setStepStatus('S5', 'RUNNING');
-
       // 1. 实质性活动校验 (Activity Check)：检查该任务是否有执行过工具命令
       const producedIds = task.outputEvidenceIds || [];
       if (producedIds.length === 0) {
@@ -253,18 +236,18 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
       // 2. 确定工兵认领的核心证据 (优先工兵传参，兜底取本任务最新产生的证据)
       const validClaimId = (evidenceId && producedIds.includes(evidenceId)) ? evidenceId : producedIds[producedIds.length - 1];
 
-      // 将工兵认领的证据、说明与停机类型回写任务内存态与 SQLite 图数据库
-      const stopProgress = status === 'INTERRUPTED'
-        ? `工兵已中断封存 [${validClaimId}]: ${summary.slice(0, 60)}`
-        : `工兵已停机交付 [${validClaimId}]: ${summary.slice(0, 60)}`;
-
-      store.updateTask(taskId, {
+      // 3. 先执行单一准出验收门禁，通过依赖检查与实证校验后再原子落盘 claimedEvidenceId / 终态
+      const acc = verifyAcceptance(store, taskId, {
+        workerText: summary,
         claimedEvidenceId: validClaimId,
-        claimExplanation: summary,
-        progress: stopProgress,
+        stopReason: status,
       });
 
-      // 3. 沉淀已探明的端点资产 (Asset Endpoints)
+      if (!acc.ok && !acc.interrupted) {
+        return { ok: false, taskId, verdict: 'REJECT', reason: acc.reason };
+      }
+
+      // 4. 沉淀已探明的端点资产 (Asset Endpoints)
       if (db?.recordEndpoint) {
         const targetHost = task.targetAssetId || store.state.scope?.targetUrl || '127.0.0.1';
         for (const ep of discoveredEndpoints) {
@@ -283,24 +266,16 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         }
       }
 
-      const acc = verifyAcceptance(store, taskId, {
-        workerText: summary,
-        claimedEvidenceId: validClaimId,
-        stopReason: status,
-      });
-
-      if (!acc.ok && !acc.interrupted) {
-        return { ok: false, taskId, verdict: 'REJECT', reason: acc.reason };
+      if (summary) {
+        store.addObservation({
+          role: task.role || 'discovery-worker',
+          taskId,
+          text: summary,
+          evidenceIds: [validClaimId].filter(Boolean),
+        });
       }
 
-      store.addObservation({
-        role: task.role || 'discovery-worker',
-        taskId,
-        text: summary,
-        evidenceIds: [validClaimId].filter(Boolean),
-      });
-
-      // 4. 若确认出漏洞，结构化登记战果 (Finding，由 store.addFinding 单口落盘 graph.db + state)
+      // 5. 若确认出漏洞，结构化登记战果 (Finding，由 store.addFinding 单口落盘 graph.db + state)
       if (args.findingTitle) {
         const title = String(args.findingTitle);
         const sev = String(args.severity || 'HIGH').toUpperCase();
@@ -319,11 +294,12 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         });
       }
 
-      if (args.hypothesis) {
+      const hypothesisText = String(args.hypothesis || '').trim();
+      if (hypothesisText && hypothesisText !== summary) {
         store.addHypothesis({
           role: task.role || 'discovery-worker',
           taskId,
-          text: String(args.hypothesis),
+          text: hypothesisText,
           confidence: '高',
           evidenceIds: [validClaimId].filter(Boolean),
         });

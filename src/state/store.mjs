@@ -1,9 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { AegisGraphDB, STEP_PHASES, defaultMetrics, defaultSteps } from './db.mjs';
-
-export { STEP_PHASES };
+import { AegisGraphDB, defaultMetrics } from './db.mjs';
 
 /**
  * 已定稿：VERIFIED 与 UNVERIFIED 均为不可变历史终态，禁止原地重跑或迟到回写拨回运行态。
@@ -49,7 +47,6 @@ export class AegisStateStore extends EventEmitter {
 
     this.dbPath = path.join(this.runDir, 'graph.db');
     this.graphDB = new AegisGraphDB(this.dbPath, { runDir: this.runDir });
-    this._itemSeq = 0;
     this._cachedSnapshot = null;
     this._legacyState = null;
 
@@ -57,7 +54,6 @@ export class AegisStateStore extends EventEmitter {
       runId: this.runId,
       startedAt: now.toISOString(),
       metrics: defaultMetrics(),
-      steps: defaultSteps(),
     });
 
     if (!skipInitialSave) {
@@ -80,7 +76,6 @@ export class AegisStateStore extends EventEmitter {
         store.evidenceDir = path.join(resolved, 'evidence');
         store.dbPath = dbPath;
         store.graphDB = db;
-        store._itemSeq = 0;
         store._cachedSnapshot = null;
         store._legacyState = null;
         return store;
@@ -118,10 +113,8 @@ export class AegisStateStore extends EventEmitter {
     return `${mins}:${secs}`;
   }
 
-  setStatus(status, bannerAlert = undefined) {
-    const patch = { status };
-    if (bannerAlert !== undefined) patch.bannerAlert = bannerAlert;
-    this.graphDB.patchRun(this.runId, patch);
+  setStatus(status) {
+    this.graphDB.patchRun(this.runId, { status });
     this._touch();
     if (status === 'COMPLETED') {
       this.emit('completed', this.state);
@@ -156,11 +149,6 @@ export class AegisStateStore extends EventEmitter {
       };
       fs.appendFileSync(transcriptPath, JSON.stringify(payload) + '\n', 'utf8');
     } catch {}
-  }
-
-  setBannerAlert(alert) {
-    this.graphDB.patchRun(this.runId, { bannerAlert: alert });
-    this._touch();
   }
 
   setScope(scope) {
@@ -206,53 +194,6 @@ export class AegisStateStore extends EventEmitter {
   setReportMarkdown(reportMarkdown) {
     this.graphDB.patchRun(this.runId, { reportMarkdown });
     this._touch();
-  }
-
-  setStepStatus(stepId, status) {
-    const steps = structuredClone(this.state.steps || defaultSteps());
-    const step = steps.find((s) => s.id === stepId);
-    if (!step) return;
-    step.status = status;
-    this.graphDB.patchRun(this.runId, { steps });
-    this._touch();
-  }
-
-  addStepItem(stepId, { text, status = 'DONE', evidenceId = null, detail = null, collapsible = false, expanded = false } = {}) {
-    const steps = structuredClone(this.state.steps || defaultSteps());
-    const step = steps.find((s) => s.id === stepId);
-    if (!step) return null;
-    if (step.status === 'PENDING') {
-      step.status = 'RUNNING';
-    }
-    const item = {
-      id: `ITEM-${++this._itemSeq}`,
-      stepId,
-      text,
-      status,
-      evidenceId,
-      detail,
-      collapsible: Boolean(collapsible || detail || evidenceId),
-      expanded: Boolean(expanded),
-      timestamp: new Date().toISOString(),
-    };
-    step.items.push(item);
-    this.graphDB.patchRun(this.runId, { steps });
-    this._touch();
-    return item;
-  }
-
-  updateStepItem(itemId, patch) {
-    const steps = structuredClone(this.state.steps || defaultSteps());
-    for (const step of steps) {
-      const item = step.items.find((i) => i.id === itemId);
-      if (item) {
-        Object.assign(item, patch);
-        this.graphDB.patchRun(this.runId, { steps });
-        this._touch();
-        return item;
-      }
-    }
-    return null;
   }
 
   upsertTask(taskDef) {
@@ -357,13 +298,7 @@ export class AegisStateStore extends EventEmitter {
     return hyp;
   }
 
-  updateHypothesis(hypId, patch) {
-    const hyp = this.graphDB.updateHypothesis(hypId, patch);
-    if (hyp) this._touch();
-    return hyp;
-  }
-
-  addFinding({ id = null, role = 'aegis-verifier', taskId, assetId = null, title, severity = 'HIGH', text, evidenceIds = [], verifierEvidenceId = null, reproductionCommand = '' }) {
+  addFinding({ id = null, role = 'worker', taskId, assetId = null, title, severity = 'HIGH', text, evidenceIds = [], verifierEvidenceId = null, reproductionCommand = '' }) {
     const validIds = evidenceIds.filter((eid) => Boolean(this.getEvidence(eid)));
     const task = this.getTask(taskId);
     const taskDone = task && SEALED_TASK_STATUS.includes(task.status);
@@ -403,17 +338,10 @@ export class AegisStateStore extends EventEmitter {
 
   addReview({ stage = 'ACCEPTANCE', taskId = null, targetRef = '', verdict = 'PASS', reason = '', evidenceIds = [], content = '' }) {
     const task = taskId ? this.getTask(taskId) : null;
-    const resolvedContent = content || `${stage === 'ADMISSION' ? '核对授权范围与任务依赖' : stage === 'FINAL' ? '核对最终报告与证据引用' : '核对任务结果、原始证据与独立复核'}：${task?.title || targetRef || taskId || '未指定对象'}。关联证据：${evidenceIds.join('、') || '无'}。`;
+    const resolvedContent = content || `${stage === 'FINAL' ? '核对最终报告与证据引用' : '核对任务结果与原始磁盘证据'}：${task?.title || targetRef || taskId || '未指定对象'}。关联证据：${evidenceIds.join('、') || '无'}。`;
     const review = this.graphDB.addReview({ stage, taskId, targetRef, verdict, reason, evidenceIds, content: resolvedContent });
     this._touch();
     return review;
-  }
-
-  recordIntervention({ action, targetTaskId = null, message = '' }) {
-    this.graphDB.incrementMetric(this.runId, 'humanInterventions', 1);
-    const entry = this.graphDB.recordIntervention({ action, targetTaskId, message });
-    this._touch();
-    return entry;
   }
 
   readEvidenceContent(evidenceId) {

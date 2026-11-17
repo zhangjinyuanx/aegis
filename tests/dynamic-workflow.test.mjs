@@ -131,9 +131,9 @@ test('Dynamic Workflow: Mock lab execution with SQLite dual-graph and blackboard
   const mockCtx = createMockHarnessContext();
   const actions = createRuntimeActions(mockCtx, runtime, { AEGIS_ROOT: tmpRoot });
 
-  // 无任务图时拒绝启动：调度器不自行编造任务拓扑
-  const premature = await actions.startWorkflow();
-  assert.equal(premature.ok, false, '双图为空时必须拒绝启动演练');
+  // 无任务图时拒绝派发或收口：调度器不自行编造任务拓扑
+  assert.equal(actions.settleRunIfComplete(store, { finalize: true }), false, '双图为空时不得误标收口');
+  await assert.rejects(() => actions.dispatchTaskWave('T1'), /不存在于双图中/);
 
   // 由 Lead 侧规划写入 SQLite 双图 (唯一真相源)
   store.upsertTask({ id: 'T1', title: '探测目标开放服务与首页响应', role: 'discovery-worker', dependsOn: [] });
@@ -141,15 +141,11 @@ test('Dynamic Workflow: Mock lab execution with SQLite dual-graph and blackboard
   store.upsertTask({ id: 'T3', title: '独立复核上游证据', role: 'verifier', dependsOn: ['T1', 'T2'] });
   store.graphDB._resolveDependencies();
 
-  const res = await actions.startWorkflow();
-  assert.equal(res.ok, true);
-
-  // 等待异步图调度流水线执行完毕
-  let rounds = 0;
-  while (store.state.status === 'RUNNING' && rounds < 50) {
-    await new Promise((r) => setTimeout(r, 50));
-    rounds++;
-  }
+  // 第 1 波：并发执行就绪节点 T1、T2；第 2 波：依赖满足后派发 T3，最终收口
+  await Promise.all([actions.dispatchTaskWave('T1'), actions.dispatchTaskWave('T2')]);
+  assert.equal(store.getTask('T3').status, 'READY', '上游全部 VERIFIED 后下游必须自动解锁为 READY');
+  await actions.dispatchTaskWave('T3');
+  assert.equal(actions.settleRunIfComplete(store, { finalize: true }), true);
 
   assert.equal(store.state.status, 'COMPLETED', `工作流应当完整推进到 COMPLETED, 实际 ${store.state.status} / ${store.state.statusDetail || ''}`);
 
@@ -172,7 +168,7 @@ test('Dynamic Workflow: Mock lab execution with SQLite dual-graph and blackboard
   assert.ok(fs.existsSync(reportPath), '必须生成 report.md');
 });
 
-test('Dynamic Workflow: startWorkflow is graph-authoritative and never fabricates a task topology', async (t) => {
+test('Dynamic Workflow: dispatchTaskWave is graph-authoritative and never fabricates a task topology', async (t) => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-workflow-graph-first-'));
   t.after(() => {
     try {
@@ -184,32 +180,31 @@ test('Dynamic Workflow: startWorkflow is graph-authoritative and never fabricate
   const runtime = { store, rootDir: tmpRoot, acceptedTaskIds: new Set(), assistantReplies: new Map(), toolHandlers: {} };
   const actions = createRuntimeActions(createMockHarnessContext(), runtime, { AEGIS_ROOT: tmpRoot });
 
-  // 目标直接记录自然语言输入，但图中无任务 -> 拒绝启动且不得创建任何任务节点
+  // 图中无任务 -> 拒绝派发且不得创建任何任务节点
   const customGoal = '对 http://192.168.98.130 开展全端口扫描与漏洞识别';
-  const res = await actions.startWorkflow(customGoal);
-  assert.equal(res.ok, false, '双图为空时必须拒绝启动');
+  store.setScope({ rawInput: customGoal, targetUrl: customGoal, authorized: true });
+  await assert.rejects(() => actions.dispatchTaskWave('T1'), /不存在于双图中/);
   assert.equal(store.state.tasks.length, 0, '调度器严禁自行编造任务拓扑');
   assert.equal(store.state.scope.targetUrl, customGoal, '演练意图应直接完整记录为用户输入');
 
-  // 由 Lead 规划后才可运行
+  // 由 Lead 规划后才可运行；无实证退出落入 UNVERIFIED，不得解锁 T2 或凭空补出 T3
   store.upsertTask({ id: 'T1', title: '全端口与服务指纹探测', role: 'discovery-worker', dependsOn: [] });
   store.upsertTask({ id: 'T2', title: '针对已发现服务开展漏洞攻坚', role: 'aegis-pentest', dependsOn: ['T1'] });
   store.graphDB._resolveDependencies();
-  const ok = await actions.startWorkflow(customGoal);
-  assert.equal(ok.ok, true, '图为唯一真相源，有任务后应当允许启动');
 
-  const t1 = store.getTask('T1');
+  const t1Before = store.getTask('T1');
   const t2 = store.getTask('T2');
-  assert.equal(t1.role, 'discovery-worker');
-  assert.deepEqual(t1.dependsOn, []);
+  assert.equal(t1Before.role, 'discovery-worker');
+  assert.deepEqual(t1Before.dependsOn, []);
   assert.equal(t2.role, 'aegis-pentest');
   assert.deepEqual(t2.dependsOn, ['T1']);
   assert.equal(store.getTask('T3'), null, '严禁自动补出未被规划的任务');
 
-  // 等待异步调度结束后再销毁临时目录，避免残留写入
-  for (let i = 0; i < 50 && store.state.status === 'RUNNING'; i++) {
-    await new Promise((r) => setTimeout(r, 20));
-  }
+  const wave1 = await actions.dispatchTaskWave('T1');
+  assert.equal(wave1.accepted, false);
+  assert.equal(store.getTask('T1').status, 'UNVERIFIED');
+  assert.equal(store.getTask('T2').status, 'WAITING_DEPS');
+  assert.equal(store.getTask('T3'), null, '调度过程不得自行扩展未规划节点');
 });
 
 test('Dynamic Workflow: Worker timeout/wrapup triggers settleWrapUpPrompt and projects blackboard.md', async (t) => {
@@ -299,15 +294,8 @@ test('Dynamic Workflow: Worker timeout/wrapup triggers settleWrapUpPrompt and pr
   store.upsertTask({ id: 'T1', title: '探测目标首页 HTTP 响应', role: 'discovery-worker', dependsOn: [] });
   store.graphDB._resolveDependencies();
 
-  const res = await actions.startWorkflow();
-  assert.equal(res.ok, true);
-
-  // 等待调度循环闭环
-  let attempts = 0;
-  while (store.state.status !== 'COMPLETED' && attempts < 50) {
-    await new Promise((r) => setTimeout(r, 20));
-    attempts++;
-  }
+  await actions.dispatchTaskWave('T1');
+  assert.equal(actions.settleRunIfComplete(store, { finalize: true }), true);
 
   assert.equal(store.state.status, 'COMPLETED', `实际状态 ${store.state.status}`);
   // 确认收尾提示词至少被调用注入过
@@ -386,14 +374,8 @@ test('Dynamic Workflow: Preemptive interrupt unblocks stuck worker and awaits ae
   store.upsertTask({ id: 'T1', title: '执行耗时探测并自报战果', role: 'discovery-worker', dependsOn: [] });
   store.graphDB._resolveDependencies();
 
-  const res = await actions.startWorkflow();
-  assert.equal(res.ok, true);
-
-  let attempts = 0;
-  while (store.state.status !== 'COMPLETED' && attempts < 50) {
-    await new Promise((r) => setTimeout(r, 15));
-    attempts++;
-  }
+  await actions.dispatchTaskWave('T1');
+  assert.equal(actions.settleRunIfComplete(store, { finalize: true }), true);
 
   assert.equal(store.state.status, 'COMPLETED');
   assert.equal(interruptCalledWith, 'worker-t1', '必须在超时后立即对工兵发起抢占式打断');

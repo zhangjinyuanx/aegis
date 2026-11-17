@@ -308,7 +308,7 @@ function installSessionTelemetry(ctx, runtime) {
 
   // 当主控 (Root Lead) 完成最后一轮汇总进入 idle 且无在跑工兵时，正式把 Run 收口为 COMPLETED 并刷新 report.md
   ctx.on('agent/status', ({ agent, status }) => {
-    if (status !== 'idle' || runtime.workflowRunning) return;
+    if (status !== 'idle') return;
     if (agent?.session?.header?.parentSession) return;
     if ((runtime.activeDispatches?.size || 0) > 0) return;
     const store = runtime.getRunStore(agent) || runtime.store;

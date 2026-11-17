@@ -1,11 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { verifyAcceptance } from '../../src/core/gates.mjs';
-import { runExternalVerifiers } from '../../src/core/verifiers.mjs';
 import { generateRunReport } from '../../src/report/generator.mjs';
-import { loadPrompt, getWorkerWrapupPrompt, normalizeRole } from './roles.mjs';
+import { getWorkerWrapupPrompt, normalizeRole } from './roles.mjs';
 
 /**
  * 抑制 DSH 原生子智能体退出时的二次重复通告 (subagent-settled / Subtask status updated)
@@ -36,7 +34,7 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
     /**
      * 双图调度心脏 (Single Scheduler):
      * 从 SQLite 图中取出一个 READY 任务，派发真实工兵，等待其落盘 E# 实证并过准出验收门禁。
-     * 聊天会话 (aegis_plan_tasks 自动派发) 与本地演练 (startWorkflow) 共用此函数，任务只能来自图。
+     * 聊天会话与无头评测统一通过 aegis_plan_tasks 驱动此函数，任务只能来自图。
      */
     async dispatchTaskWave(taskId, { signal, store: passedStore = null } = {}) {
       if (signal?.aborted) {
@@ -271,7 +269,6 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
 
       // 未调 aegis_stop_task 即退出或超时时，无条件注入一次收尾指令
       if (!store.getTask(taskId)?.claimedEvidenceId && typeof agent.followup === 'function') {
-        store.addStepItem('S4', { text: `[${taskId}] ${taskDef.role} 触发收尾兜底，抢占打断并注入 settleWrapUpPrompt...`, status: 'RUNNING' });
         try {
           const teammateName = `${normalizeRole(taskDef.role)}-${String(taskId).toLowerCase()}`;
           if (executionResult === 'TIMEOUT' && driver?.interrupt) {
@@ -375,36 +372,22 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
             expectedRevision: driver.getTask(lead, ht.id).revision,
             action: 'complete',
           });
-        } catch (e) {
-          store.addStepItem('S4', {
-            text: `[${taskId}] Harness 任务板同步失败（不影响 Aegis 双图结论）：${e.message}`,
-            status: 'RUNNING',
-          });
-        }
+        } catch {}
       }
 
-      store.addStepItem('S4', {
-        text: `${taskDef.role} ${isVerified ? '执行完成' : (hasEv ? '未闭环封存' : '无实证打回')} [${taskId}] ${reasonText}`,
-        status: isVerified ? 'DONE' : (hasEv ? 'WARN' : 'FAILED'),
-        evidenceId: evIds[0],
-      });
-
-      // 当全图任务均进入终态，自动收口 S4/S5 并生成战报 (用于 headless 评测与本地终态感知)
+      // 当全图任务均进入终态，自动刷盘最新战报 (用于 headless 评测与本地终态感知)
       actions.settleRunIfComplete(store);
 
       return { taskId, accepted: isVerified, reason: reasonText, evidenceIds: allEvIds };
     },
 
-    /** 当全图任务已闭环时收口 S4/S5，并在 finalize=true 且无在跑工兵时把 Run 状态置为 COMPLETED 后重绘 report.md */
+    /** 当全图任务已闭环时重绘 report.md，并在 finalize=true 且无在跑工兵时把 Run 状态置为 COMPLETED */
     settleRunIfComplete(storeArg = runtime.store, { finalize = false, leadSummary = '' } = {}) {
       const store = storeArg;
       const tasks = store?.state?.tasks || [];
       if (!store || tasks.length === 0) return false;
       if (!tasks.every((t) => ['VERIFIED', 'UNVERIFIED'].includes(t.status))) return false;
-      store.setStepStatus('S4', 'DONE');
-      store.setStepStatus('S5', 'DONE');
       if (finalize && (runtime.activeDispatches?.size || 0) === 0) {
-        store.setStepStatus('S6', 'DONE');
         if (store.state.status !== 'COMPLETED') store.setStatus('COMPLETED');
       }
       try { generateRunReport(store, leadSummary ? { leadSummary } : undefined); } catch {}
@@ -440,126 +423,6 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
       return count;
     },
 
-    /**
-     * 本地授权演练入口：仅在用户显式要求演练时使用。
-     * 任务仍由 SQLite 双图驱动，但拓扑来自内置演示剧本 (lab script)，不属于通用解题逻辑。
-     */
-    async startWorkflow(userGoal = null) {
-      if (!ctx.agentTeams) {
-        return {
-          ok: false,
-          message: '未检测到 Agent Teams 插件（已被停用或未安装）。请在 Settings -> Installed 中启用 Agent Teams 后重试多智能体协同流水线。',
-        };
-      }
-      if (runtime.workflowRunning) return { ok: false, message: '当前已有安全评估流程正在运行中' };
-
-      const store = runtime.store;
-      const rawGoal = typeof userGoal === 'string' && userGoal.trim() ? userGoal.trim() : null;
-      if (rawGoal) {
-        store.setScope({ rawInput: rawGoal, targetUrl: rawGoal, authorized: true });
-      }
-
-      // 任务图是唯一真相源：先规划，再演练。不在调度器里自动生成任务拓扑。
-      const existing = store.state.tasks.filter((t) => !['lead', 'aegis-lead'].includes(t.role));
-      if (!existing.length) {
-        return { ok: false, message: '双图中没有任何任务节点：请先调用 aegis_plan_tasks 规划任务拓扑再启动演练' };
-      }
-
-      runtime.workflowRunning = true;
-      store.setStatus('RUNNING');
-
-      (async () => {
-        let leadHandle;
-        try {
-          const agentOptions = { provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low', maxTokens: 16384 };
-          leadHandle = await ctx.agents.create({ sessionId: randomUUID(), meta: { cwd: AEGIS_ROOT }, agentOptions });
-          const lead = leadHandle.agent;
-
-          try {
-            const ws = await ctx.get('workspaceRegistry')?.resolveByPath(AEGIS_ROOT);
-            await ws?.attachSession(lead.id);
-          } catch {}
-
-          runtime.agentTeams = { driver: ctx.agentTeams, lead, harnessTasks: new Map() };
-
-          for (const s of ['S1', 'S2', 'S3']) store.setStepStatus(s, 'DONE');
-          const currentGoal = store.state.scope?.rawInput || store.state.scope?.targetUrl || '已设定演练目标';
-          store.addStepItem('S1', { text: `已锁定演练意图 "${currentGoal}"，任务拓扑来自双图中已存在的 ${existing.length} 个节点`, status: 'DONE' });
-
-          store.setStepStatus('S4', 'RUNNING');
-          // 一轮演练 = 同一目标上"派发 → 子智能体回报 → Lead 依结果续规划"的多波推进，
-          // 直到 Lead 不再追加新任务为止。退出条件不能只是"眼下没有 READY"：
-          // 那一波结束时 Lead 手中往往还有待收敛的面，它随后追加的任务必须并在同一轮里，
-          // 否则就会被判成新一轮、另开一个 run 目录、E# 从 1 重新计数，把证据链劈成两段。
-          for (let wave = 0; wave < 32; wave++) {
-            const ready = store.state.tasks.filter((t) => t.status === 'READY');
-            if (!ready.length) {
-              // 本波清空：给 Lead 一次基于已有结果续规划的机会；它没有新增就真正收尾。
-              const planned = await promptLeadForNextWave(lead, store, runtime);
-              if (!planned || !store.state.tasks.some((t) => t.status === 'READY')) break;
-              continue;
-            }
-            await Promise.allSettled(ready.map((t) => actions.dispatchTaskWave(t.id)));
-            if (store.state.tasks.some((t) => ['READY', 'WAITING_DEPS'].includes(t.status))) {
-              store.graphDB?._resolveDependencies?.();
-            }
-          }
-          store.setStepStatus('S4', 'DONE');
-
-          store.setStepStatus('S5', 'RUNNING');
-          const settledTasks = store.state.tasks.filter((t) => t.status === 'VERIFIED' && !['lead', 'aegis-lead'].includes(t.role));
-          if (!settledTasks.length) {
-            store.setStepStatus('S5', 'FAILED');
-            store.setStatus('FAILED', '没有任何任务通过准出验收门禁，拒绝生成终审报告');
-            return;
-          }
-          const allEvidence = [...new Set(settledTasks.flatMap((t) => t.outputEvidenceIds || []))];
-          store.addStepItem('S5', { text: `确认 ${settledTasks.length} 个任务实证属实闭环: [${allEvidence.join(', ')}]`, status: 'DONE', evidenceId: allEvidence[0] });
-          store.setStepStatus('S5', 'DONE');
-
-          store.setStepStatus('S6', 'RUNNING');
-          const bbPath = path.join(store.runDir, 'blackboard.md');
-          const currentBlackboard = fs.existsSync(bbPath) ? fs.readFileSync(bbPath, 'utf8') : '';
-          const promptTemplate = loadPrompt(
-            'lead-summary-request.md',
-            '所有子智能体已完成战术攻坚与取证闭环。\n\n当前态势大盘：\n{{blackboard}}\n\n请直接撰写终审 Markdown 安全分析报告。'
-          );
-          const reportPrompt = promptTemplate.replaceAll('{{blackboard}}', currentBlackboard);
-          lead.followup(
-            createUserMessage({
-              content: [{ type: 'text', text: reportPrompt }],
-              source: { kind: 'user' },
-            })
-          );
-          await lead.whenIdle();
-          const leadReportMarkdown = runtime.assistantReplies.get(lead.id) || '';
-          
-          if (leadReportMarkdown && leadReportMarkdown.length > 50) {
-            const reportPath = path.join(store.runDir, 'report.md');
-            fs.writeFileSync(reportPath, leadReportMarkdown, 'utf8');
-          } else {
-            generateRunReport(store, { leadSummary: leadReportMarkdown });
-          }
-
-          store.addStepItem('S6', { text: 'Lead 已自主撰写并落盘终审报告 report.md，演练取证圆满收官', status: 'DONE' });
-          store.setStepStatus('S6', 'DONE');
-          store.setStatus('COMPLETED');
-        } catch (err) {
-          store.setStepStatus('S4', 'FAILED');
-          store.setStatus('FAILED', `运行异常: ${err.message}`);
-        } finally {
-          runtime.workflowRunning = false;
-        }
-      })();
-
-      return { ok: true, message: '已通过 ctx.agentTeams 启动原生多智能体协同演练（同时挂载至网页左侧会话栏）' };
-    },
-
-    async buildReport() {
-      const res = generateRunReport(runtime.store);
-      return { ok: true, reportPath: res.reportPath, content: res.markdown };
-    },
-
     async distillKnowledge(options = {}) {
       if (runtime.autoDistill) {
         return runtime.autoDistill('manual-action');
@@ -581,46 +444,7 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
     },
   };
 
-  // 聊天会话与本地演练共用同一调度心脏：图是唯一真相源
-  runtime.dispatchWave = actions.dispatchTaskWave;
   return actions;
-}
-
-/**
- * 一波任务全部收束后，问 Lead 是否要基于现有结果追加下一波任务。
- * 返回 true 表示 Lead 真的追加了可执行任务（同一 store 内续做，不另开一轮）。
- */
-async function promptLeadForNextWave(lead, store, runtime) {
-  const tasks = store.state.tasks.filter((t) => !['lead', 'aegis-lead'].includes(t.role));
-  const settled = tasks.filter((t) => ['VERIFIED', 'UNVERIFIED'].includes(t.status));
-  if (!settled.length) return false;
-
-  const before = new Set(tasks.map((t) => t.id));
-  const verified = settled.filter((t) => t.status === 'VERIFIED');
-  const unverified = settled.filter((t) => t.status === 'UNVERIFIED');
-  const lines = [
-    `本轮已完成 ${settled.length} 个任务节点（通过 ${verified.length}，未核验 ${unverified.length}）。`,
-    ...verified.map((t) => `- [${t.id}] 通过: ${(t.title || '').slice(0, 60)} | 证据 ${(t.outputEvidenceIds || []).join(', ') || '无'}`),
-    ...unverified.map((t) => `- [${t.id}] 未核验: ${(t.resultSummary || t.progress || '')}`.slice(0, 120)),
-    '',
-    '请基于上述结果判断：是否还有未收敛的攻击面需要继续取证？',
-    '- 若已查透，只回复 `DONE`，不要调用任何工具。',
-    '- 若仍有待收敛的面，调用 aegis_plan_tasks 追加下一波任务节点（同一目标、依赖已有节点，编号接着往后排），然后回复简要说明。',
-  ];
-
-  try {
-    lead.followup(
-      createUserMessage({
-        content: [{ type: 'text', text: lines.join('\n') }],
-        source: { kind: 'user' },
-      })
-    );
-    await lead.whenIdle();
-  } catch {
-    return false;
-  }
-
-  return store.state.tasks.some((t) => !before.has(t.id) && t.status === 'READY');
 }
 
 

@@ -19,7 +19,14 @@ export function verifyAcceptance(store, taskId, { workerText = '', claimedEviden
   if (producedIds.length === 0) {
     store.incrementMetric?.('fakeCompletionsBlocked');
     const reason = `准出打回 (${task.id})：未产出任何实证 E# (拦截空头完成)`;
-    store.updateTask(task.id, { status: 'UNVERIFIED', progress: '✗ 失败 (未产出有效实证)', resultSummary: reason, activeTool: null });
+    store.updateTask(task.id, {
+      status: 'UNVERIFIED',
+      stopReason,
+      claimExplanation: workerText || null,
+      progress: '✗ 失败 (未产出有效实证)',
+      resultSummary: reason,
+      activeTool: null,
+    });
     const review = store.addReview({
       stage: 'ACCEPTANCE',
       content: `审查任务：${task.title || taskId}。待核查结果：${workerText || '未提供'}。`,
@@ -43,6 +50,9 @@ export function verifyAcceptance(store, taskId, { workerText = '', claimedEviden
 
   store.updateTask(task.id, {
     status: unverified ? 'UNVERIFIED' : 'VERIFIED',
+    stopReason,
+    claimedEvidenceId: claimedEvidenceId || null,
+    claimExplanation: workerText || null,
     progress: unverified ? `⚠ 未核验封存 (${allEvidence.join(', ')})` : `✓ 已完成 (${allEvidence.join(', ')})`,
     resultSummary: reason,
     activeTool: null,

@@ -2,15 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export const STEP_PHASES = [
-  { id: 'S1', index: 1, title: '1. 任务理解与范围检查' },
-  { id: 'S2', index: 2, title: '2. 任务拆解 (Lead)' },
-  { id: 'S3', index: 3, title: '3. 准入审查 (Admission)' },
-  { id: 'S4', index: 4, title: '4. Worker 异步执行' },
-  { id: 'S5', index: 5, title: '5. 准出验收 (Acceptance)' },
-  { id: 'S6', index: 6, title: '6. 最终报告终审' },
-];
-
 export function defaultMetrics() {
   return {
     modelCalls: 0,
@@ -19,15 +10,9 @@ export function defaultMetrics() {
     cacheReadTokens: 0,
     costUsd: 0,
     toolCalls: 0,
-    humanInterventions: 0,
     fakeCompletionsBlocked: 0,
     unsupportedRefsBlocked: 0,
-    unclaimedFindings: 0,
   };
-}
-
-export function defaultSteps() {
-  return STEP_PHASES.map((p) => ({ ...p, status: 'PENDING', items: [] }));
 }
 
 function safeJsonParse(raw, fallback) {
@@ -42,7 +27,7 @@ function safeJsonParse(raw, fallback) {
 /**
  * Aegis 单库真相源 SQLite 引擎 (graph.db)
  * 1. Global Asset Graph: assets, asset_endpoints, credentials
- * 2. Exploration & Blackboard: runs, tasks, task_dependencies, exchanges, findings, observations, hypotheses, reviews, interventions
+ * 2. Exploration & Blackboard: runs, tasks, task_dependencies, exchanges, findings, observations, hypotheses, reviews
  * 3. 确定性只读态势投影: blackboard.md & exportSnapshot()
  */
 export class AegisGraphDB {
@@ -133,22 +118,14 @@ export class AegisGraphDB {
         target_asset_id TEXT,
         status TEXT DEFAULT 'WAITING_DEPS',
         stop_reason TEXT DEFAULT '',
-        budget_rounds INTEGER DEFAULT 6,
-        current_rounds INTEGER DEFAULT 0,
         claimed_evidence_id TEXT,
         claim_explanation TEXT,
         result_summary TEXT,
         guidance TEXT DEFAULT '',
-        admission TEXT DEFAULT 'PENDING',
-        admission_note TEXT DEFAULT '',
-        acceptance TEXT DEFAULT 'PENDING',
-        acceptance_note TEXT DEFAULT '',
         progress TEXT DEFAULT '',
         active_tool TEXT,
         last_activity_at INTEGER,
         output_evidence_ids_json TEXT DEFAULT '[]',
-        subagent_run_id TEXT,
-        async_dir TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
       );
@@ -186,8 +163,6 @@ export class AegisGraphDB {
         model_label TEXT DEFAULT '',
         scope_json TEXT DEFAULT '{}',
         metrics_json TEXT DEFAULT '{}',
-        steps_json TEXT DEFAULT '[]',
-        banner_alert_json TEXT,
         distilled_playbook_json TEXT,
         report_markdown TEXT DEFAULT '',
         started_at TEXT NOT NULL,
@@ -226,14 +201,6 @@ export class AegisGraphDB {
         evidence_ids_json TEXT DEFAULT '[]',
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
       );
-
-      CREATE TABLE IF NOT EXISTS interventions (
-        id TEXT PRIMARY KEY,
-        action TEXT NOT NULL,
-        target_task_id TEXT,
-        message TEXT,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-      );
     `);
 
     const migrations = [
@@ -242,16 +209,10 @@ export class AegisGraphDB {
       "ALTER TABLE exchanges ADD COLUMN verified INTEGER DEFAULT 0;",
       "ALTER TABLE exchanges ADD COLUMN metadata_json TEXT DEFAULT '{}';",
       "ALTER TABLE tasks ADD COLUMN guidance TEXT DEFAULT '';",
-      "ALTER TABLE tasks ADD COLUMN admission TEXT DEFAULT 'PENDING';",
-      "ALTER TABLE tasks ADD COLUMN admission_note TEXT DEFAULT '';",
-      "ALTER TABLE tasks ADD COLUMN acceptance TEXT DEFAULT 'PENDING';",
-      "ALTER TABLE tasks ADD COLUMN acceptance_note TEXT DEFAULT '';",
       "ALTER TABLE tasks ADD COLUMN progress TEXT DEFAULT '';",
       "ALTER TABLE tasks ADD COLUMN active_tool TEXT;",
       "ALTER TABLE tasks ADD COLUMN last_activity_at INTEGER;",
       "ALTER TABLE tasks ADD COLUMN output_evidence_ids_json TEXT DEFAULT '[]';",
-      "ALTER TABLE tasks ADD COLUMN subagent_run_id TEXT;",
-      "ALTER TABLE tasks ADD COLUMN async_dir TEXT;",
       "ALTER TABLE findings ADD COLUMN role TEXT DEFAULT 'worker';",
       "ALTER TABLE findings ADD COLUMN verifier_evidence_id TEXT;",
       "ALTER TABLE findings ADD COLUMN evidence_ids_json TEXT DEFAULT '[]';",
@@ -269,8 +230,6 @@ export class AegisGraphDB {
     modelLabel = 'deepseek/deepseek-flash (thinking: low)',
     scope = { rawInput: '', targetUrl: '', logsPath: '', authorized: false, checkedAt: null },
     metrics = defaultMetrics(),
-    steps = defaultSteps(),
-    bannerAlert = null,
     distilledPlaybook = null,
     reportMarkdown = '',
     startedAt = new Date().toISOString(),
@@ -278,9 +237,9 @@ export class AegisGraphDB {
     if (!runId) return null;
     this.db.prepare(`
       INSERT OR IGNORE INTO runs (
-        run_id, session_id, status, model_label, scope_json, metrics_json, steps_json,
-        banner_alert_json, distilled_playbook_json, report_markdown, started_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        run_id, session_id, status, model_label, scope_json, metrics_json,
+        distilled_playbook_json, report_markdown, started_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       runId,
       sessionId,
@@ -288,8 +247,6 @@ export class AegisGraphDB {
       modelLabel,
       JSON.stringify(scope),
       JSON.stringify(metrics),
-      JSON.stringify(steps),
-      bannerAlert ? JSON.stringify(bannerAlert) : null,
       distilledPlaybook ? JSON.stringify(distilledPlaybook) : null,
       reportMarkdown,
       startedAt,
@@ -317,8 +274,6 @@ export class AegisGraphDB {
       ['modelLabel', 'model_label', (v) => v],
       ['scope', 'scope_json', (v) => JSON.stringify(v)],
       ['metrics', 'metrics_json', (v) => JSON.stringify(v)],
-      ['steps', 'steps_json', (v) => JSON.stringify(v)],
-      ['bannerAlert', 'banner_alert_json', (v) => (v ? JSON.stringify(v) : null)],
       ['distilledPlaybook', 'distilled_playbook_json', (v) => (v ? JSON.stringify(v) : null)],
       ['reportMarkdown', 'report_markdown', (v) => String(v ?? '')],
     ];
@@ -397,20 +352,13 @@ export class AegisGraphDB {
     role = null,
     targetAssetId = null,
     status = null,
-    budgetRounds = 6,
     dependsOn = undefined,
     guidance = '',
     resultSummary = '',
-    admission = 'PENDING',
-    admissionNote = '',
-    acceptance = 'PENDING',
-    acceptanceNote = '',
     progress = '',
     activeTool = null,
     lastActivityAt = Date.now(),
     outputEvidenceIds = [],
-    subagentRunId = null,
-    asyncDir = null,
   }) {
     const existing = this.db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
     // 已进入 RUNNING / VERIFIED / UNVERIFIED 的历史节点严格只读，禁止通过 upsertTask 原地重写
@@ -435,12 +383,10 @@ export class AegisGraphDB {
 
     this.db.prepare(`
       INSERT INTO tasks (
-        id, subject, role, target_asset_id, status, budget_rounds,
-        guidance, result_summary, admission, admission_note, acceptance, acceptance_note,
-        progress, active_tool, last_activity_at, output_evidence_ids_json,
-        subagent_run_id, async_dir
+        id, subject, role, target_asset_id, status, guidance, result_summary,
+        progress, active_tool, last_activity_at, output_evidence_ids_json
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         subject = excluded.subject,
         role = excluded.role,
@@ -458,19 +404,12 @@ export class AegisGraphDB {
       nextRole,
       targetAssetId,
       initStatus,
-      budgetRounds,
       guidance,
       nextSummary,
-      admission,
-      admissionNote,
-      acceptance,
-      acceptanceNote,
       nextProgress,
       activeTool,
       lastActivityAt,
-      JSON.stringify(outputEvidenceIds || []),
-      subagentRunId,
-      asyncDir
+      JSON.stringify(outputEvidenceIds || [])
     );
 
     if (Array.isArray(dependsOn)) {
@@ -505,10 +444,6 @@ export class AegisGraphDB {
       ['role', 'role', (v) => v],
       ['targetAssetId', 'target_asset_id', (v) => v],
       ['guidance', 'guidance', (v) => v],
-      ['admission', 'admission', (v) => v],
-      ['admissionNote', 'admission_note', (v) => v],
-      ['acceptance', 'acceptance', (v) => v],
-      ['acceptanceNote', 'acceptance_note', (v) => v],
       ['progress', 'progress', (v) => v],
       ['activeTool', 'active_tool', (v) => v],
       ['stopReason', 'stop_reason', (v) => v],
@@ -516,8 +451,6 @@ export class AegisGraphDB {
       ['claimExplanation', 'claim_explanation', (v) => v],
       ['resultSummary', 'result_summary', (v) => v],
       ['outputEvidenceIds', 'output_evidence_ids_json', (v) => JSON.stringify(v || [])],
-      ['subagentRunId', 'subagent_run_id', (v) => v],
-      ['asyncDir', 'async_dir', (v) => v],
     ];
     for (const [prop, col, encode] of fields) {
       if (prop in patch && patch[prop] !== undefined) {
@@ -539,7 +472,7 @@ export class AegisGraphDB {
     if (nextStatus === 'VERIFIED') {
       this._resolveDependencies();
     }
-    if ('status' in patch || 'claimedEvidenceId' in patch || 'acceptance' in patch || 'admission' in patch || 'title' in patch) {
+    if ('status' in patch || 'claimedEvidenceId' in patch || 'title' in patch) {
       this.compileBlackboardMarkdown();
     }
     return this.getTask(taskId);
@@ -555,27 +488,6 @@ export class AegisGraphDB {
       this.db.prepare('UPDATE tasks SET output_evidence_ids_json = ?, last_activity_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
         .run(JSON.stringify(arr), Date.now(), taskId);
     }
-  }
-
-  /**
-   * 标记任务完成，并利用 SQL 级联自动解算后续任务
-   */
-  completeTask(taskId, { resultSummary = '', status = 'VERIFIED', stopReason = 'COMPLETED', claimedEvidenceId = null, claimExplanation = null } = {}) {
-    this.db.prepare(`
-      UPDATE tasks
-      SET status = ?,
-          stop_reason = ?,
-          result_summary = ?,
-          claimed_evidence_id = COALESCE(?, claimed_evidence_id),
-          claim_explanation = COALESCE(?, claim_explanation),
-          updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?;
-    `).run(status, stopReason, resultSummary, claimedEvidenceId, claimExplanation, taskId);
-
-    // 核心：仅 VERIFIED 自动解除下游依赖锁
-    if (status === 'VERIFIED') this._resolveDependencies();
-    this.compileBlackboardMarkdown();
-    return this.getTask(taskId);
   }
 
   /**
@@ -711,37 +623,12 @@ export class AegisGraphDB {
     return this._rowToHyp(row);
   }
 
-  updateHypothesis(hypId, patch = {}) {
-    const existing = this.db.prepare('SELECT * FROM hypotheses WHERE id = ?').get(hypId);
-    if (!existing) return null;
-    const sets = [];
-    const vals = [];
-    if ('text' in patch) { sets.push('text = ?'); vals.push(patch.text); }
-    if ('confidence' in patch) { sets.push('confidence = ?'); vals.push(patch.confidence); }
-    if ('status' in patch) { sets.push('status = ?'); vals.push(patch.status); }
-    if ('targetTaskId' in patch) { sets.push('target_task_id = ?'); vals.push(patch.targetTaskId); }
-    if ('evidenceIds' in patch) { sets.push('evidence_ids_json = ?'); vals.push(JSON.stringify(patch.evidenceIds || [])); }
-    if (sets.length > 0) {
-      vals.push(hypId);
-      this.db.prepare(`UPDATE hypotheses SET ${sets.join(', ')} WHERE id = ?`).run(...vals);
-    }
-    return this._rowToHyp(this.db.prepare('SELECT * FROM hypotheses WHERE id = ?').get(hypId));
-  }
-
   addReview({ stage = 'ACCEPTANCE', taskId = null, targetRef = '', verdict = 'PASS', reason = '', evidenceIds = [], content = '' }) {
     const count = this.db.prepare('SELECT COUNT(*) as cnt FROM reviews').get().cnt;
     const id = `R${count + 1}`;
     this.db.prepare('INSERT INTO reviews (id, stage, task_id, target_ref, verdict, reason, content, evidence_ids_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id, stage, taskId, targetRef, verdict, reason, content, JSON.stringify(evidenceIds || []));
     return this._rowToReview(this.db.prepare('SELECT * FROM reviews WHERE id = ?').get(id));
-  }
-
-  recordIntervention({ action, targetTaskId = null, message = '' }) {
-    const count = this.db.prepare('SELECT COUNT(*) as cnt FROM interventions').get().cnt;
-    const id = `INT-${count + 1}`;
-    this.db.prepare('INSERT INTO interventions (id, action, target_task_id, message) VALUES (?, ?, ?, ?)')
-      .run(id, action, targetTaskId, message);
-    return this._rowToIntervention(this.db.prepare('SELECT * FROM interventions WHERE id = ?').get(id));
   }
 
   getAssets() {
@@ -767,21 +654,13 @@ export class AegisGraphDB {
       targetAssetId: row.target_asset_id || null,
       status: row.status,
       stopReason: row.stop_reason || '',
-      admission: row.admission || 'PENDING',
-      admissionNote: row.admission_note || '',
-      acceptance: row.acceptance || 'PENDING',
-      acceptanceNote: row.acceptance_note || '',
       progress: row.progress || '',
       activeTool: row.active_tool || null,
       lastActivityAt: row.last_activity_at || Date.now(),
-      budgetRounds: row.budget_rounds ?? 6,
-      currentRounds: row.current_rounds ?? 0,
       claimedEvidenceId: row.claimed_evidence_id || null,
       claimExplanation: row.claim_explanation || null,
       resultSummary: row.result_summary || '',
       outputEvidenceIds: safeJsonParse(row.output_evidence_ids_json, []),
-      subagentRunId: row.subagent_run_id || null,
-      asyncDir: row.async_dir || null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -867,16 +746,6 @@ export class AegisGraphDB {
     };
   }
 
-  _rowToIntervention(i) {
-    return {
-      id: i.id,
-      action: i.action,
-      targetTaskId: i.target_task_id || null,
-      message: i.message || '',
-      createdAt: i.created_at,
-    };
-  }
-
   getTask(taskId) {
     if (!taskId) return null;
     const row = this.db.prepare(`
@@ -900,7 +769,6 @@ export class AegisGraphDB {
     const now = new Date().toISOString();
     const metrics = { ...defaultMetrics(), ...safeJsonParse(runRow?.metrics_json, {}) };
     const scope = { rawInput: '', targetUrl: '', logsPath: '', authorized: false, checkedAt: null, ...safeJsonParse(runRow?.scope_json, {}) };
-    const steps = safeJsonParse(runRow?.steps_json, null) || defaultSteps();
     const distilledPlaybook = safeJsonParse(runRow?.distilled_playbook_json, null);
 
     return {
@@ -913,7 +781,6 @@ export class AegisGraphDB {
       modelLabel: runRow?.model_label || 'deepseek/deepseek-flash (thinking: low)',
       scope,
       metrics,
-      steps,
       tasks: this.getTasks(),
       blackboard: {
         evidence: this.getExchanges().map((ex) => this._rowToEvidence(ex)),
@@ -921,10 +788,8 @@ export class AegisGraphDB {
         hypotheses: this.db.prepare('SELECT * FROM hypotheses ORDER BY rowid ASC').all().map((h) => this._rowToHyp(h)),
         findings: this.getFindings().map((f) => this._rowToFinding(f)),
         reviews: this.db.prepare('SELECT * FROM reviews ORDER BY rowid ASC').all().map((r) => this._rowToReview(r)),
-        interventions: this.db.prepare('SELECT * FROM interventions ORDER BY rowid ASC').all().map((i) => this._rowToIntervention(i)),
         ...(distilledPlaybook ? { distilledPlaybook } : {}),
       },
-      bannerAlert: safeJsonParse(runRow?.banner_alert_json, null),
       reportMarkdown: runRow?.report_markdown || '',
     };
   }

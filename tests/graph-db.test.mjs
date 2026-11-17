@@ -46,14 +46,14 @@ test('Aegis Graph DB: Dual-Graph schema, SQL dependency resolution, and blackboa
   assert.equal(tasksBefore.find((t) => t.id === 'T3').status, 'WAITING_DEPS');
 
   // Complete T1 -> T2 should automatically unlock to READY, T3 remains WAITING_DEPS
-  graphDB.completeTask('T1', { resultSummary: 'Found MySQL credentials in config.php' });
+  graphDB.updateTask('T1', { status: 'VERIFIED', stopReason: 'COMPLETED', resultSummary: 'Found MySQL credentials in config.php' });
   const tasksAfterT1 = graphDB.getTasks();
   assert.equal(tasksAfterT1.find((t) => t.id === 'T1').status, 'VERIFIED');
   assert.equal(tasksAfterT1.find((t) => t.id === 'T2').status, 'READY');
   assert.equal(tasksAfterT1.find((t) => t.id === 'T3').status, 'WAITING_DEPS');
 
   // Complete T2 -> T3 should unlock to READY
-  graphDB.completeTask('T2', { resultSummary: 'MySQL login successful' });
+  graphDB.updateTask('T2', { status: 'VERIFIED', stopReason: 'COMPLETED', resultSummary: 'MySQL login successful' });
   const tasksAfterT2 = graphDB.getTasks();
   assert.equal(tasksAfterT2.find((t) => t.id === 'T2').status, 'VERIFIED');
   assert.equal(tasksAfterT2.find((t) => t.id === 'T3').status, 'READY');
@@ -181,7 +181,9 @@ test('Aegis Graph DB: asset_endpoints, exchanges, and claimedEvidenceId integrat
 
   // 3. Upsert Task, Finding & Complete with Claimed Evidence
   graphDB.upsertTask({ id: 'T1', subject: 'API Enumeration', role: 'worker', targetAssetId: '192.168.1.100:8080' });
-  graphDB.completeTask('T1', {
+  graphDB.updateTask('T1', {
+    status: 'VERIFIED',
+    stopReason: 'COMPLETED',
     resultSummary: '成功获取未授权用户清单',
     claimedEvidenceId: 'E1',
     claimExplanation: '返回了完整的用户 JSON 对象及密码 Hash',

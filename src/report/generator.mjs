@@ -7,7 +7,7 @@ import path from 'node:path';
  */
 export function generateRunReport(store, { leadSummary = '' } = {}) {
   const { state } = store;
-  const { findings, observations, hypotheses, reviews, evidence, interventions } = state.blackboard;
+  const { findings, observations, hypotheses, reviews, evidence } = state.blackboard;
   const m = state.metrics;
 
   const lines = [];
@@ -18,7 +18,7 @@ export function generateRunReport(store, { leadSummary = '' } = {}) {
   lines.push(`- **模型配置**: \`${state.modelLabel}\``);
   lines.push(`- **授权目标**: \`${state.scope.targetUrl || '未指定'}\` | **日志路径**: \`${state.scope.logsPath || '未指定'}\``);
   lines.push(`- **累计耗时**: \`${store.formatElapsed()}\` (${store.getElapsedSeconds()}s)`);
-  lines.push(`- **模型与工具统计**: 模型调用 ${m.modelCalls} 次 (In: ${m.tokensIn} / Out: ${m.tokensOut} / Cache: ${m.cacheReadTokens}, 约 $${m.costUsd.toFixed(4)}) | 工具取证 ${m.toolCalls} 次 | 人工介入 ${m.humanInterventions} 次`);
+  lines.push(`- **模型与工具统计**: 模型调用 ${m.modelCalls} 次 (In: ${m.tokensIn} / Out: ${m.tokensOut} / Cache: ${m.cacheReadTokens}, 约 $${m.costUsd.toFixed(4)}) | 工具取证 ${m.toolCalls} 次`);
   lines.push('');
 
   if (leadSummary && leadSummary.trim()) {
@@ -28,10 +28,10 @@ export function generateRunReport(store, { leadSummary = '' } = {}) {
     lines.push('');
   }
 
-  lines.push('## 一、已证实的漏洞结论 (Confirmed Findings — 已通过 Verifier 独立复核)');
+  lines.push('## 一、已证实的漏洞结论 (Confirmed Findings — 已绑定磁盘实证原件)');
   lines.push('');
   if (findings.length === 0) {
-    lines.push('- *(暂无已通过双重证据复核的漏洞结论)*');
+    lines.push('- *(暂无已绑定磁盘实证的漏洞结论)*');
   } else {
     for (const f of findings) {
       lines.push(`### [${f.id}] [${f.severity}] ${f.title}`);
@@ -77,17 +77,14 @@ export function generateRunReport(store, { leadSummary = '' } = {}) {
   const rejectedReviews = reviews.filter(r => r.verdict === 'REJECT' || r.verdict === 'WARN');
   const incompleteTasks = state.tasks.filter(t => t.status !== 'VERIFIED');
 
-  if (rejectedReviews.length === 0 && incompleteTasks.length === 0 && interventions.length === 0) {
-    lines.push('- 所有计划任务均已通过准入与准出审查，无异常拦截。');
+  if (rejectedReviews.length === 0 && incompleteTasks.length === 0) {
+    lines.push('- 所有计划任务均已通过准出验收，无异常拦截。');
   } else {
     for (const r of rejectedReviews) {
       lines.push(`- **[${r.id}] [${r.stage} ${r.verdict}]**: ${r.reason}`);
     }
     for (const t of incompleteTasks) {
       lines.push(`- **[任务未完成: ${t.id}] (${t.role})**: 当前状态 \`${t.status}\` — ${t.progress}`);
-    }
-    for (const intv of interventions) {
-      lines.push(`- **[人工介入: ${intv.action}]**${intv.targetTaskId ? ` (\`${intv.targetTaskId}\`)` : ''}: ${intv.message || '执行控制指令'}`);
     }
   }
   lines.push('');
@@ -109,7 +106,7 @@ export function generateRunReport(store, { leadSummary = '' } = {}) {
   const reportPath = path.join(store.runDir, 'report.md');
   fs.writeFileSync(reportPath, markdown, 'utf8');
 
-  // 提取已通过门禁与 Verifier 复核的结构化漏洞实证列表（供自主学习插件等外部组件直接消费）
+  // 提取已绑定磁盘实证的结构化漏洞列表（供自主学习插件等外部组件直接消费）
   const verifiedFindings = findings.filter(f => f.verifierEvidenceId || (f.evidenceIds && f.evidenceIds.length > 0));
   const confirmedFindings = verifiedFindings.map(f => {
     const boundEvList = (f.evidenceIds || []).map(eid => store.getEvidence?.(eid) || evidence.find(e => e.id === eid)).filter(Boolean);
@@ -126,12 +123,12 @@ export function generateRunReport(store, { leadSummary = '' } = {}) {
       }
     }
     if (commands.length === 0) {
-      commands.push('# 经 Verifier 独立复核的取证文件');
+      commands.push('# 已绑定磁盘实证原件');
     }
 
     const oracle = [];
     if (verifierEv) {
-      oracle.push(`独立核验原件 [${verifierEv.id}]: ${verifierEv.summary || 'Verifier 验证重放成立'}`);
+      oracle.push(`关联实证原件 [${verifierEv.id}]: ${verifierEv.summary || '磁盘实证原件已核验'}`);
     }
     if (f.text && (f.text.includes('返回') || f.text.includes('证实') || f.text.includes('证明'))) {
       const sentences = f.text.split(/[。；\n]/).filter(s => /返回|证实|证明|高亮|存在|命中/.test(s));
@@ -182,8 +179,6 @@ export function generateRunReport(store, { leadSummary = '' } = {}) {
       role: t.role,
       dependsOn: t.dependsOn,
       status: t.status,
-      admission: t.admission,
-      acceptance: t.acceptance,
       outputEvidenceIds: t.outputEvidenceIds,
     })),
     counts: {
@@ -192,7 +187,6 @@ export function generateRunReport(store, { leadSummary = '' } = {}) {
       hypotheses: hypotheses.length,
       findings: findings.length,
       reviews: reviews.length,
-      interventions: interventions.length,
     },
     files: {
       reportMd: path.relative(store.rootDir, reportPath),

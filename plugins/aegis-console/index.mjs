@@ -31,7 +31,7 @@ function listRecentRuns(rootDir) {
   if (!fs.existsSync(runsDir)) return [];
   return fs
     .readdirSync(runsDir, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && (fs.existsSync(path.join(runsDir, d.name, 'graph.db')) || fs.existsSync(path.join(runsDir, d.name, 'state.json'))))
+    .filter((d) => d.isDirectory() && fs.existsSync(path.join(runsDir, d.name, 'graph.db')))
     .map((d) => d.name)
     .sort()
     .reverse()
@@ -53,10 +53,7 @@ export function apply(ctx) {
           const store = runtime.store;
           return sendJson(res, {
             ok: true,
-            workflowRunning: Boolean(runtime.workflowRunning),
             state: store ? store.state : null,
-            accessPolicy: runtime.accessPolicy || null,
-            accessAuditLog: runtime.accessAuditLog || [],
             recentRuns: runtime.rootDir ? listRecentRuns(runtime.rootDir) : [],
           });
         }
@@ -131,14 +128,6 @@ export function apply(ctx) {
             return sendJson(res, { ok: false, message: 'Aegis gates plugin not ready' }, 503);
           }
 
-          if (action === 'start_workflow') {
-            const result = await actions.startWorkflow(body.goal);
-            return sendJson(res, result);
-          }
-          if (action === 'build_report') {
-            const result = await actions.buildReport();
-            return sendJson(res, result);
-          }
           if (action === 'distill_knowledge') {
             const result = await actions.distillKnowledge(body);
             return sendJson(res, result);
@@ -149,25 +138,11 @@ export function apply(ctx) {
           }
           if (action === 'switch_run' && body.runId && runtime.rootDir) {
             const targetRunDir = path.join(runtime.rootDir, 'runs', String(body.runId));
-            if (fs.existsSync(path.join(targetRunDir, 'graph.db')) || fs.existsSync(path.join(targetRunDir, 'state.json'))) {
+            if (fs.existsSync(path.join(targetRunDir, 'graph.db'))) {
               runtime.store = AegisStateStore.loadFromRunDir(targetRunDir);
               return sendJson(res, { ok: true, message: `已切换至历史运行记录 ${body.runId}` });
             }
             return sendJson(res, { ok: false, message: `未找到运行记录 ${body.runId}` }, 404);
-          }
-          if (action === 'new_run' && runtime.rootDir) {
-            runtime.store = new AegisStateStore({
-              rootDir: runtime.rootDir,
-              modelName: 'deepseek-official/deepseek-flash (Harness)',
-            });
-            if (runtime.fixture) {
-              runtime.store.setScope({
-                targetUrl: runtime.fixture.targetUrl,
-                logsPath: runtime.fixture.logsPath,
-                authorized: true,
-              });
-            }
-            return sendJson(res, { ok: true, message: `已新建运行实例 ${runtime.store.runId}` });
           }
 
           return sendJson(res, { ok: false, message: `未知动作: ${action}` }, 400);
