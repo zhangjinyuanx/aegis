@@ -15,6 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { distillRunKnowledge, promotePlaybook, getKnowledgeCatalog } from '../../src/core/distill.mjs';
+import { SEALED_TASK_STATUS } from '../../src/state/db.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AEGIS_ROOT = path.resolve(__dirname, '../..');
@@ -46,7 +47,7 @@ export function apply(ctx) {
 
     const isCompleted =
       state.status === 'COMPLETED' ||
-      (state.tasks?.length > 0 && state.tasks.every((t) => t.status === 'VERIFIED'));
+      (state.tasks?.length > 0 && state.tasks.every((t) => SEALED_TASK_STATUS.includes(t.status)));
 
     if (!isCompleted) return null;
 

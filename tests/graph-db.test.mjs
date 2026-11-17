@@ -65,7 +65,7 @@ test('Aegis Graph DB: Dual-Graph schema, SQL dependency resolution, and blackboa
   assert.ok(bbContent.includes('战场全局态势看板'));
   assert.ok(bbContent.includes('192.168.98.130:80'));
   assert.ok(bbContent.includes('[CRED-1]'));
-  assert.ok(bbContent.includes('(db-worker) Lateral to MySQL'));
+  assert.ok(bbContent.includes('**[T2]** Lateral to MySQL'));
 
   graphDB.close();
 });
@@ -205,7 +205,8 @@ test('Aegis Graph DB: asset_endpoints, exchanges, and claimedEvidenceId integrat
   const bbPath = path.join(tmpRunDir, 'blackboard.md');
   const bb = fs.readFileSync(bbPath, 'utf8');
   assert.ok(bb.includes('/api/v1/users'));
-  assert.ok(bb.includes('实证认领: [E1]'));
+  assert.ok(bb.includes('实证: [E1] (返回了完整的用户 JSON 对象及密码 Hash) | summary: 成功获取未授权用户清单'));
+  assert.ok(!bb.includes('curl -s http://192.168.1.100:8080/api/v1/users'), '黑板任务行不得贴入原始命令行');
   assert.ok(bb.includes('(实证: `[E2]`)'), '黑板战果只需展示 E# 编号，由 aegis_read_evidence 查库');
   assert.ok(!bb.includes('## 5. 实证原件索引'), 'blackboard.md 不再生成冗余的第 5 节路径表');
   assert.ok(!bb.includes('runs/test/evidence/E2-bash.log'), 'blackboard.md 不得膨胀拼接磁盘路径');

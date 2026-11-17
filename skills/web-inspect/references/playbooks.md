@@ -133,6 +133,48 @@ echo -n "<ENCODED_HEX>" | xxd -r -p | base64 -d
 
 ---
 
+## 站点语义与非模板命名词根路径化 <a id="site-clues"></a>
+`[ExpeL Confidence: 3 | Hits: 1]`
+
+### 攻击面与指纹
+- 静态首页存在默认 `index.html` 遮蔽目录列表，常规全小写小字典未命中深层入口；
+- HTML `<title>`、注释、`alt`/提示文本、非模板静态文件名（如特定语义前缀或长提示名）包含开发者/业务特征词。
+
+### 探测与测试
+```bash
+# 提取词根后保留原大小写、去重并同时探测目录与文件形态（严禁无依据全部强转小写）
+for p in <TOKEN_ORIGINAL> <Token_Capitalized> <token_lower>; do
+  for suffix in "" "/"; do
+    code=$(curl -s -o /dev/null -w "%{http_code}" -m 5 "http://<TARGET_HOST>:<PORT>/${p}${suffix}")
+    [ "$code" != "404" ] && echo "$code /${p}${suffix}"
+  done
+done
+```
+
+### 验证判据
+- 发现返回 `200`/`301`/`302`/`401`/`403` 的非 404 路径（若返回 `301`，需跟进 `Location` 确认指向的子目录或新页面）。
+
+---
+
+## 嵌套静态目录索引递归探测 <a id="recursive-index"></a>
+`[ExpeL Confidence: 3 | Hits: 1]`
+
+### 攻击面与指纹
+- Web 目录返回简化 `Index of` 或逐级单个子目录链接，单层目录扫描难以穿透深层嵌套路径。
+
+### 探测与测试
+```bash
+# 同域受限深度递归抓站，拉取后直接筛出非目录页面叶子文件
+timeout 45 wget -r -np -nH -l 10 -q --timeout=5 --tries=1 -P /tmp/crawl_out "http://<TARGET_HOST>:<PORT>/<SUBDIR>/"
+find /tmp/crawl_out -type f ! -name "index.html*"
+```
+- 若站点存在重定向或过滤规则，改用 Python 标准库 `urllib.request` 对同源 `<a href>` 做 BFS 队列遍历，直到定位非目录叶子文件。
+
+### 验证判据
+- 发现深层子路径下的真实静态文件（配置、密钥哈希、备份归档等）。
+
+---
+
 ## 异常挂起响应与大文件取证拉取 <a id="file-retrieval"></a>
 `[ExpeL Confidence: 3 | Hits: 1]`
 

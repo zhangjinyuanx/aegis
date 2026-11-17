@@ -14,121 +14,47 @@ import test from 'node:test';
 const MEMBER_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 function makeStrictHarness() {
-  const tasks = new Map();
-  let seq = 0;
-  const calls = { createTask: [], updateTask: [], spawnTeammate: [] };
+  const calls = { spawnTeammate: [] };
 
   // 与真实 TeamRoster.membership 一致：caller 为空时直接崩，而不是静默放行。
   const assertMember = (lead, where) => {
-    if (lead === undefined || lead === null) {
+    if (lead === undefined || lead === null || !lead.id) {
       throw new TypeError(`Cannot read properties of undefined (reading 'id') [${where}]`);
     }
-    if (!lead.id) throw new TypeError(`Cannot read properties of undefined (reading 'id') [${where}]`);
   };
 
   const members = new Map();
 
   return {
-    tasks,
     calls,
     members,
     agentTeams: {
-      createTask: async (lead, { subject, description }) => {
-        assertMember(lead, 'createTask');
-        calls.createTask.push({ leadId: lead.id, subject });
-        const id = `ht-${++seq}`;
-        const task = { id, subject, description, revision: 1, ownerId: null, status: 'pending' };
-        tasks.set(id, task);
-        return task;
-      },
-      getTask: (lead, taskId) => {
-        assertMember(lead, 'getTask');
-        return tasks.get(taskId);
-      },
-      updateTask: async (lead, { taskId, expectedRevision, action }) => {
-        assertMember(lead, 'updateTask');
-        calls.updateTask.push({ action, taskId });
-        const task = tasks.get(taskId);
-        if (!task) throw new Error(`team task "${taskId}" not found`);
-        if (action === 'reassign') {
-          // 真实现：reassign 会 resolveActiveMember(owner)，成员不存在就抛。
-          throw new Error('active teammate "discovery-worker" not found');
-        }
-        if (action === 'claim') {
-          if (task.status !== 'pending') throw new Error(`team task "${task.id}" is not ready to claim`);
-          task.ownerId = lead.id;
-          task.status = 'in_progress';
-        } else if (action === 'complete') {
-          if (task.status !== 'in_progress') throw new Error('only an in-progress task can complete');
-          task.status = 'completed';
-        }
-        task.revision = (expectedRevision || task.revision) + 1;
-        return task;
-      },
       spawnTeammate: async (lead, { name }) => {
         assertMember(lead, 'spawnTeammate');
-        // 真实现 memberName()：名字必须 lower-kebab-case，且不能叫 lead。
         if (!MEMBER_NAME.test(name) || name === 'lead') {
           throw new Error('teammate name must be lower-kebab-case, at most 64 characters, and not "lead"');
         }
-        // 真实现 spawnAdmitted()：同一 Team 内名字不可复用。
         if ([...members.values()].some((m) => m.name === name)) {
           throw new Error(`teammate name "${name}" was already used in this Team`);
         }
         calls.spawnTeammate.push({ name });
         const id = `member-${name}-${members.size}`;
         members.set(id, { id, name });
-        // 真实现返回 { member: memberView(active) }，member 一定存在。
         return { member: { id, name } };
       },
     },
   };
 }
 
-test('dispatch 会先用真实 lead 建任务板，不再把 undefined 传给 createTask', async () => {
+test('dispatch 会先解析真实 lead，再调用 spawnTeammate 避免传入 undefined', async () => {
   const harness = makeStrictHarness();
-  const leads = [];
   const lead = { id: 'lead-1', session: { header: {} } };
-
-  // 直接验证 bug 根因：在对象字面量里读 runtime.agentTeams?.lead 会拿到 undefined。
-  // 修复后必须先解析 lead 再传给 createTask。
   const runtime = { agentTeams: undefined };
   const resolvedLead = runtime.leadAgent || lead;
   assert.equal(runtime.agentTeams?.lead, undefined, '赋值前 runtime.agentTeams 尚未存在');
-  const createdAt = await harness.agentTeams.createTask(resolvedLead, { subject: 'T1', description: 'x' });
-  assert.equal(createdAt.id, 'ht-1');
-  assert.deepEqual(harness.calls.createTask, [{ leadId: 'lead-1', subject: 'T1' }]);
-  leads.push(resolvedLead);
-});
-
-test('派发不做 reassign，避免在工兵 spawn 前解析不存在的成员', async () => {
-  const harness = makeStrictHarness();
-  const lead = { id: 'lead-1' };
-  const task = await harness.agentTeams.createTask(lead, { subject: 'T1', description: 'x' });
-
-  // 旧实现会在 spawn 之前 reassign，真家伙直接抛 active teammate not found。
-  await assert.rejects(
-    () => harness.agentTeams.updateTask(lead, { taskId: task.id, action: 'reassign', owner: 'discovery-worker' }),
-    /active teammate .* not found/,
-  );
-  assert.deepEqual(harness.calls.updateTask, [{ action: 'reassign', taskId: 'ht-1' }]);
-});
-
-test('任务板标记完成必须先 claim，否则 Harness 拒绝', async () => {
-  const harness = makeStrictHarness();
-  const lead = { id: 'lead-1' };
-  const task = await harness.agentTeams.createTask(lead, { subject: 'T1', description: 'x' });
-
-  // 未 claim 直接 complete -> 拒绝（这正是修复前的残留报错）。
-  await assert.rejects(
-    () => harness.agentTeams.updateTask(lead, { taskId: task.id, action: 'complete' }),
-    /only an in-progress task can complete/,
-  );
-
-  await harness.agentTeams.updateTask(lead, { taskId: task.id, action: 'claim' });
-  assert.equal(harness.tasks.get(task.id).status, 'in_progress');
-  await harness.agentTeams.updateTask(lead, { taskId: task.id, action: 'complete' });
-  assert.equal(harness.tasks.get(task.id).status, 'completed');
+  const spawned = await harness.agentTeams.spawnTeammate(resolvedLead, { name: 'worker-t1' });
+  assert.equal(spawned.member.id, 'member-worker-t1-0');
+  assert.deepEqual(harness.calls.spawnTeammate, [{ name: 'worker-t1' }]);
 });
 
 test('spawnTeammate 返回 { member: { id } }，workflow 读取 spawn.member.id 是合法的', async () => {
@@ -144,8 +70,6 @@ test('工兵名必须满足 lower-kebab-case：大写的任务号会被 Harness 
   const harness = makeStrictHarness();
   const lead = { id: 'lead-1' };
 
-  // 曾经的写法 `worker-${taskId}` 产生 `worker-T1`，真机报 TEAM_INVALID_MEMBER_NAME，
-  // 表现为工兵永远不出现、任务卡在 RUNNING。
   await assert.rejects(
     () => harness.agentTeams.spawnTeammate(lead, { name: 'discovery-worker-T1' }),
     /lower-kebab-case/,
@@ -159,7 +83,6 @@ test('同一 Team 内工兵名不可复用，否则第二个任务永远 spawn �
   const lead = { id: 'lead-1' };
 
   await harness.agentTeams.spawnTeammate(lead, { name: 'worker-t1' });
-  // 只用角色名时，T1/T2 都叫同一个名字，第二个必定撞名。
   await assert.rejects(
     () => harness.agentTeams.spawnTeammate(lead, { name: 'worker-t1' }),
     /already used in this Team/,
@@ -168,40 +91,126 @@ test('同一 Team 内工兵名不可复用，否则第二个任务永远 spawn �
   assert.equal(second.member.name, 'worker-t2');
 });
 
-test('normalizeRole 把带任务后缀的成员名还原成核心角色', async () => {
-  const { normalizeRole, ROLE_ALLOWED_TOOLS } = await import('../plugins/aegis-orchestrator/roles.mjs');
-  // 名字是 worker-t2、角色白名单按核心角色查，两者必须对得上，否则工兵拿不到任何工具。
+test('normalizeRole 与 ROLE_ALLOWED_TOOLS: Lead 拥有三权分立规划工具，工兵归一化为 worker', async () => {
+  const { normalizeRole, ROLE_ALLOWED_TOOLS, isAllowedScratchWritePath } = await import('../plugins/aegis-orchestrator/roles.mjs');
   assert.equal(normalizeRole('worker-t2'), 'worker');
-  // 复核已从角色体系移出：确定性复核内置在主流程，模型复核走 verifiers.mjs 插件插槽。
-  // 历史数据里残留的 verifier 角色名必须归一成 worker，否则会派发出无人认领的角色。
   assert.equal(normalizeRole('verifier-t6'), 'worker');
   assert.equal(normalizeRole('discovery-worker-t1'), 'worker');
   assert.ok(Array.isArray(ROLE_ALLOWED_TOOLS.worker));
   assert.ok(ROLE_ALLOWED_TOOLS.worker.includes('aegis_stop_task'), '工兵必须能中性停机与提交证据');
+  for (const name of ['job_output', 'job_list', 'job_kill', 'read_image', 'grep', 'glob', 'write', 'edit']) {
+    assert.ok(ROLE_ALLOWED_TOOLS.worker.includes(name), `Worker 白名单必须包含 ${name}`);
+  }
   assert.ok(ROLE_ALLOWED_TOOLS.lead.includes('skill'), 'Lead 必须能查阅技能规范');
+  for (const name of ['aegis_create_plan', 'aegis_update_plan', 'aegis_dispatch_plan', 'read_image', 'grep', 'glob']) {
+    assert.ok(ROLE_ALLOWED_TOOLS.lead.includes(name), `Lead 白名单必须包含 ${name}`);
+  }
+  assert.equal(ROLE_ALLOWED_TOOLS.lead.includes('write'), false, 'Lead 不得持有 write 越界改动文件');
+  assert.equal(ROLE_ALLOWED_TOOLS.lead.includes('aegis_plan_tasks'), false, '已拆分的旧四合一工具不得留在 Lead 白名单');
   assert.equal(ROLE_ALLOWED_TOOLS.verifier, ROLE_ALLOWED_TOOLS.worker, 'verifier 角色已移除，查询时回落到 worker 白名单');
+  assert.equal(isAllowedScratchWritePath('/tmp/aegis_poc.py', { aegisRoot: process.cwd() }), true);
+  assert.equal(isAllowedScratchWritePath('/var/tmp/dict.txt', { aegisRoot: process.cwd() }), true);
+  assert.equal(isAllowedScratchWritePath('runs/demo/graph.db', { aegisRoot: process.cwd() }), false);
+  assert.equal(isAllowedScratchWritePath('/home/jinyuan/aegis/plugins/x.js', { aegisRoot: process.cwd() }), false);
+  assert.equal(isAllowedScratchWritePath('/etc/passwd', { aegisRoot: process.cwd() }), false);
 });
 
-test('任务板按需单点创建，同一个任务多次派发/推进时绝对不会产生重复的 createTask', async () => {
-  const harness = makeStrictHarness();
-  const lead = { id: 'lead-1' };
-  const harnessTasks = new Map();
+test('TOOL_DEFINITIONS 通过 DSH defineTool 原生数组 Schema 编译并拦截非法入参', async () => {
+  const { defineTool } = await import('@deepseek-ai/dsh-tools');
+  const { TOOL_DEFINITIONS } = await import('../plugins/aegis-orchestrator/tools/definitions.mjs');
 
-  // 模拟按需派发工兵时的单点创建逻辑
-  const ensureHarnessTask = async (taskId, title) => {
-    let ht = harnessTasks.get(taskId);
-    if (!ht) {
-      ht = await harness.agentTeams.createTask(lead, { subject: `${taskId}: ${title}`, description: 'node' });
-      harnessTasks.set(taskId, ht);
-    }
-    return ht;
+  const compiled = new Map();
+  for (const [toolName, description, parameters] of TOOL_DEFINITIONS) {
+    const tool = defineTool({
+      name: toolName,
+      description,
+      parameters,
+      output: { schema: { type: 'json' }, render: (_a, v) => [{ type: 'text', text: JSON.stringify(v) }] },
+      execute: async (args) => args,
+    });
+    compiled.set(toolName, tool);
+  }
+
+  assert.equal(compiled.get('aegis_create_plan').parameters.properties.tasks.type, 'array');
+  assert.equal(compiled.get('aegis_dispatch_plan').parameters.properties.taskIds.type, 'array');
+  await assert.rejects(
+    () => compiled.get('aegis_create_plan').execute({ targetUrl: 'http://127.0.0.1:80', tasks: [{ id: 'T1' }] }, {}),
+    /invalid arguments|title/i,
+    '缺少必填 title 的 tasks 项必须在进 handler 前被 defineTool 拦截',
+  );
+  await assert.rejects(
+    () => compiled.get('aegis_create_plan').execute({ tasks: [{ id: 'T1', title: 'x' }] }, {}),
+    /invalid arguments|targetUrl/i,
+    'aegis_create_plan 缺少必填 targetUrl 必须在进 handler 前被 defineTool 拦截',
+  );
+  await assert.rejects(
+    () => compiled.get('aegis_dispatch_plan').execute({ taskIds: 'T1' }, {}),
+    /invalid arguments|array/i,
+    '非数组类型的 taskIds 必须在进 handler 前被 defineTool 拦截',
+  );
+});
+
+test('多会话共享 runtime 派发同名 T1 绝不串台复用旧 Lead Team，且建员失败立即显式退回 rejected', async (t) => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { AegisStateStore } = await import('../src/state/store.mjs');
+  const { createRuntimeActions } = await import('../plugins/aegis-orchestrator/workflow.mjs');
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-dispatch-isolate-'));
+  t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+  const rosters = new Map();
+  const agents = new Map();
+  const runtime = { leadBySession: new Map() };
+  const ctx = {
+    agents: { get: (id) => agents.get(id) },
+    agentTeams: {
+      spawnTeammate: async (lead, { name }) => {
+        if (!lead?.id) throw new Error('missing lead');
+        const set = rosters.get(lead.id) || new Set();
+        if (set.has(name)) throw new Error(`teammate name "${name}" was already used in this Team`);
+        set.add(name);
+        rosters.set(lead.id, set);
+        const childId = `${lead.id}-${name}`;
+        agents.set(childId, { id: childId, session: { id: `sess-${childId}` }, whenIdle: () => new Promise(() => {}) });
+        return { member: { id: childId, name } };
+      },
+    },
   };
 
-  await ensureHarnessTask('T1', '第一项测试');
-  await ensureHarnessTask('T1', '第一项测试重入');
-  await ensureHarnessTask('T2', '第二项测试');
-  await ensureHarnessTask('T1', '第一项测试再次重入');
+  const actions = createRuntimeActions(ctx, runtime, { AEGIS_ROOT: tmpRoot, TASK_SOFT_TIMEOUT_MS: 5000 });
+  const lead1 = { id: 'lead-s1', session: { id: 's1' } };
+  const lead2 = { id: 'lead-s2', session: { id: 's2' } };
+  runtime.leadBySession.set('s1', lead1);
+  runtime.leadBySession.set('s2', lead2);
 
-  assert.equal(harness.calls.createTask.length, 2, '尽管重入多次，T1 和 T2 必须各自仅触发 1 次 createTask');
-  assert.equal(harness.tasks.size, 2, '看板任务总数必须严格等于 2');
+  const store1 = new AegisStateStore({ rootDir: tmpRoot });
+  store1.setSessionId('s1');
+  store1.upsertTask({ id: 'T1', title: '端口探测', guidance: 'scan' });
+  const r1 = await actions.dispatchBatch(['T1'], { store: store1, lead: lead1 });
+  assert.equal(r1.dispatched.length, 1);
+  assert.equal(r1.dispatched[0].status, 'DISPATCHED_ASYNC');
+
+  // 同一进程新开第二会话派发同名 T1，必须落入 lead2 的独立 Team
+  const store2 = new AegisStateStore({ rootDir: tmpRoot });
+  store2.setSessionId('s2');
+  store2.upsertTask({ id: 'T1', title: '端口探测', guidance: 'scan' });
+  const r2 = await actions.dispatchBatch(['T1'], { store: store2, lead: lead2 });
+  assert.equal(r2.dispatched.length, 1);
+  assert.equal(r2.rejected.length, 0);
+  assert.ok(rosters.get('lead-s2')?.has('worker-t1'));
+
+  // 同一个 Team 若确实触发 spawn 失败，必须同步反映在 rejected 且任务保持 READY
+  const storeFail = new AegisStateStore({ rootDir: tmpRoot });
+  storeFail.upsertTask({ id: 'T1', title: '重名失败测试', guidance: 'scan' });
+  const rFail = await actions.dispatchBatch(['T1'], { store: storeFail, lead: lead1 });
+  assert.equal(rFail.dispatched.length, 0);
+  assert.equal(rFail.rejected.length, 1);
+  assert.equal(rFail.rejected[0].status, 'SPAWN_FAILED');
+  assert.match(rFail.rejected[0].reason, /already used in this Team/);
+  assert.equal(storeFail.getTask('T1').status, 'READY');
+
+  await actions.abortAllDispatches('TEST_END');
+  await actions.drainActiveDispatches();
 });

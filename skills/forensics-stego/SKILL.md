@@ -1,11 +1,16 @@
 ---
 name: forensics-stego
-description: 多媒体隐写分析、未知格式复合文件分离与虚拟磁盘加密卷（TrueCrypt/VeraCrypt/tcsteg/LUKS）取证。当遇到可疑文件、伪装媒体（MP4/PNG/JPG/WAV）、未引用高熵间隙或需要利用已知口令解密容器时调用。
+description: "隐写分析、加密容器挂载与离线 Hash 破解。触发：遇到 PNG/JPG/MP4/WAV 可疑文件、提取出 MD5/SHA1/SHA256 哈希串、发现高熵未引用间隙或取得容器口令（TrueCrypt/VeraCrypt/tcsteg/LUKS）。"
 ---
 
 # 隐写分析与加密容器取证规范 (Forensics & Stego)
 
 遵循渐进式暴露规范。主文档保持在 100 行内，具体工具命令与战术 SOP 查阅 [references/playbooks.md](./references/playbooks.md)。
+
+## 关键触发必做动作
+- **图干净即止损**：图片首轮完成区块 CRC、`IDAT` 长度校验、`binwalk`、`zsteg` 与 `zbarimg` 后若全部阴性，**立即判定无载荷退出**，严禁继续追加上百种滤镜/ASCII 像素统计；
+- **混合加密卷禁手动 `-o` 切块**：`tcsteg`/MP4 内嵌卷直接将**完整原文件**关联 `loop` 后交由 `cryptsetup --tcrypt-hidden` 处理；
+- **Hash 优先本地破解**：遇 MD5/SHA1/SHA256 哈希直接用 `john` 跑 `/usr/share/john/password.lst` 与 `/usr/share/wordlists/rockyou.txt`，禁访防爬站。
 
 ## 1. 作业流程 (4 步标准分析流水线)
 
@@ -39,6 +44,7 @@ flowchart TD
 | MP4/视频内嵌加密卷 | [references/playbooks.md#mp4-tcsteg](./references/playbooks.md#mp4-tcsteg) | tcsteg/TrueCrypt 隐藏卷特征与命令行挂载 |
 | 容器归档与自动分离 | [references/playbooks.md#carving](./references/playbooks.md#carving) | binwalk / foremost / 7z 免 root 提取 |
 | 经典图像与音频隐写 | [references/playbooks.md#classic-stego](./references/playbooks.md#classic-stego) | steghide / zsteg / 元数据编码多层解码 |
+| 离线 Hash 识别与破解 | [references/playbooks.md#hash-cracking](./references/playbooks.md#hash-cracking) | 本地 `john` + 字典快打 `Raw-MD5/SHA1/SHA256` |
 
 ## 3. 作业红线 (Anti-Rabbit-Hole Guardrails)
 - **严禁对空文件开展盲目分析**：取证解密前必须核对真实文件体积，若文件因下载挂起为 0 字节，严禁对其空转执行隐写、挂载或雕刻命令；

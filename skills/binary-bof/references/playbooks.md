@@ -19,12 +19,16 @@ file <BINARY_PATH>
 # 2. 检查编译缓解机制 (NX, PIE, Stack Canary, RELRO)
 pwn checksec <BINARY_PATH>
 
-# 3. 提取可见字符串与敏感特征 (密码、硬编码密钥、危险函数引用)
+# 3. 提取 ASCII 与 UTF-16 宽字符字符串（防漏加密/隐藏凭据与路径）
+strings -a -n 6 <BINARY_PATH> | head -n 80
+strings -el -n 6 <BINARY_PATH>            # UTF-16LE 小端宽字符（常见于隐藏口令/提示）
+strings -eb -n 6 <BINARY_PATH>            # UTF-16BE 大端宽字符
 strings -a <BINARY_PATH> | grep -E "strcpy|gets|sprintf|system|exec|sh|bash"
 
-# 4. 查看导入表与符号列表
+# 4. 查看导入表与免交互 radare2 全节区字符串审计
 objdump -t <BINARY_PATH> 2>/dev/null
 readelf -s <BINARY_PATH> 2>/dev/null
+timeout 30 r2 -q -c "aaa; izz" <BINARY_PATH> | head -n 120
 ```
 
 ---

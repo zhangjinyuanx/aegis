@@ -1,12 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { AegisGraphDB, defaultMetrics } from './db.mjs';
+import { AegisGraphDB, SEALED_TASK_STATUS, defaultMetrics } from './db.mjs';
 
-/**
- * 已定稿：VERIFIED 与 UNVERIFIED 均为不可变历史终态，禁止原地重跑或迟到回写拨回运行态。
- */
-export const SEALED_TASK_STATUS = ['VERIFIED', 'UNVERIFIED'];
+export { SEALED_TASK_STATUS };
 
 function extractHttpMeta(command = '', raw = '') {
   let method = null;

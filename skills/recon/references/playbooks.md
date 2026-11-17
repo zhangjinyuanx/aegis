@@ -27,7 +27,8 @@ nmap -sT -n -Pn -sV -p <PORTS> --host-timeout 120s --script-timeout 30s <TARGET_
 
 ### 注意事项与限制
 - 必须携带 `--host-timeout`，NSE 脚本必须携带 `--script-timeout 30s`，防止任务挂死；
-- 若 Top 1000 未发现有效业务，可使用限速全端口补充探测：`nmap -sT -n -Pn --open -p- --min-rate 1000 -T4 --host-timeout 180s <TARGET_IP>`。
+- 即使 Top 1000 已扫出常规 HTTP 端口，对多服务/CTF 主机仍应执行限速全端口补充探测，避免遗漏非标准端口上的 SSH、管理面板或私有 Web API：
+  `nmap -sT -n -Pn --open -p- --min-rate 1000 -T4 --host-timeout 180s <TARGET_IP>`。
 
 ---
 
@@ -66,15 +67,22 @@ nmap -n -Pn -sV --version-intensity 9 -p <PORT> <TARGET_IP>
 
 ### 探测与测试模式
 ```bash
-# 常见端点模糊探测，限制超时与速率
-ffuf -u "http://<TARGET_HOST>:<PORT>/FUZZ" -w /usr/share/wordlists/dirb/common.txt -mc 200,301,302,401,403 -timeout 5 -t 10
+# 常见端点模糊探测（非交互输出 + 低并发防压垮单线程服务；区分大小写场景改用 raft-small-words.txt）
+ffuf -noninteractive -u "http://<TARGET_HOST>:<PORT>/FUZZ" -w /usr/share/wordlists/dirb/common.txt -mc 200,301,302,401,403 -timeout 5 -t 10
+
+# 遇 HTTP 401/403 并取得凭据后，必须带认证重扫 robots.txt 与敏感路径
+AUTH_B64=$(printf '%s:%s' '<USER>' '<PASS>' | base64 -w0)
+curl -sS -u "<USER>:<PASS>" "http://<TARGET_HOST>:<PORT>/robots.txt"
+ffuf -noninteractive -u "http://<TARGET_HOST>:<PORT>/FUZZ" -H "Authorization: Basic $AUTH_B64" -w /usr/share/wordlists/dirb/common.txt -mc 200,301,302,403 -timeout 5 -t 10
 ```
 
 ### 验证判据
 - 发现返回 `200` 或 `301/302` 的有效子路径（如 `/admin`, `/api`, `/v/`）。
 
 ### 注意事项与限制
-- 严格限制并发数（`-t 10`），防止影响靶机正常运行。
+- `ffuf` 默认并发高达 `-t 40`，打单线程静态服务（如 `SimpleHTTP`）会严重排队阻塞，**必须显式限 `-t 10`**；若单字典扫描预计超过 2 分钟，直接给 `bash` 传够 `timeoutMs` 一次跑完，不要人为用过小的 `-maxtime` 腰斩扫描再从头重跑；
+- 常规字典不盲目挂多 `-e` 后缀放大 7 倍请求数；命中少即如实登记结项，严禁擅自改跑 8 万行大字典（`dirbuster`）；需要大小写覆盖时优先用 `/usr/share/seclists/Discovery/Web-Content/raft-small-words.txt`；
+- **默认首页陷阱**：目录存在 `index.html` 时，`GET /` 只返回网页源码而不展示目录列表，**绝不能因为根路径没看到 `Directory listing` 就误判根目录没有其他兄弟子目录**。
 
 ---
 

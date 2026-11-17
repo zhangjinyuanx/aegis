@@ -8,11 +8,8 @@ import { AegisStateStore } from '../src/state/store.mjs';
 
 function createMockHarnessContext() {
   const agents = new Map();
-  const tasks = new Map();
-  let taskSeq = 0;
 
   return {
-    tasks,
     agents: {
       create: async ({ sessionId }) => {
         const agent = {
@@ -26,22 +23,6 @@ function createMockHarnessContext() {
       get: (id) => agents.get(id) || { id, whenIdle: async () => {} },
     },
     agentTeams: {
-      createTask: async (lead, { subject, description, blockedBy = [] }) => {
-        const id = `ht-${++taskSeq}`;
-        const task = { id, subject, description, blockedBy, revision: 1, owner: null, status: 'pending' };
-        tasks.set(id, task);
-        return task;
-      },
-      getTask: (lead, taskId) => tasks.get(taskId),
-      updateTask: async (lead, { taskId, expectedRevision, action, owner }) => {
-        const task = tasks.get(taskId);
-        if (task) {
-          task.revision = (expectedRevision || task.revision) + 1;
-          if (action === 'reassign') task.owner = owner;
-          if (action === 'complete') task.status = 'completed';
-        }
-        return task;
-      },
       spawnTeammate: async (lead, { name, prompt }) => {
         const memberId = `member-${name}-${Date.now()}`;
         const agent = { id: memberId, whenIdle: async () => {} };
@@ -76,7 +57,6 @@ test('Dynamic Workflow: Mock lab execution with SQLite dual-graph and blackboard
   const runtime = {
     store,
     rootDir: tmpRoot,
-    acceptedTaskIds: new Set(),
     assistantReplies: new Map(),
     toolHandlers: {
       aegis_http_inspect: async ({ path, taskId }) => {
@@ -155,7 +135,6 @@ test('Dynamic Workflow: Mock lab execution with SQLite dual-graph and blackboard
   for (const t of tasksInDb) {
     assert.equal(t.status, 'VERIFIED', `任务 ${t.id} 应当最终闭环为 VERIFIED`);
   }
-  assert.equal(mockCtx.tasks.size, 3, 'Harness 任务板的任务数量必须精准与双图任务一致 (3 个)，按需挂载不得重复创建');
 
   // 验证 blackboard.md 和 graph.db 实体
   const bbPath = path.join(store.runDir, 'blackboard.md');
@@ -177,7 +156,7 @@ test('Dynamic Workflow: dispatchTaskWave is graph-authoritative and never fabric
   });
 
   const store = new AegisStateStore({ rootDir: tmpRoot });
-  const runtime = { store, rootDir: tmpRoot, acceptedTaskIds: new Set(), assistantReplies: new Map(), toolHandlers: {} };
+  const runtime = { store, rootDir: tmpRoot, assistantReplies: new Map(), toolHandlers: {} };
   const actions = createRuntimeActions(createMockHarnessContext(), runtime, { AEGIS_ROOT: tmpRoot });
 
   // 图中无任务 -> 拒绝派发且不得创建任何任务节点
@@ -247,7 +226,6 @@ test('Dynamic Workflow: Worker timeout/wrapup triggers settleWrapUpPrompt and pr
   const runtime = {
     store,
     rootDir: tmpRoot,
-    acceptedTaskIds: new Set(),
     assistantReplies: new Map(),
     toolHandlers: {
       aegis_http_inspect: async ({ path: p, taskId }) => {
@@ -360,7 +338,6 @@ test('Dynamic Workflow: Preemptive interrupt unblocks stuck worker and awaits ae
   const runtime = {
     store,
     rootDir: tmpRoot,
-    acceptedTaskIds: new Set(),
     assistantReplies: new Map(),
     toolHandlers: {},
   };

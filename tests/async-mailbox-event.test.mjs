@@ -78,7 +78,6 @@ test('Async Mailbox Event: 异步派发、工兵信箱汇报与级联中断生�
     store,
     getRunStore: () => store,
     leadAgent,
-    acceptedTaskIds: new Set(),
     assistantReplies: new Map(),
     toolHandlers: {},
   };
@@ -93,21 +92,27 @@ test('Async Mailbox Event: 异步派发、工兵信箱汇报与级联中断生�
   Object.assign(runtime.toolHandlers, handlers);
   runtime.actions = actions;
 
-  // 1. 异步发令：aegis_plan_tasks 规划并自动派发 T1（无阻塞，立即返回 DISPATCHED_ASYNC）
-  const plan = await handlers.aegis_plan_tasks({
+  // 1. 建图不发车 -> 显式调用 aegis_dispatch_plan 异步派发 T1（立即返回 DISPATCHED_ASYNC）
+  const plan = await handlers.aegis_create_plan({
     targetUrl: 'http://127.0.0.1:8080',
     goalSummary: '测试异步信箱汇报与主控事件唤醒',
-    tasksJson: [
+    tasks: [
       { id: 'T1', title: '服务连通性探测', role: 'worker', dependsOn: [] },
       { id: 'T2', title: '深入漏洞利用', role: 'worker', dependsOn: ['T1'] },
     ],
   }, { agent: leadAgent });
-
   assert.equal(plan.ok, true);
-  assert.equal(plan.autoDispatched.length, 1);
-  assert.equal(plan.autoDispatched[0].id, 'T1');
-  assert.equal(plan.autoDispatched[0].status, 'DISPATCHED_ASYNC');
-  assert.match(plan.nextAction, /主控请进入待命状态/);
+  assert.equal(spawned.length, 0, 'create_plan 只建图不派发');
+
+  const dispatchT1 = await handlers.aegis_dispatch_plan({
+    taskIds: ['T1'],
+  }, { agent: leadAgent });
+
+  assert.equal(dispatchT1.ok, true);
+  assert.equal(dispatchT1.dispatched.length, 1);
+  assert.equal(dispatchT1.dispatched[0].id, 'T1');
+  assert.equal(dispatchT1.dispatched[0].status, 'DISPATCHED_ASYNC');
+  assert.match(dispatchT1.nextAction, /主控请进入待命状态/);
 
   // 此时后台任务正在排队/运行，主动记录真实落盘实证并显式调用停机工具交卷
   runtime.store.recordToolEvidence({
@@ -167,11 +172,16 @@ test('Async Mailbox Event: 异步派发、工兵信箱汇报与级联中断生�
   };
   ctx.agents.get = () => t2Agent;
 
-  // 通过单一工具 aegis_plan_tasks 提交刚解锁的 T2 触发精准异步派发（仅派发 T2）
-  const dispatchResult = await handlers.aegis_plan_tasks({
-    tasksJson: [{ id: 'T2', guidance: '深入验证越权载荷' }],
+  // 通过 aegis_update_plan 更新指引（不自动发车），再调 aegis_dispatch_plan 显式派发刚解锁的 T2
+  await handlers.aegis_update_plan({
+    tasks: [{ id: 'T2', guidance: '深入验证越权载荷' }],
   }, { agent: leadAgent });
-  assert.equal(dispatchResult.autoDispatched?.[0]?.status, 'DISPATCHED_ASYNC');
+  assert.equal(spawned.length, 1, 'T1 VERIFIED 解锁 T2 且 update_plan 更新指引后均不得自动派发 T2');
+
+  const dispatchResult = await handlers.aegis_dispatch_plan({
+    taskIds: ['T2'],
+  }, { agent: leadAgent });
+  assert.equal(dispatchResult.dispatched?.[0]?.status, 'DISPATCHED_ASYNC');
   assert.equal(runtime.activeDispatches.size, 1, '后台应有 1 个在跑任务');
 
   // 主控触发级联中断

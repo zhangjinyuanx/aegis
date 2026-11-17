@@ -60,7 +60,7 @@ function paginateItems(items, offset = 1, limit = 50, query = '') {
   };
 }
 
-export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
+export function createToolHandlers(runtime) {
   const requireStore = (exec) => {
     const store = runtime.getRunStore?.(exec?.agent) ?? null;
     if (!store) {
@@ -69,159 +69,180 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
     return store;
   };
 
+  const listStatusIds = (store) => ({
+    ready: store.state.tasks.filter((t) => t.status === 'READY').map((t) => t.id),
+    waiting: store.state.tasks.filter((t) => t.status === 'WAITING_DEPS').map((t) => t.id),
+  });
+
   return {
-    async aegis_plan_tasks(args = {}, exec = null) {
+    async aegis_create_plan(args = {}, exec = null) {
       const store = requireStore(exec);
-      const requested = String(args.targetUrl || '').trim().replace(/\/+$/, '');
-      const inRun = store.state?.scope?.targetUrl || '';
-      const targetUrl = requested || inRun;
-      if (!targetUrl) throw new Error('AEGIS_TARGET_REQUIRED: 未能从自然语言目标中指定目标地址 (targetUrl)，拒绝在无目标的情况下建立任务图');
+      if ((store.state?.tasks?.length || 0) > 0) {
+        throw new Error('AEGIS_PLAN_ALREADY_EXISTS: 当前运行已建立初始任务图，扩图、改绑或废止请调用 aegis_update_plan');
+      }
+      const targetUrl = String(args.targetUrl || '').trim().replace(/\/+$/, '');
+      if (!targetUrl) {
+        throw new Error('AEGIS_TARGET_REQUIRED: 未能从自然语言目标中指定目标地址 (targetUrl)，拒绝在无目标的情况下建立任务图');
+      }
+      const parsedTasks = Array.isArray(args.tasks) ? args.tasks : [];
+      if (!parsedTasks.length) {
+        throw new Error('AEGIS_PLAN_EMPTY: tasks 不能为空，必须按目标自主拆解出真实任务拓扑');
+      }
+
       const goalSummary = String(args.goalSummary || `对目标 ${targetUrl} 执行自主安全取证`);
-      let parsedTasks = [];
-      try {
-        parsedTasks = typeof args.tasksJson === 'string' ? JSON.parse(args.tasksJson) : Array.isArray(args.tasksJson) ? args.tasksJson : [];
-      } catch (e) {
-        throw new Error(`tasksJson 格式错误，需为合法 JSON 数组: ${e.message}`);
-      }
-      if (!parsedTasks.length && !(store.state?.tasks?.length)) {
-        throw new Error('AEGIS_PLAN_EMPTY: tasksJson 不能为空，必须按目标自主拆解出真实任务拓扑');
-      }
-
-      store.setScope({
-        rawInput: goalSummary,
-        targetUrl: targetUrl || '',
-        authorized: true,
-      });
-
-      const touchedIds = new Set();
-      const results = [];
-      const skipped = [];
-      for (const t of parsedTasks) {
-        const id = String(t.id || `T${results.length + skipped.length + 1}`);
-        if (touchedIds.has(id)) continue;
-        const existing = store.getTask(id);
-        if (existing && ['RUNNING', 'VERIFIED', 'UNVERIFIED'].includes(existing.status)) {
-          skipped.push({ id, status: existing.status, reason: '节点已执行或进入只读终态，禁止原地覆盖；如需换路请新建节点（如 T#B）' });
-          continue;
-        }
-        touchedIds.add(id);
-        const retire = String(t.status || '').toUpperCase() === 'UNVERIFIED';
-        const taskObj = store.upsertTask({
-          id,
-          title: t.title || t.subject || existing?.title || '未命名任务',
-          guidance: t.guidance !== undefined ? String(t.guidance) : (existing?.guidance || ''),
-          role: t.role ? String(t.role) : (existing?.role || 'worker'),
-          ...(retire ? { status: 'UNVERIFIED', progress: '✗ 主控已废止', resultSummary: String(t.guidance || t.reason || '主控废止/改道') } : {}),
-          dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn : undefined,
-        });
-        results.push({ id: taskObj.id, title: taskObj.title, status: taskObj.status, updated: Boolean(existing) });
-      }
+      store.setScope({ rawInput: goalSummary, targetUrl, authorized: true });
       store.setStatus('RUNNING');
 
-      // 依赖解算交给 SQLite
+      const seen = new Set();
+      const created = [];
+      for (const t of parsedTasks) {
+        const id = String(t.id || '').trim();
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const taskObj = store.upsertTask({
+          id,
+          title: String(t.title || '').trim() || '未命名任务',
+          guidance: t.guidance !== undefined ? String(t.guidance) : '',
+          role: t.role ? String(t.role) : 'worker',
+          dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn : [],
+        });
+        created.push({ id: taskObj.id, title: taskObj.title, status: taskObj.status });
+      }
+
       store.graphDB?._resolveDependencies?.();
-
-      let autoDispatchReport = null;
-      const shouldAutoDispatch = args.autoDispatch !== false;
-      const syncWait = Boolean(args.syncWait || process.env.AEGIS_SYNC_WAIT);
-      if (shouldAutoDispatch && typeof runtime.actions?.dispatchTaskWave === 'function') {
-        const maxTasks = Number(args.maxTasks) || Infinity;
-
-        if (syncWait) {
-          // 【同步批处理模式】：用于 CLI 无头盲测与批处理，持续调度直到所有就绪节点及其下游级联拓扑结算
-          const report = [];
-          const MAX_WAVES = 16;
-          for (let wave = 0; wave < MAX_WAVES; wave += 1) {
-            const ready = store.state.tasks.filter((t) => t.status === 'READY' && !runtime.activeDispatches?.has(t.id)).slice(0, maxTasks);
-            if (!ready.length) break;
-            const settled = await Promise.allSettled(ready.map((task) => runtime.actions.dispatchTaskWave(task.id, { store })));
-            for (let i = 0; i < ready.length; i += 1) {
-              const r = settled[i];
-              const current = store.getTask(ready[i].id);
-              report.push({
-                id: ready[i].id,
-                role: ready[i].role,
-                status: current?.status,
-                evidenceIds: current?.outputEvidenceIds || [],
-                error: r.status === 'rejected' ? String(r.reason?.message || r.reason) : null,
-              });
-            }
-          }
-          if (report.length > 0) {
-            autoDispatchReport = report;
-            store.graphDB?.compileBlackboardMarkdown?.();
-            runtime.actions?.settleRunIfComplete?.(store);
-          }
-        } else {
-          // 【异步事件驱动模式】：精准派发本次显式提交/更新且处于 READY 的任务，绝不盲扫误拉未点名旧节点
-          const ready = store.state.tasks
-            .filter((t) => t.status === 'READY' && touchedIds.has(t.id) && !runtime.activeDispatches?.has(t.id))
-            .slice(0, maxTasks);
-          if (ready.length > 0) {
-            runtime.activeDispatches ??= new Map();
-            autoDispatchReport = ready.map((task) => ({
-              id: task.id,
-              role: task.role,
-              status: 'DISPATCHED_ASYNC',
-              message: '工兵已在后台并发启动攻坚，完成后通过信箱汇报',
-            }));
-
-            for (const task of ready) {
-              const taskAbort = new AbortController();
-              const p = runtime.actions.dispatchTaskWave(task.id, { signal: taskAbort.signal, store })
-                .catch((err) => {
-                  const isAborted = String(err?.message || err).includes('ABORTED');
-                  store.updateTask(task.id, {
-                    status: 'UNVERIFIED',
-                    progress: isAborted ? '✗ 任务已被中止' : `✗ 派发执行异常: ${err?.message || err}`,
-                    resultSummary: isAborted ? '任务已被外部中止' : `派发执行异常: ${err?.message || err}`,
-                  });
-                })
-                .finally(() => {
-                  runtime.activeDispatches.delete(task.id);
-                });
-              runtime.activeDispatches.set(task.id, { promise: p, abortController: taskAbort });
-            }
-          }
-        }
-      }
-
-      if ((runtime.activeDispatches?.size || 0) === 0) {
-        runtime.actions?.settleRunIfComplete?.(store);
-      }
-
+      const { ready, waiting } = listStatusIds(store);
       return {
         ok: true,
         runId: store.runId,
         targetUrl,
-        tasks: results,
+        created,
+        ready,
+        waiting,
+        nextAction: ready.length > 0
+          ? `初始任务图已落库（不自动发车）；请显式调用 aegis_dispatch_plan 派发就绪节点: ${JSON.stringify(ready)}`
+          : '初始任务图已落库，当前无 READY 节点',
+      };
+    },
+
+    async aegis_update_plan(args = {}, exec = null) {
+      const store = requireStore(exec);
+      if ((store.state?.tasks?.length || 0) === 0) {
+        throw new Error('AEGIS_PLAN_NOT_CREATED: 当前运行尚未建立初始任务图，请先调用 aegis_create_plan');
+      }
+      const parsedTasks = Array.isArray(args.tasks) ? args.tasks : [];
+      if (!parsedTasks.length) {
+        throw new Error('AEGIS_PLAN_EMPTY: tasks 不能为空，请至少提供 1 个要新增、修订或废止的任务节点');
+      }
+
+      const seen = new Set();
+      const created = [];
+      const updated = [];
+      const skipped = [];
+      for (const t of parsedTasks) {
+        const id = String(t.id || '').trim();
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const existing = store.getTask(id);
+        if (!existing) {
+          const title = String(t.title || '').trim();
+          if (!title) {
+            skipped.push({ id, status: 'INVALID_NEW_TASK', reason: '扩图新增节点必须提供 title' });
+            continue;
+          }
+          const taskObj = store.upsertTask({
+            id,
+            title,
+            guidance: t.guidance !== undefined ? String(t.guidance) : '',
+            role: t.role ? String(t.role) : 'worker',
+            dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn : [],
+          });
+          created.push({ id: taskObj.id, title: taskObj.title, status: taskObj.status });
+          continue;
+        }
+        if (!['WAITING_DEPS', 'READY'].includes(existing.status)) {
+          skipped.push({
+            id,
+            status: existing.status,
+            reason: '节点已执行或进入只读终态，换路请在本次 aegis_update_plan 中新建分支编号（如 T#B）',
+          });
+          continue;
+        }
+        const retire = String(t.status || '').toUpperCase() === 'UNVERIFIED';
+        const taskObj = store.upsertTask({
+          id,
+          title: t.title || existing.title,
+          guidance: t.guidance !== undefined ? String(t.guidance) : (existing.guidance || ''),
+          role: t.role ? String(t.role) : (existing.role || 'worker'),
+          ...(retire ? { status: 'UNVERIFIED', resultSummary: String(t.guidance || t.reason || '主控废止/改道') } : {}),
+          dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn : undefined,
+        });
+        updated.push({ id: taskObj.id, title: taskObj.title, status: taskObj.status });
+      }
+
+      store.graphDB?._resolveDependencies?.();
+      runtime.actions?.settleRunIfComplete?.(store);
+
+      const { ready, waiting } = listStatusIds(store);
+      return {
+        ok: true,
+        runId: store.runId,
+        ...(created.length > 0 ? { created } : {}),
+        ...(updated.length > 0 ? { updated } : {}),
         ...(skipped.length > 0 ? { skipped } : {}),
-        existing: store.state.tasks.filter((t) => !results.some((r) => r.id === t.id)).map((t) => ({ id: t.id, status: t.status })),
-        ready: store.state.tasks.filter((t) => t.status === 'READY').map((t) => t.id),
-        waiting: store.state.tasks.filter((t) => t.status === 'WAITING_DEPS').map((t) => t.id),
-        autoDispatched: autoDispatchReport,
-        nextAction: autoDispatchReport
+        ready,
+        waiting,
+        nextAction: ready.length > 0
+          ? `任务图更新已完成（不自动发车）；如需派发请调用 aegis_dispatch_plan: ${JSON.stringify(ready)}`
+          : '任务图更新已完成，当前无 READY 节点',
+      };
+    },
+
+    async aegis_dispatch_plan(args = {}, exec = null) {
+      const store = requireStore(exec);
+      const taskIds = (Array.isArray(args.taskIds) ? args.taskIds : [])
+        .map((id) => String(id || '').trim())
+        .filter(Boolean);
+      if (!taskIds.length) {
+        throw new Error('AEGIS_DISPATCH_EMPTY: taskIds 不能为空，请明确指定要派发的就绪任务 ID 列表');
+      }
+      if (typeof runtime.actions?.dispatchBatch !== 'function') {
+        throw new Error('AEGIS_DISPATCHER_UNAVAILABLE: 工作流派发引擎未挂载');
+      }
+
+      const syncWait = Boolean(args.syncWait || process.env.AEGIS_SYNC_WAIT);
+      const { dispatched, rejected } = await runtime.actions.dispatchBatch(taskIds, {
+        store,
+        lead: exec?.agent || null,
+        syncWait,
+        maxTasks: Number(args.maxTasks) || Infinity,
+      });
+
+      const { ready, waiting } = listStatusIds(store);
+      return {
+        ok: dispatched.length > 0,
+        runId: store.runId,
+        dispatched,
+        ...(rejected.length > 0 ? { rejected } : {}),
+        ready,
+        waiting,
+        nextAction: dispatched.length > 0
           ? (syncWait
-              ? '就绪任务及其下游级联拓扑已全量派发执行完毕；如需针对新发现追加后续任务，直接再次调用本工具（aegis_plan_tasks）扩图即可。'
-              : '本次点名的就绪工兵已自动派发至后台；主控请进入待命状态，工兵交卷并通过门禁后会通过 Agent Teams 原生信箱主动向您汇报。')
-          : '如需启动下游已就绪节点或改绑/废止未运行分支，直接调用 aegis_plan_tasks 提交对应节点 id 即可',
+              ? (ready.length > 0
+                  ? `本波点名任务已执行完毕；如需完善并派发新解锁的 READY 节点 ${JSON.stringify(ready)}，请按需调 aegis_update_plan 后再调 aegis_dispatch_plan`
+                  : '本波点名任务已执行完毕；当前无 READY 节点，请根据战果决定扩图或总结')
+              : '本次点名的就绪工兵已派发至后台；主控请进入待命状态，工兵交卷并通过门禁后会通过 Agent Teams 原生信箱主动向您汇报。')
+          : '本次未派发任何任务；请检查 rejected 原因（仅 READY 节点可派发）',
       };
     },
 
     async aegis_stop_task(args = {}, exec = null) {
-      const taskId = String(args.taskId || 'T1').trim();
+      const taskId = String(args.taskId || '').trim();
+      if (!taskId) return { ok: false, verdict: 'REJECT', reason: '请明确传入当前任务的 taskId' };
       const status = String(args.status || 'COMPLETED').toUpperCase();
-      const summary = String(args.summary || args.explanation || '').trim();
+      const summary = String(args.summary || '').trim();
+      const explanation = String(args.explanation || '').trim();
       const evidenceId = String(args.evidenceId || '').trim();
-      let discoveredEndpoints = [];
-      if (Array.isArray(args.discoveredEndpoints)) {
-        discoveredEndpoints = args.discoveredEndpoints;
-      } else if (typeof args.discoveredEndpointsJson === 'string') {
-        try {
-          const parsed = JSON.parse(args.discoveredEndpointsJson);
-          if (Array.isArray(parsed)) discoveredEndpoints = parsed;
-        } catch {}
-      }
+      const discoveredEndpoints = Array.isArray(args.discoveredEndpoints) ? args.discoveredEndpoints : [];
       const store = requireStore(exec);
       const db = store.graphDB;
       const task = store.getTask(taskId);
@@ -233,18 +254,30 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         return { ok: false, taskId, verdict: 'REJECT', reason: '工兵未执行任何工具命令，拒绝空头停机' };
       }
 
-      // 2. 确定工兵认领的核心证据 (优先工兵传参，兜底取本任务最新产生的证据)
-      const validClaimId = (evidenceId && producedIds.includes(evidenceId)) ? evidenceId : producedIds[producedIds.length - 1];
+      // 2. 严格校验工兵认领的本任务核心证据（不再静默替换为末尾证据，防止 explanation 写错对象）
+      if (!evidenceId || !producedIds.includes(evidenceId)) {
+        return {
+          ok: false,
+          taskId,
+          verdict: 'REJECT',
+          reason: `请传入本任务真实产出的证据编号 evidenceId（可选: ${producedIds.join(', ')}）`,
+        };
+      }
 
       // 3. 先执行单一准出验收门禁，通过依赖检查与实证校验后再原子落盘 claimedEvidenceId / 终态
       const acc = verifyAcceptance(store, taskId, {
         workerText: summary,
-        claimedEvidenceId: validClaimId,
+        claimedEvidenceId: evidenceId,
+        claimExplanation: explanation,
         stopReason: status,
       });
 
       if (!acc.ok && !acc.interrupted) {
         return { ok: false, taskId, verdict: 'REJECT', reason: acc.reason };
+      }
+
+      if (explanation && db?.updateExchangeSummary) {
+        db.updateExchangeSummary(evidenceId, explanation);
       }
 
       // 4. 沉淀已探明的端点资产 (Asset Endpoints)
@@ -259,7 +292,7 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
                 path: ep.path,
                 statusCode: ep.statusCode || 200,
                 summary: ep.summary || '',
-                sampleEvidenceId: validClaimId,
+                sampleEvidenceId: evidenceId,
               });
             } catch {}
           }
@@ -271,7 +304,7 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
           role: task.role || 'discovery-worker',
           taskId,
           text: summary,
-          evidenceIds: [validClaimId].filter(Boolean),
+          evidenceIds: [evidenceId],
         });
       }
 
@@ -284,12 +317,12 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         store.addFinding({
           role: 'worker',
           taskId,
-          assetId: task.targetAssetId || '127.0.0.1',
+          assetId: task.targetAssetId,
           title,
           severity: sev,
           text: summary,
-          evidenceIds: [validClaimId].filter(Boolean),
-          verifierEvidenceId: validClaimId,
+          evidenceIds: [evidenceId],
+          verifierEvidenceId: evidenceId,
           reproductionCommand: repCmd,
         });
       }
@@ -301,7 +334,7 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
           taskId,
           text: hypothesisText,
           confidence: '高',
-          evidenceIds: [validClaimId].filter(Boolean),
+          evidenceIds: [evidenceId],
         });
       }
 
@@ -311,7 +344,7 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         ok: true,
         taskId,
         verdict: acc.ok ? 'VERIFIED' : 'UNVERIFIED',
-        claimedEvidenceId: validClaimId,
+        claimedEvidenceId: evidenceId,
         reason: acc.reason,
         unlockedReadyTasks: store.state.tasks.filter((t) => t.status === 'READY').map((t) => t.id),
         allTasksCompleted: allVerified,
@@ -320,9 +353,12 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
 
     async aegis_record_asset(args = {}, exec = null) {
       const store = requireStore(exec);
-      const rawHost = String(args.host || store.state?.scope?.targetUrl || '127.0.0.1').replace(/^https?:\/\//, '').replace(/[:\/].*$/, '');
+      const host = String(args.host || '').trim();
+      if (!host) {
+        throw new Error('AEGIS_HOST_REQUIRED: 请明确提供目标主机 IP 或域名 (host)');
+      }
       const asset = store.recordAsset({
-        host: rawHost,
+        host,
         port: args.port ? Number(args.port) : null,
         protocol: args.protocol || 'tcp',
         service: args.service || null,
@@ -391,45 +427,51 @@ export function createToolHandlers(runtime, { AEGIS_ROOT } = {}) {
         return item ? { ok: true, item } : { ok: false, error: `未找到记录 ${rawId}` };
       }
 
-      if (rawId === 'LEAD') {
-        const items = (store.graphDB?.getExchanges?.('LEAD') || []).map((ex) => {
-          const cmd = ex.command ? ex.command.replace(/\s+/g, ' ').slice(0, 100) : (ex.summary || '');
-          return { id: ex.id, tool: ex.tool || 'bash', bytes: ex.byte_size || 0, summary: cmd };
-        });
+      const formatTaskEvidencePage = (id, meta, evList, fallbackSummary = '') => {
+        const items = evList.map((ev) => ({
+          id: ev.id,
+          tool: ev.tool || 'bash',
+          bytes: ev.bytes ?? ev.byte_size ?? 0,
+          summary: ev.summary || ev.tool || '',
+        }));
         const page = paginateItems(items, args.offset, args.limit, query);
         return {
           ok: true,
-          id: 'LEAD',
-          title: '主控 (Lead) 自跑直采实证',
-          status: 'LEAD',
-          stopReason: null,
-          summary: `共收录主控自跑实证 ${page.total} 条`,
+          id,
+          title: meta.title,
+          status: meta.status,
+          stopReason: meta.stopReason ?? null,
+          summary: meta.summary || fallbackSummary(page.total),
           evidenceCount: page.total,
           truncated: page.truncated,
           evidence: page.items,
         };
+      };
+
+      if (rawId === 'LEAD') {
+        return formatTaskEvidencePage(
+          'LEAD',
+          { title: '主控 (Lead) 自跑直采实证', status: 'LEAD' },
+          store.graphDB?.getExchanges?.('LEAD') || [],
+          (total) => `共收录主控自跑实证 ${total} 条`
+        );
       }
 
-      if (/^T\d+$/.test(rawId)) {
+      if (/^T\d+[A-Z0-9]*$/.test(rawId)) {
         const task = store.getTask(rawId);
         if (!task) return { ok: false, error: `未找到任务 ${rawId}` };
-        const items = (task.outputEvidenceIds || []).map((eid) => {
-          const ev = store.getEvidence(eid);
-          const cmd = ev?.metadata?.command ? ev.metadata.command.replace(/\s+/g, ' ').slice(0, 100) : (ev?.summary || '');
-          return { id: eid, tool: ev?.tool || 'bash', bytes: ev?.bytes || 0, summary: cmd };
-        });
-        const page = paginateItems(items, args.offset, args.limit, query);
-        return {
-          ok: true,
-          id: rawId,
-          title: task.title,
-          status: task.status,
-          stopReason: task.stopReason || null,
-          summary: task.resultSummary || task.progress || '',
-          evidenceCount: page.total,
-          truncated: page.truncated,
-          evidence: page.items,
-        };
+        const evList = (task.outputEvidenceIds || []).map((eid) => store.getEvidence(eid) || { id: eid });
+        return formatTaskEvidencePage(
+          rawId,
+          {
+            title: task.title,
+            status: task.status,
+            stopReason: task.stopReason || null,
+            summary: task.resultSummary || task.progress || '',
+          },
+          evList,
+          () => ''
+        );
       }
 
       const ev = store.readEvidenceContent(rawId);

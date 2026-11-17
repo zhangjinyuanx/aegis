@@ -1,6 +1,6 @@
 ---
 name: api-recon
-description: 前端 SPA 与 API 接口侦察。通过静态 JS Bundle 分析与运行时 Hook 提取后端接口清单与调用链。
+description: "前端 SPA 与 API 接口侦察。触发：Web 页面包含大型前端 JS Bundle、隐藏前端路由、GraphQL/REST 调用链或需要分析混淆前端请求参数。"
 ---
 
 # 前端与 API 接口侦察规范 (API Recon)

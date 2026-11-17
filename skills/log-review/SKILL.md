@@ -1,6 +1,6 @@
 ---
 name: log-review
-description: 基于证据黑板的入侵日志审计、异常流量时序重构与凭据泄露排查规范。
+description: "基于证据黑板的入侵日志审计与流量重构。触发：任务明确指定审计主机/Web 日志目录（Nginx/Apache/Syslog）或排查攻击时间线与失陷凭据。"
 ---
 
 # 入侵日志审计规范 (Log Review)

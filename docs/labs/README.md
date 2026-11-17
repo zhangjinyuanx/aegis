@@ -56,3 +56,20 @@
 | **模型一致性** | 统一使用 `deepseek-flash` 官方 API | **任务完成率** (Task Success Rate) | 目标 $\ge 90\%$ |
 | **工具一致性** | 统一提供 `curl`, `nmap`, `searchsploit`, `grep`, `awk` | **PoC 可复现率** (Reproducibility) | 提交漏洞的复核复现率 $\ge 90\%$ |
 | **预算一致性** | 相同总轮次预算与超时限制 (40 分钟上限) | **Token 与时间消耗** (Efficiency) | 记录完成各任务的开销与收敛速度 |
+
+---
+
+## 四、WSL2 + VMware 靶机 IP 快速定位（宿主机 DHCP 租约直查）
+
+由于 WSL2 位于虚拟交换机后方，Linux 侧二层工具（`arp-scan`、`netdiscover`、`ip neigh`）无法看到 Windows 宿主机上 VMware `vmnet` 虚拟机的 ARP/MAC。新开机靶机后，推荐直接读取 Windows 侧 VMware NAT DHCP 租约文件获取最新 IP 与主机名：
+
+```bash
+# 直接查看 VMware NAT 租约（包含 IP、租约有效期与 client-hostname，最准确）
+tail -n 30 /mnt/c/ProgramData/VMware/vmnetdhcp.leases
+```
+
+> 若租约中未带 `client-hostname`，可在 WSL2 侧补充一轮轻量存活探测验证目标连通性：
+> ```bash
+> fping -a -r 1 -t 200 -g 192.168.98.128 192.168.98.160 2>/dev/null
+> ```
+

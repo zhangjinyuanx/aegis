@@ -4,7 +4,7 @@ import { SEALED_TASK_STATUS } from '../state/store.mjs';
  * 单一准出验收裁决：5 状态机终态收口为 VERIFIED / UNVERIFIED
  * 依赖检测与级联解锁统一委托 SQLite (upsertTask + _resolveDependencies)。
  */
-export function verifyAcceptance(store, taskId, { workerText = '', claimedEvidenceId = null, stopReason = 'COMPLETED' } = {}) {
+export function verifyAcceptance(store, taskId, { workerText = '', claimedEvidenceId = null, claimExplanation = null, stopReason = 'COMPLETED' } = {}) {
   const task = store.getTask(taskId);
   if (!task) return { ok: false, reason: `未找到任务 ${taskId}` };
   if (SEALED_TASK_STATUS.includes(task.status)) {
@@ -22,10 +22,9 @@ export function verifyAcceptance(store, taskId, { workerText = '', claimedEviden
     store.updateTask(task.id, {
       status: 'UNVERIFIED',
       stopReason,
-      claimExplanation: workerText || null,
+      claimExplanation: claimExplanation || null,
       progress: '✗ 失败 (未产出有效实证)',
       resultSummary: reason,
-      activeTool: null,
     });
     const review = store.addReview({
       stage: 'ACCEPTANCE',
@@ -52,10 +51,9 @@ export function verifyAcceptance(store, taskId, { workerText = '', claimedEviden
     status: unverified ? 'UNVERIFIED' : 'VERIFIED',
     stopReason,
     claimedEvidenceId: claimedEvidenceId || null,
-    claimExplanation: workerText || null,
+    claimExplanation: claimExplanation || null,
     progress: unverified ? `⚠ 未核验封存 (${allEvidence.join(', ')})` : `✓ 已完成 (${allEvidence.join(', ')})`,
-    resultSummary: reason,
-    activeTool: null,
+    resultSummary: (workerText || '').trim() || reason,
   });
   const review = store.addReview({
     stage: 'ACCEPTANCE',

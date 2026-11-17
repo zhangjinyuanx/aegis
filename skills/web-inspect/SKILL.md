@@ -1,11 +1,15 @@
 ---
 name: web-inspect
-description: Web 接口安全测试、常见组件漏洞核验与实证提取。当需要对 Web 接口进行 SQLi、IDOR、路径穿越等测试时调用。
+description: "Web 线索推理、接口漏洞验证与静态资源挖掘。触发：首页 HTML/标题/注释/非模板文件名含语义词根需路径试探、多层静态目录索引、疑似 SQLi/IDOR/SSRF/路径穿越/命令注入、下载大文件挂起。"
 ---
 
 # Web 接口安全测试规范 (Web Inspect)
 
 遵循渐进式暴露规范。主文档保持在 100 行内，具体漏洞测试模式查阅 [references/playbooks.md](./references/playbooks.md)。
+
+## 关键触发必做动作
+- **站点词根路径化（优先于大字典盲爆）**：提取首页标题、注释、隐藏标签与非模板静态文件名中的显著词根，**保留原大小写与原始拼写**，直接并行试探 `http://<HOST>/<Token>/` 与 `http://<HOST>/<Token>`；
+- **多层静态索引**：遇 `Index of` 逐级深层单链目录，直接用 `wget -r -np -nH -l 10` 提取叶子文件。
 
 ## 1. 作业流程
 
@@ -30,6 +34,8 @@ description: Web 接口安全测试、常见组件漏洞核验与实证提取。
 | **服务端请求伪造 (SSRF)** | [references/playbooks.md#ssrf-testing](./references/playbooks.md#ssrf-testing) | 本地回环与内网元数据探测 |
 | **Apache 路径穿越** | [references/playbooks.md#apache-traversal](./references/playbooks.md#apache-traversal) | `%2e%2e` 编码绕过，必须带 `--path-as-is` |
 | **隐藏头与编码隐写** | [references/playbooks.md#header-discovery](./references/playbooks.md#header-discovery) | Set-Cookie 隐藏路径挖掘与多层解码 |
+| **站点命名与词根路径化** | [references/playbooks.md#site-clues](./references/playbooks.md#site-clues) | 标题/注释/非模板文件名保留原大小写转 HTTP 路径试探 |
+| **深层静态目录递归探测** | [references/playbooks.md#recursive-index](./references/playbooks.md#recursive-index) | `wget -r -np` / Python BFS 穿透嵌套目录索引 |
 | **大文件挂起与范围取证拉取** | [references/playbooks.md#file-retrieval](./references/playbooks.md#file-retrieval) | 异常挂起排查、Accept-Ranges 识别与单次全量拉取 |
 | **命令注入 (RCE)** | [references/playbooks.md#command-injection](./references/playbooks.md#command-injection) | 分号/管道符/子Shell拼接、非交互TCP协议注入 |
 | **反弹 Shell 与通道建立** | [references/playbooks.md#reverse-shell](./references/playbooks.md#reverse-shell) | Bash/Python/nc 常用非交互反连规范 |

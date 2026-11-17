@@ -133,12 +133,14 @@ test('Run Lifecycle & ID-based Query: 0 boot dirs, no path bloat in context, DB-
   const trFile = path.join(store.runDir, 'transcript.jsonl');
   assert.ok(fs.existsSync(trFile), '必须保留写入 transcript.jsonl');
 
-  // 3. 连续两波调用 aegis_plan_tasks 均复用同一个 runId，绝不新建第二个目录
-  const plan1 = await runtime.toolHandlers.aegis_plan_tasks({
+  // 3. 连续多波调用 create / update / dispatch 均复用同一个 runId，绝不新建第二个目录
+  const plan1 = await runtime.toolHandlers.aegis_create_plan({
     targetUrl: 'http://127.0.0.1:8080',
-    tasksJson: [{ id: 'T1', title: '端口服务确认', role: 'worker', dependsOn: [] }],
+    tasks: [{ id: 'T1', title: '端口服务确认', role: 'worker', dependsOn: [] }],
   }, { agent: lead });
   assert.equal(plan1.runId, store.runId);
+  await runtime.toolHandlers.aegis_dispatch_plan({ taskIds: ['T1'] }, { agent: lead });
+  await new Promise((r) => setImmediate(r));
 
   const worker = [...agents.values()].find((a) => a.id.startsWith('worker-'));
   assert.ok(worker, 'T1 工兵必须已启动');
@@ -177,7 +179,7 @@ test('Run Lifecycle & ID-based Query: 0 boot dirs, no path bloat in context, DB-
   assert.match(mailText, /停机形态:.*INTERRUPTED/);
   assert.match(mailText, /工兵总结: 首次连接被拒绝，但超时前未完成窗口重连验证/);
   assert.match(mailText, /尝试步骤与实证编号/);
-  assert.match(mailText, /\[E1\] nc -vn -w 2 127\.0\.0\.1 8080/);
+  assert.match(mailText, /\[E1\] .*8080/);
   assert.ok(!mailText.includes(`runs/${store.runId}/evidence/E1-bash.log`), '战报不得拼入实证文件路径');
   assert.ok(!mailText.includes(`runs/${store.runId}/blackboard.md`), '战报不得拼入黑板文件路径');
 
@@ -239,11 +241,13 @@ test('Run Lifecycle & ID-based Query: 0 boot dirs, no path bloat in context, DB-
   assert.equal(bbRead.ok, true);
   assert.match(bbRead.content, /黑板附加记录: 观测 O\(1\) \| 假设 H\(1\) \| 门禁审查 R\(\d+\)/);
 
-  // 第 2 次增量扩图 T2：由于 T1 为 UNVERIFIED，T2 必须保持 WAITING_DEPS 不抢跑；主控自跑实证记为 LEAD 并自动透传给下游
-  const plan2 = await runtime.toolHandlers.aegis_plan_tasks({
-    tasksJson: [{ id: 'T2', title: '窗口期复测', role: 'worker', dependsOn: ['T1'] }],
+  // 第 2 次增量扩图 T2：通过 aegis_update_plan 扩图并保留首次 scope.rawInput 不被覆盖
+  const initialGoal = store.state.scope.rawInput;
+  const plan2 = await runtime.toolHandlers.aegis_update_plan({
+    tasks: [{ id: 'T2', title: '窗口期复测', role: 'worker', dependsOn: ['T1'] }],
   }, { agent: lead });
   assert.equal(plan2.runId, store.runId, '第 2 次规划不得新建 runId');
+  assert.equal(store.state.scope.rawInput, initialGoal, '增量扩图绝不得覆写首次建图设定的 scope.rawInput');
   assert.deepEqual(plan2.waiting, ['T2'], '上游处于 UNVERIFIED 时下游 T2 必须保持 WAITING_DEPS 不解锁');
 
   // 主控自跑 bash -> 必须独立记入 role=lead, taskId=LEAD，可通过 aegis_read_evidence({ id: "LEAD" }) 查阅
@@ -260,12 +264,15 @@ test('Run Lifecycle & ID-based Query: 0 boot dirs, no path bloat in context, DB-
   const bbWithLead = fs.readFileSync(path.join(store.runDir, 'blackboard.md'), 'utf8');
   assert.match(bbWithLead, /\*\*\[LEAD\]\*\*.*\[E2\]/);
 
-  // 禁止重跑 UNVERIFIED 历史节点 T1；主控改为新建 T1B 并将 T2 改绑为依赖 T1B
-  await runtime.toolHandlers.aegis_plan_tasks({
-    tasksJson: [
+  // 禁止重跑 UNVERIFIED 历史节点 T1；主控在单次 aegis_update_plan 内新建 T1B 并改绑 T2 依赖为 T1B，再显式派发 T1B
+  await runtime.toolHandlers.aegis_update_plan({
+    tasks: [
       { id: 'T1B', title: '换用高并发窗口探针连通 8080', role: 'worker', dependsOn: [] },
       { id: 'T2', dependsOn: ['T1B'] },
     ],
+  }, { agent: lead });
+  await runtime.toolHandlers.aegis_dispatch_plan({
+    taskIds: ['T1B'],
   }, { agent: lead });
   await new Promise((r) => setImmediate(r));
   const t1bWorker = agents.get('worker-worker-t1b');
@@ -280,22 +287,36 @@ test('Run Lifecycle & ID-based Query: 0 boot dirs, no path bloat in context, DB-
     taskId: 'T1B',
     status: 'COMPLETED',
     evidenceId: 'E3',
-    summary: '重测成功连通 8080',
+    explanation: 'nc 探测 8080 端口连通性',
+    summary: 'E3 证实 8080 端口开放',
   }, { agent: t1bWorker });
   await runtime.actions.drainActiveDispatches();
   assert.equal(store.getTask('T1').status, 'UNVERIFIED', '历史节点 T1 必须保持只读 UNVERIFIED');
   assert.equal(store.getTask('T1B').status, 'VERIFIED');
+  const branchTaskRead = await runtime.toolHandlers.aegis_read_evidence({ id: 'T1B' }, { agent: lead });
+  assert.equal(branchTaskRead.ok, true, '分支任务编号 T1B 也必须能通过 aegis_read_evidence 查询');
+  assert.equal(branchTaskRead.evidence[0].summary, 'nc 探测 8080 端口连通性');
+  assert.equal(store.graphDB.getExchange('E3').summary, 'nc 探测 8080 端口连通性', 'explanation 必须同步更新进 exchanges.summary');
+  const bbAfterT1B = fs.readFileSync(path.join(store.runDir, 'blackboard.md'), 'utf8');
+  assert.ok(bbAfterT1B.includes('**[T1B]** 换用高并发窗口探针连通 8080 —— **[VERIFIED]** | 实证: [E3] (nc 探测 8080 端口连通性) | summary: E3 证实 8080 端口开放'));
+  assert.ok(!bbAfterT1B.includes('nc -vn -w 2 127.0.0.1 8080'), 'blackboard.md 任务节点不得贴入原始命令行');
   assert.equal(store.getTask('T2').status, 'READY', '仅当 T1B 变为 VERIFIED 后 T2 才自动解锁为 READY');
 
-  // 通过单一 aegis_plan_tasks 点名更新指引并派发 T2：首帧 prompt 必须同时注入 T1B 的 E3、guidance 引用的 E1 与 LEAD 自跑原语 E2
-  await runtime.toolHandlers.aegis_plan_tasks({
-    tasksJson: [{ id: 'T2', guidance: '结合 E1 失败教训提取 /flag' }],
+  // 通过 aegis_update_plan 点名更新指引并调 aegis_dispatch_plan 派发 T2：首帧 prompt 必须使用 SQL 上游切片而非整张黑板，且不泄露命令原文
+  await runtime.toolHandlers.aegis_update_plan({
+    tasks: [{ id: 'T2', guidance: '结合 E1 失败教训提取 /flag' }],
+  }, { agent: lead });
+  await runtime.toolHandlers.aegis_dispatch_plan({
+    taskIds: ['T2'],
   }, { agent: lead });
   await new Promise((r) => setImmediate(r));
   const promptT2 = spawnPrompts.get('worker-t2') || '';
-  assert.match(promptT2, /\[E3\].*T1B/);
-  assert.match(promptT2, /\[E1\].*指引引用脚本\/原语/);
-  assert.match(promptT2, /\[E2\].*主控实证 LEAD/);
+  assert.ok(promptT2.includes('**[T1B]** 换用高并发窗口探针连通 8080 —— **[VERIFIED]** | 实证: [E3] (nc 探测 8080 端口连通性) | summary: E3 证实 8080 端口开放'));
+  assert.match(promptT2, /\[E3\] \(T1B\): nc 探测 8080 端口连通性/);
+  assert.match(promptT2, /\[E1\] \(指引引用\)/);
+  assert.match(promptT2, /\[E2\] \(主控实证 LEAD\)/);
+  assert.ok(!promptT2.includes('战场全局态势看板'), '工兵首帧 Prompt 不应再注入整张 blackboard.md');
+  assert.ok(!promptT2.includes('**[T1]**'), '无关未依赖兄弟节点不应挤占工兵上下文');
 
   const t2Worker = agents.get('worker-worker-t2');
   assert.ok(t2Worker);

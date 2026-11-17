@@ -3,34 +3,93 @@
  */
 export const TOOL_DEFINITIONS = [
   [
-    'aegis_plan_tasks',
-    '唯一任务图编排与精准派发工具：新增节点、更新未运行节点 (WAITING_DEPS/READY) 的指引与依赖、传 status="UNVERIFIED" 废止旧链，并自动派发本次提交中处于 READY 的工兵',
+    'aegis_create_plan',
+    '首次开局建图工具（每个 Run 仅调用一次，绝不自动派发）：绑定目标 scope 并创建初始任务图；已有图后扩图/改绑/废止一律改用 aegis_update_plan',
     {
-      targetUrl: { type: 'string', description: '从用户自然语言中提取的目标地址（支持 IP、端口、域名或 URL，如 192.168.1.100 或 http://...）' },
-      goalSummary: { type: 'string', description: '自然语言任务目标简述' },
-      tasksJson: {
-        type: 'string',
-        description: 'JSON 数组字符串，每项格式为 {"id":"T1","title":"任务标题","role":"worker","dependsOn":[],"guidance":"战术指引"}；对未执行的 WAITING_DEPS/READY 节点传同 id 可更新 guidance/dependsOn 并派发，或传 "status":"UNVERIFIED" 作废旧枝；已跑完节点只读，改道请新建 T#B',
+      targetUrl: { type: 'string', required: true, description: '必填：从用户自然语言中提取的目标地址（支持 IP、端口、域名或 URL）' },
+      goalSummary: { type: 'string', description: '可选：自然语言任务目标简述（仅首次建图写入全局 scope）' },
+      tasks: {
+        type: 'array',
+        required: true,
+        description: '必填：初始任务节点列表（只建图不自动派发，需随后调用 aegis_dispatch_plan 发车）',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            id: { type: 'string', required: true, description: '任务编号，如 T1、T2' },
+            title: { type: 'string', required: true, description: '简明单一意图标题' },
+            role: { type: 'string', description: '可选，默认 worker' },
+            dependsOn: { type: 'array', items: { type: 'string' }, description: '前置依赖任务 ID 列表' },
+            guidance: { type: 'string', description: '针对性战术指引与约束' },
+          },
+        },
       },
-      autoDispatch: { type: 'boolean', description: '可选：是否自动派发本次点名且就绪的工兵，默认 true' },
     },
-    'aegis_plan_tasks',
+    'aegis_create_plan',
+  ],
+  [
+    'aegis_update_plan',
+    '增量扩图/改图/废止工具（对当前 Plan 执行增、改、废，绝不自动派发）：新 id 直接新建（需提供 title），已有 WAITING_DEPS/READY 节点修订或传 status="UNVERIFIED" 废止；已执行/终态节点只读跳过',
+    {
+      tasks: {
+        type: 'array',
+        required: true,
+        description: '必填：要新增、修订或废止的任务列表（可在一次调用中同时新建分支如 T1B 并改绑下游 dependsOn）',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            id: { type: 'string', required: true, description: '任务编号：新编号则扩图创建，已有未跑编号则更新' },
+            title: { type: 'string', description: '新建节点时必填；修改已有节点时可选' },
+            role: { type: 'string', description: '可选：默认/原角色 worker' },
+            dependsOn: { type: 'array', items: { type: 'string' }, description: '可选：前置依赖任务 ID 列表（改绑后自动重算就绪态）' },
+            guidance: { type: 'string', description: '可选：战术指引与约束' },
+            status: { type: 'string', enum: ['UNVERIFIED'], description: '可选：对已有未跑节点传 UNVERIFIED 表示主控废止该分支' },
+            reason: { type: 'string', description: '可选：废止原因简述' },
+          },
+        },
+      },
+    },
+    'aegis_update_plan',
+  ],
+  [
+    'aegis_dispatch_plan',
+    '显式点名发车工具：Lead 审阅黑板/战报后主动派发指定的一个或多个 READY 任务；仅允许处于 READY 的节点启动，WAITING_DEPS 与终态节点一律拒绝',
+    {
+      taskIds: {
+        type: 'array',
+        required: true,
+        items: { type: 'string' },
+        description: '必填：要立即派发执行的 READY 任务 ID 列表，如 ["T1", "T2"]',
+      },
+    },
+    'aegis_dispatch_plan',
   ],
   [
     'aegis_stop_task',
     '停止当前意图攻坚，封存执行现场与阶段性实证，解除依赖锁并解锁下游协同任务（严禁在被中断时仓促否定资产或臆造结论）',
     {
-      taskId: { type: 'string', description: '任务编号，如 T1' },
-      status: { type: 'string', description: '停机类型：COMPLETED（意图探透正常完工）或 INTERRUPTED（超时/受阻现场封存，未下终局定论）' },
-      summary: { type: 'string', description: '客观陈述已执行事实或中断现场（严禁在 INTERRUPTED 时凭猜测下结论）' },
+      taskId: { type: 'string', required: true, description: '任务编号，如 T1' },
+      status: { type: 'string', required: true, enum: ['COMPLETED', 'INTERRUPTED'], description: '停机类型：COMPLETED（意图探透正常完工）或 INTERRUPTED（超时/受阻现场封存，未下终局定论）' },
+      summary: { type: 'string', description: '简短分析与结论（<=100字：点明依据的关键实证编号 [E#] 及分析结论；严禁出现命令行、参数细节或未做事项套话；INTERRUPTED 时仅陈述已实证进展与卡点）' },
       evidenceId: { type: 'string', description: '本次任务认领的核心实证编号（如终端回显提示的 E1）' },
-      explanation: { type: 'string', description: '对核心实证的语义说明（如该证据第几行记录了事实）' },
-      discoveredEndpointsJson: {
-        type: 'string',
-        description: '可选：本次任务探明的端点列表 JSON 数组字符串，如 [{"path":"/login","method":"POST","statusCode":200}]',
+      explanation: { type: 'string', description: '对所认领实证的极简动作说明（<=30字：只说明该证据做了什么操作，不贴命令原文，如"ffuf 扫描根路径常见字典"）' },
+      discoveredEndpoints: {
+        type: 'array',
+        description: '可选：本次任务探明的端点列表',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            path: { type: 'string', required: true, description: '端点路径，如 /api/login' },
+            method: { type: 'string', description: 'HTTP 方法，默认 GET' },
+            statusCode: { type: 'integer', description: 'HTTP 响应状态码' },
+            summary: { type: 'string', description: '端点能力或响应摘要' },
+          },
+        },
       },
       findingTitle: { type: 'string', description: '漏洞结论标题。凡是复现/验证出可利用漏洞或越权、未授权访问、信息泄露的任务必须填写，否则该任务的工作不算产出。只有纯侦察、探测类任务确认目标无漏洞时才留空' },
-      severity: { type: 'string', description: '发现漏洞时必填：CRITICAL / HIGH / MEDIUM / LOW' },
+      severity: { type: 'string', enum: ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'], description: '发现漏洞时必填：CRITICAL / HIGH / MEDIUM / LOW' },
       reproductionCommand: { type: 'string', description: '确定性漏洞复现命令行（PoC/Oracle）' },
       hypothesis: { type: 'string', description: '可选：若存在需后续验证的假设，填写假设内容以记录为 H#' },
       findingPending: { type: 'boolean', description: '仅在任务属于"验证某漏洞是否存在、但本次确认不存在"时填 true，声明已核查且无发现。侦察类任务不要填此项也不要填 findingTitle' },

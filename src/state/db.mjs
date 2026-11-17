@@ -2,6 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+/**
+ * 已定稿：VERIFIED 与 UNVERIFIED 均为不可变历史终态，禁止原地重跑或迟到回写拨回运行态。
+ */
+export const SEALED_TASK_STATUS = ['VERIFIED', 'UNVERIFIED'];
+
 export function defaultMetrics() {
   return {
     modelCalls: 0,
@@ -123,7 +128,6 @@ export class AegisGraphDB {
         result_summary TEXT,
         guidance TEXT DEFAULT '',
         progress TEXT DEFAULT '',
-        active_tool TEXT,
         last_activity_at INTEGER,
         output_evidence_ids_json TEXT DEFAULT '[]',
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -210,7 +214,6 @@ export class AegisGraphDB {
       "ALTER TABLE exchanges ADD COLUMN metadata_json TEXT DEFAULT '{}';",
       "ALTER TABLE tasks ADD COLUMN guidance TEXT DEFAULT '';",
       "ALTER TABLE tasks ADD COLUMN progress TEXT DEFAULT '';",
-      "ALTER TABLE tasks ADD COLUMN active_tool TEXT;",
       "ALTER TABLE tasks ADD COLUMN last_activity_at INTEGER;",
       "ALTER TABLE tasks ADD COLUMN output_evidence_ids_json TEXT DEFAULT '[]';",
       "ALTER TABLE findings ADD COLUMN role TEXT DEFAULT 'worker';",
@@ -355,20 +358,16 @@ export class AegisGraphDB {
     dependsOn = undefined,
     guidance = '',
     resultSummary = '',
-    progress = '',
-    activeTool = null,
-    lastActivityAt = Date.now(),
-    outputEvidenceIds = [],
   }) {
     const existing = this.db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
-    // 已进入 RUNNING / VERIFIED / UNVERIFIED 的历史节点严格只读，禁止通过 upsertTask 原地重写
-    if (existing && ['RUNNING', 'VERIFIED', 'UNVERIFIED'].includes(existing.status)) {
+    // 已进入 RUNNING 或已定稿终态的历史节点严格只读，禁止通过 upsertTask 原地重写
+    if (existing && (existing.status === 'RUNNING' || SEALED_TASK_STATUS.includes(existing.status))) {
       return this.getTask(id);
     }
 
     const subj = title || subject || existing?.subject || id;
     const nextRole = role || existing?.role || 'worker';
-    let initStatus = status === 'WAITING' ? 'WAITING_DEPS' : status;
+    let initStatus = status;
     if (!initStatus) {
       if (existing) {
         initStatus = existing.status;
@@ -376,17 +375,17 @@ export class AegisGraphDB {
         initStatus = (Array.isArray(dependsOn) && dependsOn.length > 0) ? 'WAITING_DEPS' : 'READY';
       }
     }
-    const nextProgress = progress || (initStatus === 'UNVERIFIED'
+    const nextProgress = initStatus === 'UNVERIFIED'
       ? '✗ 主控已废止'
-      : (existing?.progress || (initStatus === 'READY' ? '就绪待派发' : '等待前序任务')));
+      : (existing?.progress || (initStatus === 'READY' ? '就绪待派发' : '等待前序任务'));
     const nextSummary = resultSummary || (initStatus === 'UNVERIFIED' ? (guidance || '主控废止/改道') : (existing?.result_summary || ''));
 
     this.db.prepare(`
       INSERT INTO tasks (
         id, subject, role, target_asset_id, status, guidance, result_summary,
-        progress, active_tool, last_activity_at, output_evidence_ids_json
+        progress, last_activity_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         subject = excluded.subject,
         role = excluded.role,
@@ -395,7 +394,6 @@ export class AegisGraphDB {
         guidance = COALESCE(NULLIF(excluded.guidance, ''), tasks.guidance),
         result_summary = COALESCE(NULLIF(excluded.result_summary, ''), tasks.result_summary),
         progress = COALESCE(NULLIF(excluded.progress, ''), tasks.progress),
-        active_tool = COALESCE(excluded.active_tool, tasks.active_tool),
         last_activity_at = COALESCE(excluded.last_activity_at, tasks.last_activity_at),
         updated_at = CURRENT_TIMESTAMP;
     `).run(
@@ -407,9 +405,7 @@ export class AegisGraphDB {
       guidance,
       nextSummary,
       nextProgress,
-      activeTool,
-      lastActivityAt,
-      JSON.stringify(outputEvidenceIds || [])
+      Date.now()
     );
 
     if (Array.isArray(dependsOn)) {
@@ -437,7 +433,7 @@ export class AegisGraphDB {
 
     const sets = ['updated_at = CURRENT_TIMESTAMP'];
     const vals = [];
-    const nextStatus = patch.status === 'WAITING' ? 'WAITING_DEPS' : patch.status;
+    const nextStatus = patch.status;
     const fields = [
       ['title', 'subject', (v) => v],
       ['subject', 'subject', (v) => v],
@@ -445,7 +441,6 @@ export class AegisGraphDB {
       ['targetAssetId', 'target_asset_id', (v) => v],
       ['guidance', 'guidance', (v) => v],
       ['progress', 'progress', (v) => v],
-      ['activeTool', 'active_tool', (v) => v],
       ['stopReason', 'stop_reason', (v) => v],
       ['claimedEvidenceId', 'claimed_evidence_id', (v) => v],
       ['claimExplanation', 'claim_explanation', (v) => v],
@@ -572,6 +567,11 @@ export class AegisGraphDB {
     this.db.prepare('UPDATE exchanges SET verified = 1 WHERE id = ?').run(String(id));
   }
 
+  updateExchangeSummary(id, summary) {
+    if (!id || !summary) return;
+    this.db.prepare('UPDATE exchanges SET summary = ? WHERE id = ?').run(String(summary).trim(), String(id));
+  }
+
   nextExchangeId() {
     const count = this.db.prepare('SELECT COUNT(*) as cnt FROM exchanges').get().cnt;
     return `E${count + 1}`;
@@ -655,7 +655,6 @@ export class AegisGraphDB {
       status: row.status,
       stopReason: row.stop_reason || '',
       progress: row.progress || '',
-      activeTool: row.active_tool || null,
       lastActivityAt: row.last_activity_at || Date.now(),
       claimedEvidenceId: row.claimed_evidence_id || null,
       claimExplanation: row.claim_explanation || null,
@@ -812,8 +811,97 @@ export class AegisGraphDB {
     return this.db.prepare('SELECT * FROM exchanges ORDER BY rowid ASC').all();
   }
 
+  _formatTaskLine(t) {
+    const keyEid = t.claimed_evidence_id || t.claimedEvidenceId || (safeJsonParse(t.output_evidence_ids_json, t.outputEvidenceIds || []).slice(-1)[0] || null);
+    const expRaw = (t.claim_explanation || t.claimExplanation || '').replace(/\s+/g, ' ').trim();
+    const shortExp = expRaw.length > 50 ? expRaw.slice(0, 50) + '...' : expRaw;
+    const evPart = keyEid ? ` | 实证: [${keyEid}]${shortExp ? ` (${shortExp})` : ''}` : '';
+    const rawSummary = (t.result_summary || t.resultSummary || '').replace(/\s+/g, ' ').trim();
+    const shortSummary = rawSummary.length > 120 ? rawSummary.slice(0, 120) + '...' : rawSummary;
+    const summaryPart = shortSummary ? ` | summary: ${shortSummary}` : '';
+    const deps = t.blocked_by_list || '';
+    const depPart = deps && t.status === 'WAITING_DEPS' ? ` (依赖: ${deps})` : '';
+    return `- **[${t.id}]** ${t.subject} —— **[${t.status}]**${depPart}${evPart}${summaryPart}`;
+  }
+
   /**
-   * 编译只读 Markdown 态势黑板 (专供 LLM 和人类查看，零 Token 损耗)
+   * 为子工兵拼接精准上游状态切片（不塞入整张 blackboard.md 与无关分支，也不放命令原文）
+   */
+  getUpstreamContext(taskId, guidance = '') {
+    const depIds = this.db.prepare('SELECT blocked_by FROM task_dependencies WHERE task_id = ? ORDER BY rowid ASC').all(String(taskId)).map((r) => r.blocked_by);
+    const guidanceTaskRefs = (guidance || '').match(/\bT\d+[A-Z]*\b/gi) || [];
+    const targetTaskIds = [];
+    const seenTasks = new Set([String(taskId).toUpperCase()]);
+    for (const rawTid of [...depIds, ...guidanceTaskRefs]) {
+      const tid = String(rawTid).toUpperCase();
+      if (seenTasks.has(tid)) continue;
+      seenTasks.add(tid);
+      targetTaskIds.push(tid);
+    }
+
+    const upstreamRows = [];
+    for (const tid of targetTaskIds) {
+      const row = this.db.prepare(`
+        SELECT t.*, (SELECT GROUP_CONCAT(td.blocked_by, ', ') FROM task_dependencies td WHERE td.task_id = t.id) as blocked_by_list
+        FROM tasks t WHERE t.id = ?
+      `).get(tid);
+      if (row) upstreamRows.push(row);
+    }
+
+    const evLines = [];
+    const seenEids = new Set();
+    const pushRefEvidence = (eid, sourceTag) => {
+      if (!eid || seenEids.has(eid)) return;
+      const ex = this.getExchange(eid);
+      if (!ex) return;
+      seenEids.add(eid);
+      const rawSum = (ex.summary || '').trim();
+      const note = rawSum && !rawSum.startsWith('bash:') ? `: ${rawSum}` : ` (${ex.tool || 'bash'})`;
+      evLines.push(`- [${eid}] (${sourceTag})${note}`);
+    };
+    for (const row of upstreamRows) {
+      for (const eid of safeJsonParse(row.output_evidence_ids_json, [])) {
+        pushRefEvidence(eid, row.id);
+      }
+    }
+    for (const rawRef of ((guidance || '').match(/\bE\d+\b/gi) || [])) {
+      pushRefEvidence(rawRef.toUpperCase(), '指引引用');
+    }
+    for (const leadEx of this.getExchanges('LEAD').slice(-8)) {
+      pushRefEvidence(leadEx.id, '主控实证 LEAD');
+    }
+
+    const sections = [];
+    if (upstreamRows.length > 0) {
+      sections.push('### 前置/关联任务状态', ...upstreamRows.map((r) => this._formatTaskLine(r)), '');
+    }
+    if (evLines.length > 0) {
+      sections.push('### 可查阅实证编号 (调用 aegis_read_evidence({ id: "E#" }) 读取原文)', ...evLines, '');
+    }
+
+    let endpoints = [];
+    try { endpoints = this.db.prepare('SELECT * FROM asset_endpoints ORDER BY path ASC LIMIT 20').all(); } catch {}
+    if (endpoints.length > 0) {
+      sections.push(
+        '### 已探明端点',
+        ...endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` [${ep.status_code || '-'}]${ep.sample_evidence_id ? ` (实证: ${ep.sample_evidence_id})` : ''}`),
+        ''
+      );
+    }
+
+    const creds = this.getCredentials();
+    if (creds.length > 0) {
+      sections.push(
+        '### 已捕获凭据',
+        ...creds.map((c) => `- [${c.id}] \`${c.username}\` : ${c.password ? `\`${c.password}\`` : '*(empty/token)*'}${c.usable_pattern ? ` [${c.usable_pattern}]` : ''}`),
+        ''
+      );
+    }
+    return sections.join('\n').trim();
+  }
+
+  /**
+   * 编译只读 Markdown 态势黑板 (专供 Lead 与人类查看)
    */
   compileBlackboardMarkdown(targetPath = null) {
     const assets = this.getAssets();
@@ -878,36 +966,13 @@ export class AegisGraphDB {
     lines.push('## 3. 任务拓扑与因果依赖 (Exploration Graph DAG)');
     if (leadExchanges.length > 0) {
       const leadIds = leadExchanges.map((ex) => ex.id);
-      lines.push(`- **[LEAD]** (lead) 主控自跑先期/中场直采实证 —— 共 ${leadIds.length} 条 (${leadIds.slice(-8).map((id) => `[${id}]`).join(', ')}${leadIds.length > 8 ? ' ...可用 aegis_read_evidence({ id: "LEAD" }) 翻页' : ''})`);
+      lines.push(`- **[LEAD]** 主控直采实证 (${leadIds.length} 条): ${leadIds.slice(-8).map((id) => `[${id}]`).join(', ')}${leadIds.length > 8 ? ' ...' : ''}`);
     }
     if (tasksWithDeps.length === 0 && leadExchanges.length === 0) {
       lines.push('*当前暂无已登记任务*');
     } else {
       for (const t of tasksWithDeps) {
-        const targetText = t.target_asset_id ? ` -> ${t.target_asset_id}` : '';
-        const statusTag = t.status;
-        let line = `- **[${t.id}]** (${t.role}) ${t.subject}${targetText} —— **[${statusTag}]**`;
-
-        if (t.claimed_evidence_id) {
-          line += ` (实证认领: [${t.claimed_evidence_id}]${t.claim_explanation ? ` - ${t.claim_explanation}` : ''})`;
-        } else {
-          // 提取已交付的 E# 实证编号
-          const evMatches = t.result_summary ? (t.result_summary.match(/E\d+/g) || []) : [];
-          const uniqueEvs = [...new Set(evMatches)];
-          if (uniqueEvs.length > 0) {
-            line += ` (实证: ${uniqueEvs.slice(0, 5).join(', ')}${uniqueEvs.length > 5 ? '...' : ''})`;
-          }
-        }
-
-        lines.push(line);
-
-        // 拓扑依赖展示
-        if (t.blocked_by_list && t.status === 'WAITING_DEPS') {
-          lines.push(`  └── ⏸ 前置依赖: **[${t.blocked_by_list}]** (等待解锁)`);
-        }
-        if (t.blocks_list && t.status !== 'VERIFIED') {
-          lines.push(`  └── 🔒 阻塞下游: **[${t.blocks_list}]**`);
-        }
+        lines.push(this._formatTaskLine(t));
       }
     }
 
@@ -920,9 +985,6 @@ export class AegisGraphDB {
         const verStatus = f.verified ? '✅ 已复核 (Verified)' : '⏳ 待复核';
         const pocText = f.reproduction_command ? ` | PoC: \`${f.reproduction_command}\`` : '';
         lines.push(`- **[${f.id}]** [${f.severity || 'HIGH'}] **${f.vuln_title}** (实证: \`[${f.evidence_id}]\`)${pocText} —— ${verStatus}`);
-        if (f.explanation) {
-          lines.push(`  > 说明: ${f.explanation}`);
-        }
       }
     }
 

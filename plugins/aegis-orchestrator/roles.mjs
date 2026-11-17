@@ -30,14 +30,44 @@ const COMMON_WORKER_TOOLS = [
   'aegis_stop_task',
   'aegis_read_evidence',
   'bash',
+  'job_output',
+  'job_list',
+  'job_kill',
   'read',
+  'read_image',
+  'grep',
+  'glob',
+  'write',
+  'edit',
   'skill',
 ];
 
 const BASE_ROLE_TOOLS = {
-  lead: ['aegis_plan_tasks', 'aegis_read_evidence', 'bash', 'read', 'skill'],
+  lead: ['aegis_create_plan', 'aegis_update_plan', 'aegis_dispatch_plan', 'aegis_read_evidence', 'bash', 'read', 'read_image', 'grep', 'glob', 'skill'],
   worker: COMMON_WORKER_TOOLS,
 };
+
+function resolveRealWithMissingTail(targetPath) {
+  let cur = path.resolve(targetPath);
+  const tail = [];
+  while (!fs.existsSync(cur)) {
+    const parent = path.dirname(cur);
+    if (parent === cur) return path.resolve(targetPath);
+    tail.unshift(path.basename(cur));
+    cur = parent;
+  }
+  return path.join(fs.realpathSync(cur), ...tail);
+}
+
+/** 校验工兵 write/edit 写入路径仅限 /tmp 或 /var/tmp 临时区，严禁触碰仓库源码与 runs 状态库 */
+export function isAllowedScratchWritePath(rawPath, { aegisRoot, cwd = process.cwd() } = {}) {
+  if (!rawPath || typeof rawPath !== 'string') return false;
+  const resolved = resolveRealWithMissingTail(path.resolve(cwd, rawPath));
+  const realRoot = aegisRoot ? resolveRealWithMissingTail(aegisRoot) : null;
+  if (realRoot && (resolved === realRoot || resolved.startsWith(realRoot + path.sep))) return false;
+  const tmpRoots = ['/tmp', '/var/tmp'].map((d) => (fs.existsSync(d) ? fs.realpathSync(d) : d));
+  return tmpRoots.some((root) => resolved.startsWith(root + path.sep));
+}
 
 /**
  * 角色工具白名单：所有细分执行工兵均统一归一化为 worker。

@@ -8,8 +8,8 @@ import { createRuntimeActions } from '../plugins/aegis-orchestrator/workflow.mjs
 import { AegisStateStore } from '../src/state/store.mjs';
 
 /**
- * 复现"聊天会话 Lead"路径：拥有 aegis_plan_tasks（内置默认 autoDispatch 自动派发），
- * 没有任何代码执行工具。断言：图真的落库、工兵真的被派出。
+ * 复现"聊天会话 Lead"路径：三权分立工具（create 写库不发车 -> dispatch 显式派发）。
+ * 没有任何代码执行工具。断言：图真的落库、工兵仅在 dispatch 后被派出。
  */
 function createRootSessionMock() {
   const spawned = [];
@@ -56,7 +56,7 @@ test('Root session: plan writes graph.db rows and dispatch spawns real teammates
 
   const { ctx, spawned, sentMessages } = createRootSessionMock();
   const leadAgent = { id: 'root-lead', session: { id: 'root-session-1' }, followup: () => {}, whenIdle: async () => {} };
-  const runtime = { rootDir: tmpRoot, store: null, leadAgent, acceptedTaskIds: new Set(), assistantReplies: new Map(), toolHandlers: {} };
+  const runtime = { rootDir: tmpRoot, store: null, leadAgent, assistantReplies: new Map(), toolHandlers: {} };
   const actions = createRuntimeActions(ctx, runtime, { AEGIS_ROOT: tmpRoot });
   const handlers = createToolHandlers(runtime, { AEGIS_ROOT: tmpRoot });
   Object.assign(runtime.toolHandlers, handlers);
@@ -64,7 +64,7 @@ test('Root session: plan writes graph.db rows and dispatch spawns real teammates
 
   // 0) 未经过用户首轮消息初始化 Run 时禁止任何工具建库
   await assert.rejects(
-    () => handlers.aegis_plan_tasks({ targetUrl: 'http://127.0.0.1:9', tasksJson: [{ id: 'T1', title: 'x', role: 'worker' }] }, { agent: leadAgent }),
+    () => handlers.aegis_create_plan({ targetUrl: 'http://127.0.0.1:9', tasks: [{ id: 'T1', title: 'x', role: 'worker' }] }, { agent: leadAgent }),
     /AEGIS_RUN_NOT_INITIALIZED/
   );
 
@@ -76,21 +76,21 @@ test('Root session: plan writes graph.db rows and dispatch spawns real teammates
 
   // 1) 无目标时拒绝规划（不产生幻影目标）
   await assert.rejects(
-    () => handlers.aegis_plan_tasks({ tasksJson: [{ id: 'T1', title: 'x', role: 'discovery-worker' }] }, { agent: leadAgent }),
+    () => handlers.aegis_create_plan({ tasks: [{ id: 'T1', title: 'x', role: 'discovery-worker' }] }, { agent: leadAgent }),
     /AEGIS_TARGET_REQUIRED/
   );
 
   // 2) 空拓扑拒绝规划
   await assert.rejects(
-    () => handlers.aegis_plan_tasks({ targetUrl: 'http://127.0.0.1:9', tasksJson: [] }, { agent: leadAgent }),
+    () => handlers.aegis_create_plan({ targetUrl: 'http://127.0.0.1:9', tasks: [] }, { agent: leadAgent }),
     /AEGIS_PLAN_EMPTY/
   );
 
-  // 3) 正常规划：默认 autoDispatch: true，建图后自动并发派发首轮就绪节点
-  const plan = await handlers.aegis_plan_tasks({
+  // 3) 建图（只写库，绝不自动派发）
+  const plan = await handlers.aegis_create_plan({
     targetUrl: 'http://127.0.0.1:9',
     goalSummary: '对本地授权靶场开展服务探测与接口审计',
-    tasksJson: [
+    tasks: [
       { id: 'T1', title: '端口与服务探测', role: 'discovery-worker', dependsOn: [] },
       { id: 'T2', title: '接口越权测试', role: 'discovery-worker', dependsOn: ['T1'] },
       { id: 'T3', title: '独立复核', role: 'verifier', dependsOn: ['T2'] },
@@ -98,6 +98,7 @@ test('Root session: plan writes graph.db rows and dispatch spawns real teammates
   }, { agent: leadAgent });
   assert.equal(plan.ok, true);
   assert.equal(plan.runId, store.runId, '必须复用首轮消息已创建的唯一 runId');
+  assert.equal(spawned.length, 0, 'aegis_create_plan 只建图，绝不自动派发工兵');
 
   // 图真的落库：SQLite 中必须查到 3 个节点
   const dbPath = path.join(runtime.store.runDir, 'graph.db');
@@ -110,13 +111,17 @@ test('Root session: plan writes graph.db rows and dispatch spawns real teammates
   const deps = runtime.store.graphDB.db.prepare('SELECT task_id, blocked_by FROM task_dependencies ORDER BY task_id').all();
   assert.deepEqual(deps.map((d) => `${d.task_id}->${d.blocked_by}`), ['T2->T1', 'T3->T2']);
 
-  // 4) 派发验证：只派发就绪的那一个 (T1)，绝不能一次吐出全部三个
+  // 4) 显式点名派发（传 T1 和尚未满足依赖的 T2）：只派发 READY 的 T1，拒绝 WAITING_DEPS 的 T2
+  const dispatched = await handlers.aegis_dispatch_plan({
+    taskIds: ['T1', 'T2'],
+  }, { agent: leadAgent });
   const agentFor = (id) => ctx.agents.get(id);
-  assert.ok(plan.autoDispatched, '必须产生自动派发报告');
-  assert.equal(plan.autoDispatched.length, 1, '首轮只能派发就绪的 T1');
-  assert.equal(plan.autoDispatched[0].status, 'DISPATCHED_ASYNC', '工兵必须是异步派发到后台');
+  assert.equal(dispatched.ok, true);
+  assert.equal(dispatched.dispatched.length, 1, '只能派发就绪的 T1');
+  assert.equal(dispatched.dispatched[0].status, 'DISPATCHED_ASYNC', '工兵必须是异步派发到后台');
+  assert.equal(dispatched.rejected?.[0]?.id, 'T2');
+  assert.equal(dispatched.rejected?.[0]?.status, 'WAITING_DEPS');
   assert.equal(spawned.length, 1, '必须真的 spawn 出一个工兵子智能体');
-  // 成员名 = <归一化角色>-<小写任务号>：Team 内成员名必须唯一且满足 lower-kebab-case。
   assert.equal(spawned[0].name, 'worker-t1', '工兵名由归一化角色 + 任务号组成，保证 Team 内唯一');
   assert.ok(agentFor(spawned[0].id), 'spawn 出的成员必须是真实会话');
 
@@ -132,8 +137,9 @@ test('Root session: plan writes graph.db rows and dispatch spawns real teammates
   assert.equal(sentMessages[0].target, 'lead');
   assert.match(sentMessages[0].content[0].text, /准出打回/);
 
-  // 无就绪任务时即使再次触发规划，也不得凭空派发或切换 runId
-  const blocked = await handlers.aegis_plan_tasks({ tasksJson: [] }, { agent: leadAgent });
+  // 无就绪任务时点名 dispatch 不得凭空派发或切换 runId
+  const blocked = await handlers.aegis_dispatch_plan({ taskIds: ['T2'] }, { agent: leadAgent });
+  assert.equal(blocked.ok, false);
   assert.equal(blocked.runId, store.runId);
-  assert.equal(blocked.autoDispatched, null, '无就绪任务时不得凭空派发');
+  assert.equal(blocked.dispatched.length, 0, '无就绪任务时不得凭空派发');
 });

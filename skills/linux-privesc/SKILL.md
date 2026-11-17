@@ -1,11 +1,15 @@
 ---
 name: linux-privesc
-description: Linux 本地提权与权限提升审计。当工兵获取系统命令执行权限后，排查 SUID 特权文件、Sudo 错配、定时任务、特权服务与内核提权时调用。
+description: "Linux 本地提权与跨用户横向枚举。触发：获取 SSH 凭据/Shell、受限 rbash 环境、sudo -l 存在 NOPASSWD（含 cp/可写或待建路径/中转用户）、SUID 二进制、内网仅 127.0.0.1 监听端口。"
 ---
 
 # Linux 本地提权与权限审计规范 (Linux Privilege Escalation)
 
 遵循渐进式暴露规范。主文档保持在 100 行内，具体分析模式查阅 [references/playbooks.md](./references/playbooks.md)。
+
+## 关键触发必做动作
+- **口令非交互直连与 rbash 逃逸**：优先用 `sshpass -p '<PASS>' ssh ... -t "/bin/bash"` 直接拉起无限制交互或单条命令，禁止手搓 `expect` 阻塞；
+- **UID/用户跃迁必重查**：每当切换到新非 root 用户或取得新 `euid`，必须立即在新身份下重跑 `sudo -l -n` 与 `find / -perm -4000`，同时检查 `sudo -l` 授权目标是否可写或父目录可写待建。
 
 ## 1. 作业流程
 
@@ -29,10 +33,10 @@ description: Linux 本地提权与权限提升审计。当工兵获取系统命�
 | 场景与需求 | 参考文档位置 | 核心要点 |
 |---|---|---|
 | SUID 特权文件排查 | [references/playbooks.md#suid-enumeration](./references/playbooks.md#suid-enumeration) | 定位自定义或高危特权二进制，提取提权路径 |
-| Sudo 错配与免密提权 | [references/playbooks.md#sudo-misconfig](./references/playbooks.md#sudo-misconfig) | 查找 NOPASSWD 指令与危险二进制交互 |
+| Sudo 错配与免密提权 | [references/playbooks.md#sudo-misconfig](./references/playbooks.md#sudo-misconfig) | NOPASSWD、可写/待建路径及中转写 `authorized_keys` |
 | 计划任务与本地隐藏服务 | [references/playbooks.md#cron-and-local-ports](./references/playbooks.md#cron-and-local-ports) | 发现 root 属主自动化任务与本地私有端口 |
 | 本地端口转发与隧道 | [references/playbooks.md#tunneling-pivoting](./references/playbooks.md#tunneling-pivoting) | SSH 本地转发与 socat 端口串联 |
-| 受限 Shell 逃逸与凭据猎杀 | [references/playbooks.md#rbash-credentials](./references/playbooks.md#rbash-credentials) | rbash 绕过技巧与全盘敏感配置速查 |
+| 受限 Shell 逃逸与凭据猎杀 | [references/playbooks.md#rbash-credentials](./references/playbooks.md#rbash-credentials) | `sshpass` + `ssh -t "/bin/bash"` 绕过 `rbash` 与敏感配置速查 |
 
 ## 3. 作业红线
 - 提权测试以取得 root/管理员权限实证（如 `id` 输出 `uid=0(root)`）为终点；

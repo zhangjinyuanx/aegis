@@ -1,6 +1,6 @@
 ---
 name: binary-bof
-description: 二进制可执行文件静态逆向、安全缓解机制检查与栈溢出动态调试。当需要分析未知 ELF/PE 二进制、定位缓冲区溢出偏移、排查坏字符或用 gdb/pwntools 构造通用内存破坏 PoC 时调用。
+description: "二进制静态逆向与栈溢出调试。触发：从 Web/靶机下载未知 ELF/PE 可执行文件（需提取 ASCII/UTF-16 宽字符、r2/objdump 审计）、检查 checksec 或本地端口存在溢出崩溃点。"
 ---
 
 # 二进制逆向与栈溢出调试规范 (Binary Analysis & Stack BOF)
@@ -25,7 +25,7 @@ description: 二进制可执行文件静态逆向、安全缓解机制检查与�
 
 | 场景与需求 | 参考文档位置 | 核心要点 |
 |---|---|---|
-| 静态逆向与编译保护检查 | [references/playbooks.md#static-triage](./references/playbooks.md#static-triage) | `file`/`strings`/`objdump`/`checksec` 快速定性 |
+| 静态逆向与编译保护检查 | [references/playbooks.md#static-triage](./references/playbooks.md#static-triage) | `file`/`strings -el`/`r2 -q`/`checksec` 快速定性 |
 | GDB 非交互崩溃与偏移测量 | [references/playbooks.md#gdb-offset](./references/playbooks.md#gdb-offset) | `cyclic` 生成与 `gdb -batch` 寄存器取证 |
 | GDB Python 自动化批处理脚本 | [references/playbooks.md#gdb-scripting](./references/playbooks.md#gdb-scripting) | 动态下断点、内存与返回值免人工自动化转储 |
 | 坏字符排查、Gadget 与 pwntools 模板 | [references/playbooks.md#bof-exploit](./references/playbooks.md#bof-exploit) | `JMP ESP` 检索与标准 Python 利用骨架 |

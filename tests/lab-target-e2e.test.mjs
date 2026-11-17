@@ -28,7 +28,6 @@ test('End-to-end: agents must find the lab holes over real HTTP, and fakes are r
     rootDir: tmpRoot,
     store,
     getRunStore: () => store,
-    acceptedTaskIds: new Set(),
     assistantReplies: new Map(),
     toolHandlers: {},
   };
@@ -39,11 +38,10 @@ test('End-to-end: agents must find the lab holes over real HTTP, and fakes are r
   Object.assign(runtime.toolHandlers, h);
   const mockExec = { agent: leadAgent };
 
-  const plan = await h.aegis_plan_tasks({
+  const plan = await h.aegis_create_plan({
     targetUrl: lab.targetUrl,
     goalSummary: '对本地授权靶场做接口越权与路径穿越取证',
-    autoDispatch: false,
-    tasksJson: [
+    tasks: [
       { id: 'T1', title: '服务指纹与接口枚举', role: 'discovery-worker', dependsOn: [] },
       { id: 'T2', title: 'IDOR 越权读取他人记录', role: 'aegis-pentest', dependsOn: ['T1'] },
       { id: 'T3', title: '路径穿越与越权导出', role: 'aegis-pentest', dependsOn: ['T2'] },
@@ -137,16 +135,15 @@ test('End-to-end: a hallucinated finding with no disk evidence is rejected', asy
   const store = new AegisStateStore({ rootDir: tmpRoot });
   const leadAgent = { id: 'lead', session: { id: 'session-lab-e2e-2' } };
   store.setSessionId(leadAgent.session.id);
-  const runtime = { rootDir: tmpRoot, store, getRunStore: () => store, acceptedTaskIds: new Set(), assistantReplies: new Map(), toolHandlers: {} };
+  const runtime = { rootDir: tmpRoot, store, getRunStore: () => store, assistantReplies: new Map(), toolHandlers: {} };
   runtime.recordAccessAudit = () => {};
   runtime.actions = createRuntimeActions(mockCtx(), runtime, { AEGIS_ROOT: tmpRoot });
   const h = createToolHandlers(runtime, { AEGIS_ROOT: tmpRoot });
   Object.assign(runtime.toolHandlers, h);
 
-  await h.aegis_plan_tasks({
+  await h.aegis_create_plan({
     targetUrl: 'http://127.0.0.1:1',
-    autoDispatch: false,
-    tasksJson: [{ id: 'T1', title: '凭空宣称拿下', role: 'aegis-pentest', dependsOn: [] }],
+    tasks: [{ id: 'T1', title: '凭空宣称拿下', role: 'aegis-pentest', dependsOn: [] }],
   }, { agent: leadAgent });
   runtime.store.updateTask('T1', { status: 'RUNNING' });
   runtime.store.addFinding({ id: 'F1', taskId: 'T1', title: '不存在的漏洞', severity: 'critical', evidenceIds: [] });

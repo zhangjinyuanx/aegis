@@ -1,14 +1,13 @@
 /**
- * @aegis/dsh-plugin-gates
+ * @aegis/aegis-orchestrator
  *
- * 基于 DeepSeek Harness 原生插件机制（ctx.tools / ctx.agentTeams / ctx.on）的门禁与取证插件：
- *  1. 工具注册 (ctx.tools.register)：注册 HTTP 越权探测、入侵日志审计、独立复核重放等 7 个工具；
+ * 基于 DeepSeek Harness 原生插件机制（ctx.tools / ctx.agentTeams / ctx.on）的编排与门禁插件：
+ *  1. 工具注册 (ctx.tools.register)：注册三权分立规划/派发 (`create/update/dispatch_plan`)、停机验收、资产/凭据登记及实证读取等 7 个工具；
  *  2. 角色隔离与准出门禁 (ctx.on('agent/created') + tools.guard)：按角色收紧可用工具，拦截无 E# 磁盘证据的假完成；
- *  3. 事件监听 (ctx.on('session/event'))：自动同步 Harness 原生 Team 任务板、队友状态与 Token 计费到 Aegis 黑板；
- *  4. 原生团队派发 (ctx.agentTeams)：直接使用 createTask / spawnTeammate 派发子智能体，联动网页自带 Agent Team 面板。
+ *  3. 事件监听与自动存证 (ctx.on('session/event') + tools/post-execute)：统计 Token 计费并自动将命令回显收录为 E# 落入 SQLite graph.db；
+ *  4. 团队派发 (ctx.agentTeams)：直接使用 spawnTeammate / sendMessage 调度工兵并发取证并向 Lead 信箱汇报。
  */
 
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineTool } from '@deepseek-ai/dsh-tools';
@@ -16,7 +15,7 @@ import { AegisStateStore } from '../../src/state/store.mjs';
 
 import { TOOL_DEFINITIONS, createToolHandlers } from './tools/index.mjs';
 import { createRuntimeActions } from './workflow.mjs';
-import { ROLE_ALLOWED_TOOLS, loadPrompt, getRolePrompt, normalizeRole } from './roles.mjs';
+import { ROLE_ALLOWED_TOOLS, loadPrompt, getRolePrompt, normalizeRole, isAllowedScratchWritePath } from './roles.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AEGIS_ROOT = path.resolve(__dirname, '../..');
@@ -24,15 +23,15 @@ const AEGIS_ROOT = path.resolve(__dirname, '../..');
 export const name = 'aegis-orchestrator';
 // cordis 的 inject 是「服务名 → 拦截配置」映射，数组即纯必需集。
 // agentTeams 由 experimental-agent-team-profile 提供（headless / web 都挂了该 bundle）；
-// 访问处仍走 ctx.agentTeams 存在性判断，缺失时 Lead 自动降级为自带执行工具。
-export const inject = ['tools', 'agents', 'skills', 'agentTeams', 'subagents'];
+// 访问处仍走 ctx.agentTeams 存在性判断，缺失时 Lead 自动降级为单机探查提示。
+export const inject = ['tools', 'agents', 'agentTeams', 'subagents'];
 
 export function apply(ctx) {
   const runtime = (globalThis.__AEGIS_RUNTIME__ ??= {});
   initRuntimeSyncState(ctx, runtime);
 
-  // 1. 注册技能与 7 个安全取证/门禁工具
-  installSkillsAndTools(ctx, runtime);
+  // 1. 注册 7 个安全编排/取证/门禁工具（技能文件由 harness-setup 软链至 .dsh/skills，交由 DSH 原生 skill-filesystem 自动发现与监听）
+  installTools(ctx, runtime);
 
   // 1.1 挂载原生工具执行后自动存证拦截 (tools/post-execute)
   installAutoEvidenceCapture(ctx, runtime);
@@ -55,7 +54,6 @@ function initRuntimeSyncState(ctx, runtime) {
   runtime.sessionToRoot ??= new Map();
   runtime.agentRoles ??= new Map();
   runtime.agentTasks ??= new Map();
-  runtime.acceptedTaskIds ??= new Set();
 
   runtime.ensureRunForSession = (sessionId, { forceNew = false } = {}) => {
     if (!forceNew && sessionId && runtime.runsBySession.has(sessionId)) {
@@ -68,9 +66,6 @@ function initRuntimeSyncState(ctx, runtime) {
       runtime.sessionToRoot.set(sessionId, sessionId);
     }
     runtime.store = store;
-    if (runtime.agentTeams) {
-      runtime.agentTeams.harnessTasks = new Map();
-    }
     return store;
   };
 
@@ -83,7 +78,7 @@ function initRuntimeSyncState(ctx, runtime) {
   };
 }
 
-function installSkillsAndTools(ctx, runtime) {
+function installTools(ctx, runtime) {
   const safeRegister = (label, fn) => {
     try {
       fn();
@@ -96,30 +91,7 @@ function installSkillsAndTools(ctx, runtime) {
     }
   };
 
-  // 动态扫描并注册 skills/ 目录下的所有技能规范
-  const skillsDir = path.join(AEGIS_ROOT, 'skills');
-  if (fs.existsSync(skillsDir)) {
-    for (const dirName of fs.readdirSync(skillsDir)) {
-      const skillPath = path.join(skillsDir, dirName, 'SKILL.md');
-      if (!fs.existsSync(skillPath)) continue;
-      safeRegister(`skill:${dirName}`, () => {
-        const raw = fs.readFileSync(skillPath, 'utf8');
-        const matchName = raw.match(/^name:\s*(.+)$/m);
-        const matchDesc = raw.match(/^description:\s*(.+)$/m);
-        const name = matchName ? matchName[1].trim() : dirName;
-        const description = matchDesc ? matchDesc[1].trim() : `${name} 技能规范`;
-        const content = raw.replace(/^---[\s\S]*?---\s*/, '');
-        return ctx.skills.register({
-          name,
-          description,
-          content,
-          source: 'runtime',
-        });
-      });
-    }
-  }
-
-  const handlers = createToolHandlers(runtime, { AEGIS_ROOT });
+  const handlers = createToolHandlers(runtime);
   runtime.toolHandlers = handlers;
 
   for (const [toolName, description, parameters, handlerName] of TOOL_DEFINITIONS) {
@@ -148,8 +120,12 @@ function installRoleGuards(ctx, runtime) {
       runtime.sessionToRoot.set(sid, rootSid);
     }
     if (!parentId) {
-      // 根会话即天然唯一的战术规划与调度大脑 (真 Lead)，直接收录引用
+      // 根会话即天然唯一的战术规划与调度大脑 (当前会话 Lead)，按 sessionId 独立登记防多会话串台
       runtime.leadAgent = agent;
+      if (sid) {
+        runtime.leadBySession ??= new Map();
+        runtime.leadBySession.set(sid, agent);
+      }
       // Lead 不握执行工具：只能通过双图规划 + 派发工兵推进，杜绝单兵突进旁路
       restrictLeadSession(ctx, runtime, agent);
       return;
@@ -187,22 +163,8 @@ function installRoleGuards(ctx, runtime) {
       if (!allowed.includes(exec.name)) {
         return `AEGIS_ROLE_DENIED: 角色 ${role} 无权调用工具 ${exec.name}`;
       }
-      if (exec.name === 'team_task_update' && exec.arguments?.action === 'complete') {
-        const tid = String(exec.arguments.task_id || '');
-        if (!runtime.acceptedTaskIds.has(tid)) {
-          const guardStore = runtime.getRunStore(agent);
-          if (guardStore) {
-            guardStore.incrementMetric?.('fakeCompletionsBlocked');
-            guardStore.addReview({
-              stage: 'ACCEPTANCE',
-              taskId: tid,
-              targetRef: tid,
-              verdict: 'REJECT',
-              reason: `准出门禁拦截：角色 ${role} 试图在无 E# 磁盘证据的情况下将任务 ${tid} 标记为完成`,
-            });
-          }
-          return 'AEGIS_EVIDENCE_REQUIRED: 缺少已核验的 E# 磁盘证据原件，禁止直接完成任务。';
-        }
+      if ((exec.name === 'write' || exec.name === 'edit') && !isAllowedScratchWritePath(exec.arguments?.file_path, { aegisRoot: AEGIS_ROOT })) {
+        return `AEGIS_WRITE_DENIED: 仅允许在 /tmp/ 或 /var/tmp/ 写入临时脚本，严禁修改仓库或 runs 状态文件 (${exec.arguments?.file_path || ''})`;
       }
       return undefined;
     });
@@ -230,7 +192,7 @@ function restrictLeadSession(ctx, runtime, agent) {
       order: 6,
       complete: true,
       interpolate: false,
-      text: '当前会话未挂载 Agent Teams：你无法派发工兵，已临时保留执行工具，请自行完成取证并落盘 [E#] 证据。',
+      text: '当前会话未挂载 Agent Teams：无法派发工兵，仅可执行 bash / read / skill / aegis_read_evidence 进行单机探查。',
     });
   }
 
@@ -255,7 +217,7 @@ function restrictLeadSession(ctx, runtime, agent) {
   agent.ctx.tools.guard((exec) => {
     if (!allowed.includes(exec.name)) {
       const hint = teamAvailable
-        ? 'Lead 只能通过 aegis_plan_tasks 规划并自动推进工兵执行。'
+        ? 'Lead 只能通过 aegis_create_plan / aegis_update_plan / aegis_dispatch_plan 编排并显式派发工兵执行。'
         : 'Lead 当前无可用执行通道。';
       return `AEGIS_LEAD_DENIED: 主控会话无权调用工具 ${exec.name}。${hint}`;
     }
@@ -310,7 +272,6 @@ function installSessionTelemetry(ctx, runtime) {
   ctx.on('agent/status', ({ agent, status }) => {
     if (status !== 'idle') return;
     if (agent?.session?.header?.parentSession) return;
-    if ((runtime.activeDispatches?.size || 0) > 0) return;
     const store = runtime.getRunStore(agent) || runtime.store;
     const sid = agent?.session?.id;
     runtime.actions?.settleRunIfComplete?.(store, {
@@ -337,8 +298,8 @@ function installAutoEvidenceCapture(ctx, runtime) {
       return decision;
     }
 
-    // 过滤目标工具：主要针对 bash 及通用命令执行工具
-    const TARGET_TOOLS = ['bash', 'run_command'];
+    // 过滤目标工具：覆盖命令执行与后台 job 输出采集
+    const TARGET_TOOLS = ['bash', 'run_command', 'job_output'];
     if (!TARGET_TOOLS.includes(exec.name)) {
       return decision;
     }
@@ -385,9 +346,12 @@ function installAutoEvidenceCapture(ctx, runtime) {
     const command = String(exec.arguments?.command || '').trim();
 
     // 格式化证据摘要与原件
+    const jobId = String(exec.arguments?.job_id || '').trim();
     const summary = command
       ? `bash: ${command.slice(0, 80)}${command.length > 80 ? '...' : ''}`
-      : `${exec.name} output (${Buffer.byteLength(trimmed, 'utf8')} bytes)`;
+      : jobId
+        ? `job_output (${jobId})`
+        : `${exec.name} output (${Buffer.byteLength(trimmed, 'utf8')} bytes)`;
 
     const rawContent = command
       ? `Command: ${command}\nTimestamp: ${new Date().toISOString()}\n\n${trimmed}\n`
