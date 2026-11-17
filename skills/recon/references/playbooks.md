@@ -11,14 +11,14 @@
 - 获得新目标 IP/域名，需要快速梳理网络边界与开放服务。
 
 ### 探测与测试模式
-- **Pass 1 快速排查**: 跳过反向 DNS 与主机发现，排查 Top 1000 常用业务端口，限制超时与重试；
-- **Pass 2 精准打靶**: 针对开放端口执行服务版本探测与 NSE 探测。
+- **Pass 1 快速排查**: 跳过反向 DNS 与主机发现，排查 Top 1000 常用业务端口，限制超时与重试（不开 `-sV`）；
+- **Pass 2 按需版本补充**: **必须先用下方 `nc -vn -w 2` 对所有开放端口取完原始 Banner 后**，仅对仍需识别组件版本的端口按需执行 `-sV`。
 
 ```bash
-# Pass 1: Top 1000 常用端口探测 (限制超时 90s，单次重试防止任务挂死)
+# Pass 1: Top 1000 常用端口探测 (限制超时 90s，单次重试防止任务挂死，不加 -sV)
 nmap -sT -n -Pn --open --top-ports 1000 -T4 --max-retries 1 --host-timeout 90s <TARGET_IP> -oG - | awk '/Ports:/{print $0}'
 
-# Pass 2: 服务版本探测 (针对具体开放端口)
+# Pass 2: 按需服务版本探测 (仅在已通过 nc 取完各端口原始 Banner 后执行)
 nmap -sT -n -Pn -sV -p <PORTS> --host-timeout 120s --script-timeout 30s <TARGET_IP>
 ```
 
@@ -36,21 +36,22 @@ nmap -sT -n -Pn -sV -p <PORTS> --host-timeout 120s --script-timeout 30s <TARGET_
 `[ExpeL Confidence: 3 | Hits: 1]`
 
 ### 适用场景
-- Nmap 扫描到非常规高位端口（如 9999, 1337 等）开放，识别结果为 `unknown` 或 `tcpwrapped`；
+- **所有** Nmap 新发现的开放 TCP 端口（无论高低位，低位端口同样可能是脆弱单线程或非标自定义服务），以及识别结果为 `unknown` / `tcpwrapped` 的端口；
 - 目标为基于原始 TCP Socket 交互的私有服务、控制台或回显程序。
 
 ### 探测与测试模式
 ```bash
-# 1. 尝试原始连接并触发握手 Banner (发送换行或空输入)
-nc -vn -w 3 <TARGET_IP> <PORT>
+# 1. 对所有开放端口先单独执行原始连接并读取完整欢迎 Banner（先于 nmap -sV；先读回显再决定协议）
+nc -vn -w 2 <TARGET_IP> <PORT> < /dev/null
 
-# 2. 发送标准通用探针 (探测是否为类文本或交互式终端)
+# 2. 单条持久连接两步交互（当首行是门禁/角色引导句时，在同一条连接内先发原样关键词再发 HELP 枚举菜单）
 printf "HELP\n" | nc -w 3 <TARGET_IP> <PORT>
-printf "INFO\n" | nc -w 3 <TARGET_IP> <PORT>
-printf "VERSION\n" | nc -w 3 <TARGET_IP> <PORT>
+printf "<ROLE_OR_TOKEN>\nHELP\n" | nc -w 3 <TARGET_IP> <PORT>
 
-# 3. 使用 Nmap 专用服务探针
-nmap -n -Pn -sV --version-intensity 9 -p <PORT> <TARGET_IP>
+# 3. 确认 SSH 真实支持的认证方法（区分仅公钥 vs keyboard-interactive/password 及旧主机密钥兼容）
+nmap -n -Pn -p <PORT> --script ssh-auth-methods --script-timeout 15s <TARGET_IP>
+# 若仅允许 keyboard-interactive 或提示 no matching host key，尝试：
+# ssh -p <PORT> -o PreferredAuthentications=keyboard-interactive -o HostKeyAlgorithms=+ssh-rsa <USER>@<TARGET_IP>
 ```
 
 ### 验证判据
@@ -81,7 +82,7 @@ ffuf -noninteractive -u "http://<TARGET_HOST>:<PORT>/FUZZ" -H "Authorization: Ba
 
 ### 注意事项与限制
 - `ffuf` 默认并发高达 `-t 40`，打单线程静态服务（如 `SimpleHTTP`）会严重排队阻塞，**必须显式限 `-t 10`**；若单字典扫描预计超过 2 分钟，直接给 `bash` 传够 `timeoutMs` 一次跑完，不要人为用过小的 `-maxtime` 腰斩扫描再从头重跑；
-- 常规字典不盲目挂多 `-e` 后缀放大 7 倍请求数；命中少即如实登记结项，严禁擅自改跑 8 万行大字典（`dirbuster`）；需要大小写覆盖时优先用 `/usr/share/seclists/Discovery/Web-Content/raft-small-words.txt`；
+- **大词表与 `-e` 互斥**：使用 `/usr/share/seclists/Discovery/Web-Content/raft-small-words.txt`（~4.3 万词）时**严禁再叠加 `-e` 扩展名**（少量后缀也会放大至十万级请求）；确需 `-e` 试探少量扩展名时仅配 `common.txt` 级小字典；命中少即如实登记结项，严禁擅自改跑 8 万行大字典（`dirbuster`）；
 - **默认首页陷阱**：目录存在 `index.html` 时，`GET /` 只返回网页源码而不展示目录列表，**绝不能因为根路径没看到 `Directory listing` 就误判根目录没有其他兄弟子目录**。
 
 ---

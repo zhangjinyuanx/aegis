@@ -28,7 +28,7 @@ function suppressSubagentSettlementNotice(ctx, childId) {
   } catch {}
 }
 
-export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEOUT_MS = 360000, TASK_WRAPUP_GRACE_MS = 45000 } = {}) {
+export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEOUT_MS = 600000, TASK_WRAPUP_GRACE_MS = 45000 } = {}) {
   const dispatchKey = (store, taskId) => `${store?.runId || 'default'}:${taskId}`;
   const hasActiveForStore = (store) => Array.from(runtime.activeDispatches?.values() || []).some((item) => !item.store || item.store === store);
 

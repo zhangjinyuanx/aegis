@@ -90,6 +90,26 @@ export class AegisStateStore extends EventEmitter {
     return store;
   }
 
+  /** 按 sessionId 精确匹配历史运行目录（绝不跨会话按时间兜底）并还原状态库 */
+  static findBySessionId(rootDir, sessionId) {
+    if (!rootDir || !sessionId) return null;
+    const runsDir = path.join(rootDir, 'runs');
+    if (!fs.existsSync(runsDir)) return null;
+    const dirs = fs.readdirSync(runsDir).filter((d) => !d.startsWith('.')).sort().reverse();
+    for (const dir of dirs) {
+      const linkPath = path.join(runsDir, dir, 'session.link');
+      if (!fs.existsSync(linkPath)) continue;
+      try {
+        const text = fs.readFileSync(linkPath, 'utf8');
+        const m = text.match(/^sessionId:\s*(.+)$/m);
+        if (m && m[1].trim() === sessionId) {
+          return AegisStateStore.loadFromRunDir(path.join(runsDir, dir));
+        }
+      } catch {}
+    }
+    return null;
+  }
+
   get state() {
     if (this._legacyState) return this._legacyState;
     if (!this._cachedSnapshot) {

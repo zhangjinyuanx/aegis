@@ -59,9 +59,25 @@ function initRuntimeSyncState(ctx, runtime) {
     if (!forceNew && sessionId && runtime.runsBySession.has(sessionId)) {
       return runtime.runsBySession.get(sessionId);
     }
-    const store = new AegisStateStore({ rootDir: AEGIS_ROOT });
+    let store = (!forceNew && sessionId)
+      ? AegisStateStore.findBySessionId(AEGIS_ROOT, sessionId)
+      : null;
+    if (store) {
+      // 服务重启后，原进程里留下的 RUNNING 工兵已随进程退出中断，兜底收口为 UNVERIFIED 防止假在跑死锁
+      for (const t of store.state.tasks || []) {
+        if (t.status === 'RUNNING') {
+          store.updateTask(t.id, {
+            status: 'UNVERIFIED',
+            progress: '⚠ 服务端已重启，原后台工兵执行中断',
+            resultSummary: '服务端重启导致原在跑工兵进程终止，保留已有证据封存',
+          });
+        }
+      }
+    } else {
+      store = new AegisStateStore({ rootDir: AEGIS_ROOT });
+      if (sessionId) store.setSessionId(sessionId);
+    }
     if (sessionId) {
-      store.setSessionId(sessionId);
       runtime.runsBySession.set(sessionId, store);
       runtime.sessionToRoot.set(sessionId, sessionId);
     }

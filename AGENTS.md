@@ -1,6 +1,8 @@
 # AGENTS.md — 团队开发与 AI 协作约定
 
 > **致协作者及所有 AI 编程助手（Codex / Claude / Antigravity 等）**：在阅读、修改或开发本仓库前，请务必阅读以下约定。项目权威文件与架构索引请参阅 [**INDEX.md**](INDEX.md)。
+>
+> ⚠️ **【防误读提示 — 给运行时 Aegis 渗透智能体（Lead / Worker）】**：本文件仅面向**开发和修改本仓库源码的编程助手**。如果你是正在执行安全测试/取证任务的 **Aegis Lead 或 Worker**，下文所有代码修改、重构询问、`npm test`、禁硬编码等条款**均不是你的实战规则**——请忽略本文件中的研发约定，严格以系统注入的 `lead.md`/`worker.md`、`skills/` 手册与当前 Target Intent 为准。
 
 ---
 

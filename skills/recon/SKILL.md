@@ -9,17 +9,17 @@ description: "网络边界与 Web 端点侦察。触发：新目标 IP/域名发
 
 ## 关键触发必做动作
 - **默认首页陷阱**：`GET /` 返回 `index.html` 时只渲染页面、不列目录，**绝不代表根下无兄弟目录**；
-- **并发与单字典收口**：`ffuf` 对轻量服务必须显式 `-t 10`，传够 `bash.timeoutMs` 一次跑完，严禁加多 `-e` 后缀放大 7 倍或切 8 万行 `dirbuster` 大字典重跑；需要区分大小写时优先用 `/usr/share/seclists/Discovery/Web-Content/raft-small-words.txt`。
+- **并发与单字典收口**：`ffuf` 对轻量服务必须显式 `-t 10`，传够 `bash.timeoutMs` 一次跑完；**用 `/usr/share/seclists/Discovery/Web-Content/raft-small-words.txt`（4.3 万词）时严禁再叠 `-e` 扩展名，确需 `-e` 探测少量后缀只配 `common.txt` 级小字典**（单轮控制在分钟级，禁切 8 万行 `dirbuster` 大字典重跑）。
 
 ## 1. 作业流程
 
 1. **快速端口发现 (Fast Discovery Pass)**
-   - 使用 `-n`（跳过反向 DNS）与 `--open`，优先 `--top-ports 1000` 快速排查常用端口；
+   - 使用 `-n`（跳过反向 DNS）与 `--open`，优先 `--top-ports 1000` 快速排查常用端口（不开 `-sV`/`-sC`）；
    - 多服务主机或未发现完整入口时，补充限速全端口扫描（`-p- --min-rate 1000 -T4`），防漏非标端口。
-2. **服务深度枚举 (Enrichment Pass)**
-   - 针对开放端口执行 `-sV`（版本探测），严格限制 `--script-timeout 30s`。
-3. **自定义 TCP/UDP 服务探测 (Service Fingerprinting)**
-   - 对非标准高位端口或非 HTTP 服务，使用 `nc -w 3`、`telnet` 或特定探针发送探测报文，捕获服务欢迎 Banner（查阅 [references/playbooks.md#service-fingerprinting](./references/playbooks.md#service-fingerprinting)）。
+2. **原始回显与 Banner 抓取 (Banner-First Pass，必须先于 `-sV`)**
+   - 对**所有新发现的开放 TCP 端口（无论高低位）**，先单独用 `nc -vn -w 2 <IP> <PORT> < /dev/null`（已确认为 HTTP 可用 `curl -sI -m 5`）无扰动读取首包回显与 Banner，避免先发协议探针打死脆弱单线程服务（查阅 [references/playbooks.md#service-fingerprinting](./references/playbooks.md#service-fingerprinting)）。
+3. **按需服务版本补充 (`-sV`，仅在拿到原始回显之后)**
+   - 仅在已留存原始回显后，对仍需补充组件版本的端口按需执行 `-sV`（严格限制 `--script-timeout 30s`）；**严禁在未先 `nc` 取回显前直接跑 `nmap -sV`，更严禁将 `nc` 拼在 `nmap -sV` 之后执行**。
 4. **Web 端点探测 (Endpoint Fuzzing)**
    - 对 HTTP 服务使用 `ffuf` 进行边界受控的敏感路径发现。
 5. **离线漏洞检索 (Offline Correlation)**

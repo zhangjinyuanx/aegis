@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Context } from '@deepseek-ai/cordis';
@@ -26,6 +27,7 @@ test('Run Lifecycle & ID-based Query: 0 boot dirs, no path bloat in context, DB-
   const sentMessages = [];
   const spawnPrompts = new Map();
   let seq = 0;
+  const rootSessId = `root-sess-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
   ctx.tools = {
     register: (tool) => registeredTools.set(tool.name, tool),
@@ -46,7 +48,7 @@ test('Run Lifecycle & ID-based Query: 0 boot dirs, no path bloat in context, DB-
     updateTask: async () => ({ status: 'completed', revision: 2 }),
     spawnTeammate: async (_lead, { name, prompt }) => {
       spawnPrompts.set(name, prompt?.[0]?.text || '');
-      const workerSession = { id: `worker-sess-${seq}`, header: { parentSession: 'root-sess-1' } };
+      const workerSession = { id: `worker-sess-${seq}`, header: { parentSession: rootSessId } };
       let resolveIdle;
       const idlePromise = new Promise((r) => { resolveIdle = r; });
       const worker = {
@@ -84,7 +86,7 @@ test('Run Lifecycle & ID-based Query: 0 boot dirs, no path bloat in context, DB-
   assert.equal(runtime.store, null, '插件加载阶段 runtime.store 必须为 null');
 
   // 2. 构建 Lead Agent (Root Session) 并验证仅真实 user pre-step 才建 Run
-  const leadSession = { id: 'root-sess-1', header: {} };
+  const leadSession = { id: rootSessId, header: {} };
   const lead = {
     id: 'lead-agent-id',
     session: leadSession,
@@ -151,7 +153,7 @@ test('Run Lifecycle & ID-based Query: 0 boot dirs, no path bloat in context, DB-
     data: { message: { content: [{ type: 'text', text: '准备测试' }] } },
   });
   const linkContent = fs.readFileSync(path.join(store.runDir, 'session.link'), 'utf8');
-  assert.match(linkContent, /sessionId: root-sess-1/, 'session.link 不得被子工兵 sessionId 覆盖');
+  assert.ok(linkContent.includes(`sessionId: ${rootSessId}`), 'session.link 不得被子工兵 sessionId 覆盖');
   const trLines = fs.readFileSync(trFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.ok(trLines.some((l) => l.sessionId === worker.session.id), 'transcript.jsonl 必须保留子工兵真实 sessionId 记录');
 
@@ -362,6 +364,30 @@ test('Run Lifecycle & ID-based Query: 0 boot dirs, no path bloat in context, DB-
     assert.equal(evalSnap.tasks.find((t) => t.id === 'T2')?.status, 'VERIFIED');
   } finally {
     reloaded.close();
+  }
+
+  // 按 sessionId 精确匹配恢复（绝不跨 sessionId 误匹配）
+  const tmpResumeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-resume-'));
+  t.after(() => fs.rmSync(tmpResumeRoot, { recursive: true, force: true }));
+  const origStore = new AegisStateStore({ rootDir: tmpResumeRoot });
+  origStore.setSessionId('sess-exact-123');
+  origStore.upsertTask({ id: 'T1', title: '完成项', status: 'VERIFIED' });
+  origStore.upsertTask({ id: 'T2', title: '遗留运行项', status: 'RUNNING' });
+  origStore.recordToolEvidence({ role: 'worker', taskId: 'T1', tool: 'bash', summary: 'ok', rawContent: 'out' });
+  origStore.close();
+
+  const missed = AegisStateStore.findBySessionId(tmpResumeRoot, 'sess-other-999');
+  assert.equal(missed, null, '不同 sessionId 即使时间最新也绝不得误匹配');
+
+  const recovered = AegisStateStore.findBySessionId(tmpResumeRoot, 'sess-exact-123');
+  try {
+    assert.ok(recovered, '同 sessionId 必须精确恢复原 runDir');
+    assert.equal(recovered.runId, origStore.runId);
+    assert.equal(recovered.state.tasks.length, 2);
+    const nextEv = recovered.recordToolEvidence({ role: 'worker', taskId: 'T2', tool: 'bash', summary: 'next', rawContent: 'x' });
+    assert.equal(nextEv.id, 'E2', '恢复后 E# 序号必须紧接原库 E1 继续递增');
+  } finally {
+    recovered?.close();
   }
 });
 
