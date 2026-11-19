@@ -299,6 +299,24 @@ export function createToolHandlers(runtime) {
         }
       }
 
+      // 4.1 沉淀验证好用的可复用脚本 (Useful Scripts -> scripts 表 & 黑板投影)
+      const usefulScripts = Array.isArray(args.usefulScripts) ? args.usefulScripts : [];
+      if (db?.upsertScript && usefulScripts.length > 0) {
+        for (const sc of usefulScripts) {
+          if (sc?.name && sc?.purpose && sc?.usage) {
+            try {
+              db.upsertScript({
+                name: String(sc.name).trim(),
+                purpose: String(sc.purpose).trim(),
+                usage: String(sc.usage).trim(),
+                taskId,
+              });
+            } catch {}
+          }
+        }
+        db.compileBlackboardMarkdown?.();
+      }
+
       if (summary) {
         store.addObservation({
           role: task.role || 'discovery-worker',

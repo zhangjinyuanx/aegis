@@ -2,7 +2,7 @@
 
 面向漏洞挖掘、渗透测试与应急响应分析的多智能体安全协同系统，全面基于 **DeepSeek Harness (`@deepseek-ai/dsh`) 原生插件化体系** 构建。
 
-> 🧭 **全局架构与文件导航索引**：快速查找任何文件、提示词、策略或工具，请直接查阅 [**INDEX.md (AI 任务意图与文件索引)**](INDEX.md) 与 [**AGENTS.md (团队协作约定)**](AGENTS.md)。
+> 🧭 **全局架构与文件导航索引**：快速查找任何文件、提示词、策略或工具，请直接查阅 [**INDEX.md (AI 任务意图与文件索引)**](INDEX.md) 与 [**GEMINI.md (团队协作约定)**](GEMINI.md)。
 
 ---
 
@@ -98,7 +98,7 @@ Aegis 专为自主渗透与实战取证设计，推荐配合底层安全工具�
 ```
 
 - [**INDEX.md — AI 任务意图与文件索引**](INDEX.md)
-- [**AGENTS.md — 团队协作与 AI 操作约定**](AGENTS.md)
+- [**GEMINI.md — 团队协作与 AI 操作约定**](GEMINI.md)
 - [简要用户使用手册](docs/user-guide.md)
 - [Harness 部署指引](docs/harness-deployment.md)
 - [ARTEX 源码架构核验与借鉴建议](docs/research/ARTEX-source-architecture.md)

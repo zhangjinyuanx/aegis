@@ -201,9 +201,20 @@ test('Aegis Graph DB: asset_endpoints, exchanges, and claimedEvidenceId integrat
   assert.equal(t1.claimedEvidenceId, 'E1');
   assert.equal(t1.status, 'VERIFIED');
 
+  graphDB.upsertScript({
+    name: 'work/g.py',
+    purpose: '9999 端口 RCE 单命令注入通道',
+    usage: 'python3 work/g.py "<cmd>"',
+    taskId: 'T1',
+  });
+  graphDB.compileBlackboardMarkdown();
+  assert.equal(graphDB.getScripts().length, 1);
+
   // 4. Verify Blackboard Rendering (ID-only references, no Section 5 file-path bloat)
   const bbPath = path.join(tmpRunDir, 'blackboard.md');
   const bb = fs.readFileSync(bbPath, 'utf8');
+  assert.ok(bb.includes('## 5. 可复用脚本与工具 (Reusable Scripts - work/)'));
+  assert.ok(bb.includes('work/g.py') && bb.includes('python3 work/g.py "<cmd>"'));
   assert.ok(bb.includes('/api/v1/users'));
   assert.ok(bb.includes('实证: [E1] (返回了完整的用户 JSON 对象及密码 Hash) | summary: 成功获取未授权用户清单'));
   assert.ok(!bb.includes('curl -s http://192.168.1.100:8080/api/v1/users'), '黑板任务行不得贴入原始命令行');

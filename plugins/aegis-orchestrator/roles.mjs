@@ -34,7 +34,6 @@ const COMMON_WORKER_TOOLS = [
   'job_list',
   'job_kill',
   'read',
-  'read_image',
   'grep',
   'glob',
   'write',
@@ -43,7 +42,7 @@ const COMMON_WORKER_TOOLS = [
 ];
 
 const BASE_ROLE_TOOLS = {
-  lead: ['aegis_create_plan', 'aegis_update_plan', 'aegis_dispatch_plan', 'aegis_read_evidence', 'bash', 'read', 'read_image', 'grep', 'glob', 'skill'],
+  lead: ['aegis_create_plan', 'aegis_update_plan', 'aegis_dispatch_plan', 'aegis_read_evidence', 'bash', 'read', 'grep', 'glob', 'write', 'edit', 'skill'],
   worker: COMMON_WORKER_TOOLS,
 };
 
@@ -59,10 +58,14 @@ function resolveRealWithMissingTail(targetPath) {
   return path.join(fs.realpathSync(cur), ...tail);
 }
 
-/** 校验工兵 write/edit 写入路径仅限 /tmp 或 /var/tmp 临时区，严禁触碰仓库源码与 runs 状态库 */
-export function isAllowedScratchWritePath(rawPath, { aegisRoot, cwd = process.cwd() } = {}) {
+/** 校验工兵 write/edit 写入路径仅限当前 Run 的 work/ 目录或 /tmp、/var/tmp 临时区，严禁触碰仓库源码与 runs 状态库 */
+export function isAllowedScratchWritePath(rawPath, { aegisRoot, workDir, cwd = process.cwd() } = {}) {
   if (!rawPath || typeof rawPath !== 'string') return false;
   const resolved = resolveRealWithMissingTail(path.resolve(cwd, rawPath));
+  if (workDir) {
+    const realWork = resolveRealWithMissingTail(path.resolve(cwd, workDir));
+    if (resolved.startsWith(realWork + path.sep)) return true;
+  }
   const realRoot = aegisRoot ? resolveRealWithMissingTail(aegisRoot) : null;
   if (realRoot && (resolved === realRoot || resolved.startsWith(realRoot + path.sep))) return false;
   const tmpRoots = ['/tmp', '/var/tmp'].map((d) => (fs.existsSync(d) ? fs.realpathSync(d) : d));
@@ -103,6 +106,6 @@ export function getRolePrompt(role) {
 export function getWorkerWrapupPrompt() {
   return loadPrompt(
     'roles/worker-wrapup.md',
-    '你当前执行的意图已达到时间预算上限，已被系统强行中断。严禁猜测定性或仓促否定资产！请依次：(1) 调用 aegis_record_asset / aegis_record_credential 将已观察到的端口/账密入库；(2) 确保证据编号 [E#] 已沉淀；(3) 调用 aegis_stop_task(taskId, evidenceId, summary, status: "INTERRUPTED") 客观陈述中断现场退出。'
+    '你当前执行的意图已达到 10 分钟时间预算上限，已被系统软中断。你仅剩最后 40 秒收尾窗口，严禁再调 bash 或 read_evidence，请立即调用 aegis_stop_task(taskId, evidenceId, summary, status: "INTERRUPTED") 客观陈述中断现场退出（若有未入库新凭据/资产可先随手登记）。'
   );
 }

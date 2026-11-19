@@ -65,6 +65,7 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
     const promptSections = [
       `# 任务专属战术意图 (Target Intent): [${taskId}] ${taskDef.title}`,
       `执行角色: ${taskDef.role}`,
+      `运行产物目录 (下载样本/脚本/私钥/编译产物): runs/${store.runId}/work`,
       '',
     ];
 
@@ -232,12 +233,18 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
           const unlocked = store.state.tasks.filter((t) => t.status === 'READY' && t.id !== taskId).map((t) => t.id);
           const stillRunning = store.state.tasks.filter((t) => t.status === 'RUNNING' && t.id !== taskId).map((t) => t.id);
 
+          const taskScripts = (store.graphDB?.getScripts?.() || []).filter((s) => s.task_id === taskId);
+          const scriptLines = taskScripts.length > 0
+            ? ['- 已登记可复用脚本 (已同步写入黑板):', ...taskScripts.map((s) => `  - \`${s.name}\` — ${s.purpose} | 用法: \`${s.usage}\``)]
+            : [];
+
           const msgLines = [
             `【工兵战果汇报】${spawn.member.name} 已结束任务 [${taskId}]（${taskDef.title}）`,
             `- 停机形态: ${stopTag}`,
             `- 门禁裁决: ${statusIcon}`,
             `- 工兵总结: ${reply}`,
             `- 门禁说明: ${reasonText}`,
+            ...scriptLines,
             ...(stepLines.length > 0 ? ['- 尝试步骤与实证编号 (可用 aegis_read_evidence 按编号读取):', ...stepLines] : []),
           ];
 
@@ -427,17 +434,17 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
     },
 
     async distillKnowledge(options = {}) {
-      if (runtime.autoDistill) {
-        return runtime.autoDistill('manual-action');
-      }
-      const store = runtime.store;
+      const store = options.store || runtime.resolveStore?.(options) || runtime.store;
       if (!store) return { ok: false, message: 'AegisStateStore 未初始化' };
+      if (runtime.autoDistill) {
+        return runtime.autoDistill(store, 'manual-action');
+      }
       const { distillRunKnowledge } = await import('../../src/core/distill.mjs');
       return distillRunKnowledge(store, options);
     },
 
     async promoteKnowledge(options = {}) {
-      const store = runtime.store;
+      const store = options.store || runtime.resolveStore?.(options) || runtime.store;
       const { promotePlaybook } = await import('../../src/core/distill.mjs');
       return promotePlaybook({
         rootDir: store?.rootDir || AEGIS_ROOT,

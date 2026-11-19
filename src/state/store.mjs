@@ -40,7 +40,9 @@ export class AegisStateStore extends EventEmitter {
     this.runId = runId || defaultId;
     this.runDir = path.join(this.rootDir, 'runs', this.runId);
     this.evidenceDir = path.join(this.runDir, 'evidence');
+    this.workDir = path.join(this.runDir, 'work');
     fs.mkdirSync(this.evidenceDir, { recursive: true });
+    fs.mkdirSync(this.workDir, { recursive: true });
 
     this.dbPath = path.join(this.runDir, 'graph.db');
     this.graphDB = new AegisGraphDB(this.dbPath, { runDir: this.runDir });
@@ -71,6 +73,10 @@ export class AegisStateStore extends EventEmitter {
         store.runId = runRow?.run_id || path.basename(resolved);
         store.runDir = resolved;
         store.evidenceDir = path.join(resolved, 'evidence');
+        store.workDir = path.join(resolved, 'work');
+        if (!readonly) {
+          fs.mkdirSync(store.workDir, { recursive: true });
+        }
         store.dbPath = dbPath;
         store.graphDB = db;
         store._cachedSnapshot = null;
@@ -152,20 +158,6 @@ export class AegisStateStore extends EventEmitter {
       fs.writeFileSync(sessionLinkPath, linkInfo, 'utf8');
     } catch {}
     this._touch();
-  }
-
-  appendTranscript(entry) {
-    if (!entry) return;
-    const transcriptPath = path.join(this.runDir, 'transcript.jsonl');
-    try {
-      const payload = {
-        time: new Date().toISOString(),
-        runId: this.runId,
-        sessionId: this.state.sessionId || null,
-        ...entry,
-      };
-      fs.appendFileSync(transcriptPath, JSON.stringify(payload) + '\n', 'utf8');
-    } catch {}
   }
 
   setScope(scope) {

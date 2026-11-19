@@ -30,8 +30,10 @@ export function apply(ctx) {
   /**
    * 自动知识提炼触发器（带幂等防护，同一个 runId 仅提炼一次）
    */
-  const triggerAutoDistill = async (reason = 'auto') => {
-    const store = runtime.store;
+  const triggerAutoDistill = async (targetStoreOrReason = 'auto', maybeReason = null) => {
+    const isStoreObj = targetStoreOrReason && typeof targetStoreOrReason === 'object' && targetStoreOrReason.state;
+    const store = isStoreObj ? targetStoreOrReason : runtime.store;
+    const reason = isStoreObj ? (maybeReason || 'auto') : (targetStoreOrReason || 'auto');
     if (!store || !store.state) return null;
     const state = store.state;
 
@@ -82,29 +84,31 @@ export function apply(ctx) {
 
   runtime.autoDistill = triggerAutoDistill;
 
-  // 1. 监听 Aegis 状态存储事件
+  // 1. 监听 Aegis 状态存储事件（闭包显式绑定到各自 store，避免多会话串台）
   const bindStoreListeners = (store) => {
     if (!store || store.__distillBound) return;
     store.__distillBound = true;
-    store.on('completed', () => triggerAutoDistill('store:completed'));
+    store.on('completed', () => triggerAutoDistill(store, 'store:completed'));
     store.on('change', (st) => {
       if (st?.status === 'COMPLETED') {
-        triggerAutoDistill('store:change-completed');
+        triggerAutoDistill(store, 'store:change-completed');
       }
     });
   };
+  runtime.bindDistillStore = bindStoreListeners;
 
   if (runtime.store) {
     bindStoreListeners(runtime.store);
   }
 
-  // 2. 监听 Harness Agent 状态变化（当主智能体进入 idle 且任务均已验证时自动触发）
+  // 2. 监听 Harness Agent 状态变化（按 agent 反查其所属 store，不读取全局 runtime.store）
   ctx.on('agent/status', ({ agent, status }) => {
     if (status === 'idle') {
-      if (runtime.store) {
-        bindStoreListeners(runtime.store);
+      const targetStore = runtime.getRunStore?.(agent) || runtime.store;
+      if (targetStore) {
+        bindStoreListeners(targetStore);
+        triggerAutoDistill(targetStore, 'agent:idle');
       }
-      triggerAutoDistill('agent:idle');
     }
   });
 
@@ -121,8 +125,8 @@ export function apply(ctx) {
         schema: { type: 'json' },
         render: (_a, v) => [{ type: 'text', text: JSON.stringify(v) }],
       },
-      execute: async (args = {}) => {
-        const store = runtime.store;
+      execute: async (args = {}, exec = null) => {
+        const store = runtime.getRunStore?.(exec) || runtime.store;
         if (!store) {
           return { ok: false, message: 'Aegis 状态黑板未就绪' };
         }

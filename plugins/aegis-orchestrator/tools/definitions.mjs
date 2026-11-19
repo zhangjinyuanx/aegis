@@ -71,7 +71,20 @@ export const TOOL_DEFINITIONS = [
     {
       taskId: { type: 'string', required: true, description: '任务编号，如 T1' },
       status: { type: 'string', required: true, enum: ['COMPLETED', 'INTERRUPTED'], description: '停机类型：COMPLETED（意图探透正常完工）或 INTERRUPTED（超时/受阻现场封存，未下终局定论）' },
-      summary: { type: 'string', description: '简短分析与结论（<=100字：点明依据的关键实证编号 [E#] 及分析结论；严禁出现命令行、参数细节或未做事项套话；INTERRUPTED 时仅陈述已实证进展与卡点）' },
+      summary: { type: 'string', description: '分析与交接结论（<=300字：普通聊天回复不会发送给 Lead，所有重要交接必须写在此处！点明关键 [E#] 及结论；若偶发发现未利用的新凭据/端口/路径，先调登记工具并在末尾单列"[新线索交接]: ..."；INTERRUPTED 时客观陈述已实证进展与卡点）' },
+      usefulScripts: {
+        type: 'array',
+        description: '可选：本任务在 work/ 产出的、验证好用的可复用核心脚本清单（仅填有复用价值的工具，禁填废弃调试草稿）',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            name: { type: 'string', required: true, description: '脚本路径或文件名，如 work/g.py' },
+            purpose: { type: 'string', required: true, description: '一句话用途，如 9999 端口 RCE 单命令通道' },
+            usage: { type: 'string', required: true, description: '极简调用示例，如 python3 work/g.py "<cmd>"' },
+          },
+        },
+      },
       evidenceId: { type: 'string', description: '本次任务认领的核心实证编号（如终端回显提示的 E1）' },
       explanation: { type: 'string', description: '对所认领实证的极简动作说明（<=30字：只说明该证据做了什么操作，不贴命令原文，如"ffuf 扫描根路径常见字典"）' },
       discoveredEndpoints: {

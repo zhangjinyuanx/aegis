@@ -98,19 +98,21 @@ test('normalizeRole 与 ROLE_ALLOWED_TOOLS: Lead 拥有三权分立规划工具�
   assert.equal(normalizeRole('discovery-worker-t1'), 'worker');
   assert.ok(Array.isArray(ROLE_ALLOWED_TOOLS.worker));
   assert.ok(ROLE_ALLOWED_TOOLS.worker.includes('aegis_stop_task'), '工兵必须能中性停机与提交证据');
-  for (const name of ['job_output', 'job_list', 'job_kill', 'read_image', 'grep', 'glob', 'write', 'edit']) {
+  for (const name of ['job_output', 'job_list', 'job_kill', 'grep', 'glob', 'write', 'edit']) {
     assert.ok(ROLE_ALLOWED_TOOLS.worker.includes(name), `Worker 白名单必须包含 ${name}`);
   }
   assert.ok(ROLE_ALLOWED_TOOLS.lead.includes('skill'), 'Lead 必须能查阅技能规范');
-  for (const name of ['aegis_create_plan', 'aegis_update_plan', 'aegis_dispatch_plan', 'read_image', 'grep', 'glob']) {
+  for (const name of ['aegis_create_plan', 'aegis_update_plan', 'aegis_dispatch_plan', 'read', 'grep', 'glob', 'write', 'edit']) {
     assert.ok(ROLE_ALLOWED_TOOLS.lead.includes(name), `Lead 白名单必须包含 ${name}`);
   }
-  assert.equal(ROLE_ALLOWED_TOOLS.lead.includes('write'), false, 'Lead 不得持有 write 越界改动文件');
   assert.equal(ROLE_ALLOWED_TOOLS.lead.includes('aegis_plan_tasks'), false, '已拆分的旧四合一工具不得留在 Lead 白名单');
   assert.equal(ROLE_ALLOWED_TOOLS.verifier, ROLE_ALLOWED_TOOLS.worker, 'verifier 角色已移除，查询时回落到 worker 白名单');
   assert.equal(isAllowedScratchWritePath('/tmp/aegis_poc.py', { aegisRoot: process.cwd() }), true);
   assert.equal(isAllowedScratchWritePath('/var/tmp/dict.txt', { aegisRoot: process.cwd() }), true);
-  assert.equal(isAllowedScratchWritePath('runs/demo/graph.db', { aegisRoot: process.cwd() }), false);
+  assert.equal(isAllowedScratchWritePath('runs/demo/work/exp.py', { aegisRoot: process.cwd(), workDir: 'runs/demo/work' }), true);
+  assert.equal(isAllowedScratchWritePath('runs/demo/evidence/E1.txt', { aegisRoot: process.cwd(), workDir: 'runs/demo/work' }), false);
+  assert.equal(isAllowedScratchWritePath('runs/other/work/exp.py', { aegisRoot: process.cwd(), workDir: 'runs/demo/work' }), false);
+  assert.equal(isAllowedScratchWritePath('runs/demo/graph.db', { aegisRoot: process.cwd(), workDir: 'runs/demo/work' }), false);
   assert.equal(isAllowedScratchWritePath('/home/jinyuan/aegis/plugins/x.js', { aegisRoot: process.cwd() }), false);
   assert.equal(isAllowedScratchWritePath('/etc/passwd', { aegisRoot: process.cwd() }), false);
 });

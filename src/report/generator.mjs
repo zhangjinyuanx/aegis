@@ -14,7 +14,7 @@ export function generateRunReport(store, { leadSummary = '' } = {}) {
   lines.push(`# Aegis 安全分析报告 (${state.runId})`);
   lines.push('');
   lines.push(`- **运行状态**: \`${state.status}\``);
-  lines.push(`- **会话轨迹**: \`transcript.jsonl\` (会话 ID: \`${state.sessionId || '无'}\`)`);
+  lines.push(`- **会话绑定**: \`session.link\` (会话 ID: \`${state.sessionId || '无'}\`)`);
   lines.push(`- **模型配置**: \`${state.modelLabel}\``);
   lines.push(`- **授权目标**: \`${state.scope.targetUrl || '未指定'}\` | **日志路径**: \`${state.scope.logsPath || '未指定'}\``);
   lines.push(`- **累计耗时**: \`${store.formatElapsed()}\` (${store.getElapsedSeconds()}s)`);
@@ -191,7 +191,6 @@ export function generateRunReport(store, { leadSummary = '' } = {}) {
     files: {
       reportMd: path.relative(store.rootDir, reportPath),
       graphDb: path.relative(store.rootDir, store.dbPath),
-      transcriptJsonl: path.relative(store.rootDir, path.join(store.runDir, 'transcript.jsonl')),
       sessionLink: path.relative(store.rootDir, path.join(store.runDir, 'session.link')),
     },
   };

@@ -40,6 +40,72 @@ function listRecentRuns(rootDir) {
 
 export function apply(ctx) {
   const runtime = (globalThis.__AEGIS_RUNTIME__ ??= {});
+  const readonlyCache = new Map(); // runDir -> AegisStateStore (纯只读历史实例缓存)
+
+  const getReadonlyStore = (runDir) => {
+    const resolved = path.resolve(runDir);
+    if (readonlyCache.has(resolved)) return readonlyCache.get(resolved);
+    if (readonlyCache.size >= 16) {
+      const oldestKey = readonlyCache.keys().next().value;
+      try { readonlyCache.get(oldestKey)?.graphDB?.close?.(); } catch {}
+      readonlyCache.delete(oldestKey);
+    }
+    const store = AegisStateStore.loadFromRunDir(resolved, { readonly: true });
+    readonlyCache.set(resolved, store);
+    return store;
+  };
+
+  /**
+   * 无状态解析目标 Store（严禁修改全局 runtime.store）：
+   * 1. 指定 runId：优先返回活跃会话 store，其次只读加载 runs/<runId>
+   * 2. 指定 sessionId：通过 sessionToRoot 映射 Root 后查 runsBySession 或 session.link，未绑定返回 null
+   * 3. 均未指定（旧调用兼容）：兜底 runtime.store
+   */
+  const resolveStore = ({ runId = '', sessionId = '' } = {}) => {
+    const cleanRunId = String(runId || '').trim();
+    const cleanSid = String(sessionId || '').trim();
+
+    if (cleanRunId) {
+      if (!/^[A-Za-z0-9_-]+$/.test(cleanRunId)) return null;
+      if (runtime.runsBySession) {
+        for (const s of runtime.runsBySession.values()) {
+          if (s?.runId === cleanRunId) return s;
+        }
+      }
+      if (runtime.store?.runId === cleanRunId) return runtime.store;
+      if (runtime.rootDir) {
+        const targetRunDir = path.join(runtime.rootDir, 'runs', cleanRunId);
+        if (fs.existsSync(path.join(targetRunDir, 'graph.db'))) {
+          return getReadonlyStore(targetRunDir);
+        }
+      }
+      return null;
+    }
+
+    if (cleanSid) {
+      const rootSid = runtime.sessionToRoot?.get(cleanSid) || cleanSid;
+      if (runtime.runsBySession?.has(rootSid)) {
+        return runtime.runsBySession.get(rootSid);
+      }
+      if (runtime.rootDir) {
+        const found = AegisStateStore.findBySessionId(runtime.rootDir, rootSid);
+        if (found) {
+          // 若命中活跃 runsBySession 中的同一 runId 则复用，否则只读缓存
+          if (runtime.runsBySession) {
+            for (const s of runtime.runsBySession.values()) {
+              if (s?.runId === found.runId) return s;
+            }
+          }
+          return found;
+        }
+      }
+      return null;
+    }
+
+    return runtime.store || null;
+  };
+
+  runtime.resolveStore = resolveStore;
 
   ctx.webServer.register({
     kind: 'prefix',
@@ -48,9 +114,11 @@ export function apply(ctx) {
       try {
         const parsedUrl = new URL(req.url ?? '/aegis-api/state', 'http://127.0.0.1');
         const subPath = parsedUrl.pathname.replace(/^\/aegis-api/, '') || '/state';
+        const runId = parsedUrl.searchParams.get('runId') || '';
+        const sessionId = parsedUrl.searchParams.get('sessionId') || '';
 
         if (req.method === 'GET' && subPath === '/state') {
-          const store = runtime.store;
+          const store = resolveStore({ runId, sessionId });
           return sendJson(res, {
             ok: true,
             state: store ? store.state : null,
@@ -60,8 +128,8 @@ export function apply(ctx) {
 
         if (req.method === 'GET' && subPath === '/evidence') {
           const id = parsedUrl.searchParams.get('id') || '';
-          const store = runtime.store;
-          if (!store) return sendJson(res, { ok: false, message: 'Store not initialized' }, 404);
+          const store = resolveStore({ runId, sessionId });
+          if (!store) return sendJson(res, { ok: false, message: '当前会话尚未关联演练实例' }, 404);
 
           if (id === 'REPORT') {
             const reportPath = path.join(store.runDir, 'report.md');
@@ -76,8 +144,8 @@ export function apply(ctx) {
             if (!fs.existsSync(playbookPath)) {
               try {
                 if (runtime.actions?.distillKnowledge) {
-                  const dist = await runtime.actions.distillKnowledge();
-                  if (!dist.ok) {
+                  const dist = await runtime.actions.distillKnowledge({ store, runId: store.runId });
+                  if (dist && !dist.ok) {
                     return sendJson(res, {
                       ok: true,
                       id: 'PLAYBOOK',
@@ -129,20 +197,14 @@ export function apply(ctx) {
           }
 
           if (action === 'distill_knowledge') {
-            const result = await actions.distillKnowledge(body);
+            const store = resolveStore({ runId: body.runId, sessionId: body.sessionId });
+            const result = await actions.distillKnowledge({ ...body, store });
             return sendJson(res, result);
           }
           if (action === 'promote_knowledge') {
-            const result = await actions.promoteKnowledge(body);
+            const store = resolveStore({ runId: body.runId, sessionId: body.sessionId });
+            const result = await actions.promoteKnowledge({ ...body, store, runId: body.runId || store?.runId });
             return sendJson(res, result);
-          }
-          if (action === 'switch_run' && body.runId && runtime.rootDir) {
-            const targetRunDir = path.join(runtime.rootDir, 'runs', String(body.runId));
-            if (fs.existsSync(path.join(targetRunDir, 'graph.db'))) {
-              runtime.store = AegisStateStore.loadFromRunDir(targetRunDir);
-              return sendJson(res, { ok: true, message: `已切换至历史运行记录 ${body.runId}` });
-            }
-            return sendJson(res, { ok: false, message: `未找到运行记录 ${body.runId}` }, 404);
           }
 
           return sendJson(res, { ok: false, message: `未知动作: ${action}` }, 400);

@@ -82,6 +82,7 @@ function initRuntimeSyncState(ctx, runtime) {
       runtime.sessionToRoot.set(sessionId, sessionId);
     }
     runtime.store = store;
+    runtime.bindDistillStore?.(store);
     return store;
   };
 
@@ -179,8 +180,11 @@ function installRoleGuards(ctx, runtime) {
       if (!allowed.includes(exec.name)) {
         return `AEGIS_ROLE_DENIED: 角色 ${role} 无权调用工具 ${exec.name}`;
       }
-      if ((exec.name === 'write' || exec.name === 'edit') && !isAllowedScratchWritePath(exec.arguments?.file_path, { aegisRoot: AEGIS_ROOT })) {
-        return `AEGIS_WRITE_DENIED: 仅允许在 /tmp/ 或 /var/tmp/ 写入临时脚本，严禁修改仓库或 runs 状态文件 (${exec.arguments?.file_path || ''})`;
+      if (exec.name === 'write' || exec.name === 'edit') {
+        const agentStore = runtime.getRunStore?.(agent);
+        if (!isAllowedScratchWritePath(exec.arguments?.file_path, { aegisRoot: AEGIS_ROOT, workDir: agentStore?.workDir })) {
+          return `AEGIS_WRITE_DENIED: 仅允许在当前 Run work/ 目录或 /tmp/ 写入临时脚本，严禁修改仓库源码或 runs 状态文件 (${exec.arguments?.file_path || ''})`;
+        }
       }
       return undefined;
     });
@@ -237,6 +241,12 @@ function restrictLeadSession(ctx, runtime, agent) {
         : 'Lead 当前无可用执行通道。';
       return `AEGIS_LEAD_DENIED: 主控会话无权调用工具 ${exec.name}。${hint}`;
     }
+    if (exec.name === 'write' || exec.name === 'edit') {
+      const agentStore = runtime.getRunStore?.(agent);
+      if (!isAllowedScratchWritePath(exec.arguments?.file_path, { aegisRoot: AEGIS_ROOT, workDir: agentStore?.workDir })) {
+        return `AEGIS_WRITE_DENIED: 仅允许在当前 Run work/ 目录或 /tmp/ 写入临时脚本或报告，严禁修改仓库源码或 runs 状态文件 (${exec.arguments?.file_path || ''})`;
+      }
+    }
     return undefined;
   });
 }
@@ -257,22 +267,9 @@ function installSessionTelemetry(ctx, runtime) {
       store.setSessionId(sid);
     }
 
-    if (e.type === 'user/message') {
-      const text = (e.data?.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
-      if (text) {
-        store.appendTranscript({ role: 'user', sessionId: sid || null, text });
-      }
-    } else if (e.type === 'assistant/message') {
+    if (e.type === 'assistant/message') {
       const text = (e.data?.message?.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
-      const thinking = (e.data?.message?.content || []).filter((c) => c.type === 'thinking').map((c) => c.thinking).join('\n').trim();
       if (text && sid) runtime.assistantReplies.set(sid, text);
-      store.appendTranscript({
-        role: 'assistant',
-        sessionId: sid || null,
-        text,
-        thinking: thinking || undefined,
-        usage: e.data?.usage,
-      });
       if (e.data?.usage) {
         const u = e.data.usage;
         store.recordModelUsage({

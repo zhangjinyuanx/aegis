@@ -130,10 +130,10 @@ test('Run Lifecycle & ID-based Query: 0 boot dirs, no path bloat in context, DB-
   assert.ok(!contextText.includes(`runs/${store.runId}/blackboard.md`), '不再把 blackboardPath 塞进上下文');
   assert.ok(!contextText.includes(`runs/${store.runId}/evidence/`), '不再把 evidenceDir 塞进上下文');
 
-  // 保留 transcript.jsonl：主从事件写入同一份 transcript.jsonl，且 session.link 锁定 Root
+  // 已废除冗余 transcript.jsonl 双写（由 DSH 原生会话与 session.link 按需还原），Root 事件正常记录用量与绑定
   ctx.emit('session/event', leadSession, { type: 'user/message', data: firstUserMsg });
   const trFile = path.join(store.runDir, 'transcript.jsonl');
-  assert.ok(fs.existsSync(trFile), '必须保留写入 transcript.jsonl');
+  assert.ok(!fs.existsSync(trFile), '不再写入冗余 transcript.jsonl');
 
   // 3. 连续多波调用 create / update / dispatch 均复用同一个 runId，绝不新建第二个目录
   const plan1 = await runtime.toolHandlers.aegis_create_plan({
@@ -147,15 +147,14 @@ test('Run Lifecycle & ID-based Query: 0 boot dirs, no path bloat in context, DB-
   const worker = [...agents.values()].find((a) => a.id.startsWith('worker-'));
   assert.ok(worker, 'T1 工兵必须已启动');
 
-  // 子工兵会话消息进入 transcript.jsonl，但不得覆盖 Root 的 session.link
+  // 子工兵会话消息不得覆盖 Root 的 session.link，亦不写入冗余 transcript.jsonl
   ctx.emit('session/event', worker.session, {
     type: 'assistant/message',
     data: { message: { content: [{ type: 'text', text: '准备测试' }] } },
   });
   const linkContent = fs.readFileSync(path.join(store.runDir, 'session.link'), 'utf8');
   assert.ok(linkContent.includes(`sessionId: ${rootSessId}`), 'session.link 不得被子工兵 sessionId 覆盖');
-  const trLines = fs.readFileSync(trFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  assert.ok(trLines.some((l) => l.sessionId === worker.session.id), 'transcript.jsonl 必须保留子工兵真实 sessionId 记录');
+  assert.ok(!fs.existsSync(trFile), '子工兵消息不写入冗余 transcript.jsonl');
 
   // 子工兵执行 bash 自动采集证据 -> 再调用 aegis_stop_task(INTERRUPTED)
   await ctx.waterfall(

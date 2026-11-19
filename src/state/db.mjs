@@ -205,6 +205,14 @@ export class AegisGraphDB {
         evidence_ids_json TEXT DEFAULT '[]',
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
       );
+
+      CREATE TABLE IF NOT EXISTS scripts (
+        name TEXT PRIMARY KEY,
+        purpose TEXT NOT NULL,
+        usage TEXT NOT NULL,
+        task_id TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
     `);
 
     const migrations = [
@@ -786,11 +794,33 @@ export class AegisGraphDB {
         observations: this.db.prepare('SELECT * FROM observations ORDER BY rowid ASC').all().map((o) => this._rowToObs(o)),
         hypotheses: this.db.prepare('SELECT * FROM hypotheses ORDER BY rowid ASC').all().map((h) => this._rowToHyp(h)),
         findings: this.getFindings().map((f) => this._rowToFinding(f)),
+        scripts: this.getScripts(),
         reviews: this.db.prepare('SELECT * FROM reviews ORDER BY rowid ASC').all().map((r) => this._rowToReview(r)),
         ...(distilledPlaybook ? { distilledPlaybook } : {}),
       },
       reportMarkdown: runRow?.report_markdown || '',
     };
+  }
+
+  upsertScript({ name, purpose, usage, taskId = null }) {
+    if (!name || !purpose || !usage) return null;
+    this.db.prepare(`
+      INSERT INTO scripts (name, purpose, usage, task_id)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(name) DO UPDATE SET
+        purpose = excluded.purpose,
+        usage = excluded.usage,
+        task_id = COALESCE(excluded.task_id, scripts.task_id)
+    `).run(name, purpose, usage, taskId);
+    return this.db.prepare('SELECT * FROM scripts WHERE name = ?').get(name);
+  }
+
+  getScripts() {
+    try {
+      return this.db.prepare('SELECT * FROM scripts ORDER BY rowid ASC').all();
+    } catch {
+      return [];
+    }
   }
 
   getFindings() {
@@ -897,6 +927,15 @@ export class AegisGraphDB {
         ''
       );
     }
+
+    const scripts = this.getScripts();
+    if (scripts.length > 0) {
+      sections.push(
+        '### 可复用脚本 (work/)',
+        ...scripts.map((s) => `- **\`${s.name}\`** (${s.task_id || '-'}): ${s.purpose} | 用法: \`${s.usage}\``),
+        ''
+      );
+    }
     return sections.join('\n').trim();
   }
 
@@ -985,6 +1024,16 @@ export class AegisGraphDB {
         const verStatus = f.verified ? '✅ 已复核 (Verified)' : '⏳ 待复核';
         const pocText = f.reproduction_command ? ` | PoC: \`${f.reproduction_command}\`` : '';
         lines.push(`- **[${f.id}]** [${f.severity || 'HIGH'}] **${f.vuln_title}** (实证: \`[${f.evidence_id}]\`)${pocText} —— ${verStatus}`);
+      }
+    }
+
+    const scripts = this.getScripts();
+    if (scripts.length > 0) {
+      lines.push('');
+      lines.push('## 5. 可复用脚本与工具 (Reusable Scripts - work/)');
+      for (const s of scripts) {
+        const taskTag = s.task_id ? ` [${s.task_id}]` : '';
+        lines.push(`- **\`${s.name}\`**${taskTag} — ${s.purpose} | 用法: \`${s.usage}\``);
       }
     }
 

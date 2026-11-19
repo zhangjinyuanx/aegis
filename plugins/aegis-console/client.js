@@ -48,21 +48,35 @@ window.__ModuleLoader__.load({
       return r.json();
     }
 
-    function EvidenceBlackboardContent({ selectedId, onClose }) {
+    function EvidenceBlackboardContent({ sessionId, selectedId, onClose }) {
       const [data, setData] = useState(null);
       const [toast, setToast] = useState("");
       const [selectedEvId, setSelectedEvId] = useState(selectedId || "E1");
       const [evDetail, setEvDetail] = useState(null);
       const [bbFilter, setBbFilter] = useState("ALL");
+      const [overrideRunId, setOverrideRunId] = useState(null);
+
+      // 切换会话时自动回归跟随当前 sessionId，清空历史覆盖视图
+      useEffect(() => {
+        setOverrideRunId(null);
+        setEvDetail(null);
+      }, [sessionId]);
+
+      const buildQuery = useCallback(() => {
+        if (overrideRunId) return `runId=${encodeURIComponent(overrideRunId)}`;
+        if (sessionId) return `sessionId=${encodeURIComponent(sessionId)}`;
+        return "";
+      }, [overrideRunId, sessionId]);
 
       const refresh = useCallback(async () => {
         try {
-          const res = await apiGet("/state");
+          const q = buildQuery();
+          const res = await apiGet(`/state${q ? `?${q}` : ""}`);
           if (res && res.ok) {
             setData(res);
           }
         } catch {}
-      }, []);
+      }, [buildQuery]);
 
       useEffect(() => {
         refresh();
@@ -73,13 +87,14 @@ window.__ModuleLoader__.load({
       const loadEvidence = useCallback(async (id) => {
         setSelectedEvId(id);
         try {
-          const res = await apiGet(`/evidence?id=${encodeURIComponent(id)}`);
+          const q = buildQuery();
+          const res = await apiGet(`/evidence?id=${encodeURIComponent(id)}${q ? `&${q}` : ""}`);
           if (res && res.ok) setEvDetail(res);
           else setEvDetail({ id, content: res.message || "未找到该证据原件" });
         } catch (e) {
           setEvDetail({ id, content: e.message });
         }
-      }, []);
+      }, [buildQuery]);
 
       useEffect(() => {
         if (selectedId) {
@@ -171,13 +186,17 @@ window.__ModuleLoader__.load({
                   fontSize: "12px",
                   color: "var(--dsw-alias-label-primary, #0f172a)",
                 },
-                value: state.runId || "",
-                onChange: async (e) => {
-                  await apiPost("switch_run", { runId: e.target.value });
-                  refresh();
+                value: overrideRunId || state.runId || "",
+                onChange: (e) => {
+                  const val = e.target.value || null;
+                  setOverrideRunId(val);
+                  setEvDetail(null);
                 },
               },
-              (data?.recentRuns || []).map((r) => h("option", { key: r, value: r }, `历史: ${r}`))
+              [
+                h("option", { key: "__auto__", value: "" }, sessionId ? "当前会话 (自动)" : "当前实例"),
+                ...(data?.recentRuns || []).map((r) => h("option", { key: r, value: r }, `历史: ${r}`)),
+              ]
             )
           )
         ),
@@ -359,7 +378,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function EvidenceBlackboardTrigger() {
+    function EvidenceBlackboardTrigger({ sessionId }) {
       const [open, setOpen] = useState(false);
       const [targetEvId, setTargetEvId] = useState(null);
 
@@ -411,7 +430,7 @@ window.__ModuleLoader__.load({
                   h(Button, { variant: "primary", size: "sm", onClick: () => setOpen(false) }, "完成")
                 ),
               },
-              h(EvidenceBlackboardContent, { selectedId: targetEvId, onClose: () => setOpen(false) })
+              h(EvidenceBlackboardContent, { sessionId, selectedId: targetEvId, onClose: () => setOpen(false) })
             )
           : null
       );
