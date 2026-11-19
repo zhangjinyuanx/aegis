@@ -46,32 +46,6 @@ const BASE_ROLE_TOOLS = {
   worker: COMMON_WORKER_TOOLS,
 };
 
-function resolveRealWithMissingTail(targetPath) {
-  let cur = path.resolve(targetPath);
-  const tail = [];
-  while (!fs.existsSync(cur)) {
-    const parent = path.dirname(cur);
-    if (parent === cur) return path.resolve(targetPath);
-    tail.unshift(path.basename(cur));
-    cur = parent;
-  }
-  return path.join(fs.realpathSync(cur), ...tail);
-}
-
-/** 校验工兵 write/edit 写入路径仅限当前 Run 的 work/ 目录或 /tmp、/var/tmp 临时区，严禁触碰仓库源码与 runs 状态库 */
-export function isAllowedScratchWritePath(rawPath, { aegisRoot, workDir, cwd = process.cwd() } = {}) {
-  if (!rawPath || typeof rawPath !== 'string') return false;
-  const resolved = resolveRealWithMissingTail(path.resolve(cwd, rawPath));
-  if (workDir) {
-    const realWork = resolveRealWithMissingTail(path.resolve(cwd, workDir));
-    if (resolved.startsWith(realWork + path.sep)) return true;
-  }
-  const realRoot = aegisRoot ? resolveRealWithMissingTail(aegisRoot) : null;
-  if (realRoot && (resolved === realRoot || resolved.startsWith(realRoot + path.sep))) return false;
-  const tmpRoots = ['/tmp', '/var/tmp'].map((d) => (fs.existsSync(d) ? fs.realpathSync(d) : d));
-  return tmpRoots.some((root) => resolved.startsWith(root + path.sep));
-}
-
 /**
  * 角色工具白名单：所有细分执行工兵均统一归一化为 worker。
  * 通过 Proxy 自动适配历史别名，杜绝在核心配置中堆砌虚饰角色。

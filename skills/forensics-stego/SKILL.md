@@ -1,6 +1,6 @@
 ---
 name: forensics-stego
-description: "隐写分析、加密容器挂载与离线 Hash 破解。触发：遇到 PNG/JPG/MP4/WAV 可疑文件、提取出 MD5/SHA1/SHA256 哈希串、发现高熵未引用间隙或取得容器口令（TrueCrypt/VeraCrypt/tcsteg/LUKS）。"
+description: "隐写分析、加密容器挂载与离线 Hash 破解。触发：遇到 PNG/JPG/MP4/WAV 可疑文件、提取出 MD5/SHA1/SHA256 哈希串、发现高熵未引用间隙、取得容器口令（TrueCrypt/VeraCrypt/tcsteg/LUKS）或获得 PCAP/流量包、内存镜像需还原凭据与文件。"
 ---
 
 # 隐写分析与加密容器取证规范 (Forensics & Stego)
@@ -45,6 +45,8 @@ flowchart TD
 | 容器归档与自动分离 | [references/playbooks.md#carving](./references/playbooks.md#carving) | binwalk / foremost / 7z 免 root 提取 |
 | 经典图像与音频隐写 | [references/playbooks.md#classic-stego](./references/playbooks.md#classic-stego) | steghide / zsteg / 元数据编码多层解码 |
 | 离线 Hash 识别与破解 | [references/playbooks.md#hash-cracking](./references/playbooks.md#hash-cracking) | 本地 `john` + 字典快打 `Raw-MD5/SHA1/SHA256` |
+| PCAP 流量取证与凭据提取 | [references/playbooks.md#pcap-forensics](./references/playbooks.md#pcap-forensics) | `tshark -z` 统计、Basic/表单/FTP 明文、NTLMv2、对象导出 |
+| 内存镜像取证 | [references/playbooks.md#memory-forensics](./references/playbooks.md#memory-forensics) | Volatility3 进程/命令行/连接/凭据与 strings 兜底 |
 
 ## 3. 作业红线 (Anti-Rabbit-Hole Guardrails)
 - **严禁对空文件开展盲目分析**：取证解密前必须核对真实文件体积，若文件因下载挂起为 0 字节，严禁对其空转执行隐写、挂载或雕刻命令；

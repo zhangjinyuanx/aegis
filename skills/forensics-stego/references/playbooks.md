@@ -124,3 +124,107 @@ zsteg -a /path/to/image.png
   john --show --format=Raw-MD5 /tmp/hash.txt
   ```
 
+
+---
+
+## 流量包取证与凭据提取 (PCAP Forensics) <a id="pcap-forensics"></a>
+
+### 1. 适用场景
+- 任务给出 `.pcap`/`.pcapng`/`.cap` 抓包，或要求还原「谁在什么时候用什么凭据访问了什么」；
+- 需要从流量中提取明文口令、哈希、上传/下载的文件。
+
+### 2. 标准排查作业流 (SOP)
+
+```bash
+# 1) 先看清单：协议层级、时间跨度、包数（决定后续分析成本）
+capinfos <PCAP>
+tshark -r <PCAP> -q -z io,phs | head -40
+
+# 2) 抽协议与主机对话（不逐包刷屏）
+tshark -r <PCAP> -q -z endpoints,ip | head -30
+tshark -r <PCAP> -Y 'http.request' -T fields -e http.host -e http.request.method -e http.request.uri | sort -u | head -50
+
+# 3) HTTP Basic 凭据（Authorization 头 → base64 解码）
+tshark -r <PCAP> -Y 'http.authorization' -T fields -e http.authorization | sort -u
+tshark -r <PCAP> -Y 'http.authorization' -T fields -e http.authorization | sed 's/^Basic //' | base64 -d
+
+# 4) 表单/JSON 登录（取请求体后 urldecode）
+tshark -r <PCAP> -Y 'http.request.method == "POST"' -T fields -e http.file_data \
+  | python3 -c 'import sys,urllib.parse; [print(urllib.parse.unquote(l)) for l in sys.stdin]' | head -20
+
+# 5) FTP / Telnet / SMTP 明文
+tshark -r <PCAP> -Y 'ftp.request.command' -T fields -e ftp.request.command -e ftp.request.arg | head -30
+tshark -r <PCAP> -q -z follow,tcp,ascii,<STREAM_ID> | head -60
+
+# 6) NTLMv2（喂 hashcat -m 5600）
+tshark -r <PCAP> -Y 'ntlmssp.auth.username' -T fields \
+  -e ntlmssp.auth.username -e ntlmssp.auth.domain \
+  -e ntlmssp.ntlmserverchallenge -e ntlmssp.ntlmv2_response | head -10
+
+# 7) 文件雕刻（http/smb/ftp-data/imf）
+mkdir -p /tmp/pcap_objs
+tshark -r <PCAP> --export-objects http,/tmp/pcap_objs -q
+find /tmp/pcap_objs -type f | head -30
+# 对导出的二进制再做隐写/归档分析（转 #carving 与 #classic-stego）
+```
+
+### 3. 验证判据 (Oracle)
+- 凭据类：能还原出完整 `user:pass` 或可被 `hashcat` 识别的哈希串；
+- 文件类：导出对象与流量中的 `Content-Type`/`Content-Length` 一致，且 `file` 识别出真实类型；
+- 结论需附「流编号 / 时间戳 / 原始字段值」。
+
+### 4. 注意事项与限制
+- 大包（>500MB）先按 `-Y` 过滤再 `-T fields`，禁止直接全文 `strings` 刷屏；
+- `follow,tcp,ascii` 需要流编号，先 `-z conv,tcp` 或 `-Y` 过滤后取 `tcp.stream`；
+- TLS 流量无密钥不可解，不要浪费轮次做证书/密钥猜测；
+- 提取到的口令与哈希按凭据登记规范入库，不写入报告正文。
+
+---
+
+## 内存镜像取证 (Memory Forensics) <a id="memory-forensics"></a>
+
+### 1. 适用场景
+- 任务提供 `.raw`/`.mem`/`.vmem`/`.dmp` 内存镜像，需要还原进程、网络连接、命令行与凭据；
+- 需要判断「是否有恶意进程/计划任务/注入」，或从内存中提取明文口令/哈希。
+
+### 2. 标准排查作业流 (SOP)
+
+```bash
+# 0) 先确认镜像类型与可用符号（Volatility 3，命令名为 vol）
+vol -f <MEMORY_IMAGE> windows.info 2>&1 | head -30
+# 若提示 symbol table not found：联网环境会自动下载；离线则用 -s <SYMBOL_DIR> 指定 symbols 目录
+
+# 1) 进程与命令行（最高产出：命令行常含明文口令/连接串）
+vol -f <MEMORY_IMAGE> windows.pslist 2>/dev/null | head -40
+vol -f <MEMORY_IMAGE> windows.pstree 2>/dev/null | head -60
+vol -f <MEMORY_IMAGE> windows.cmdline 2>/dev/null | grep -Ei 'pass|pwd|user|token|-p ' | head -20
+
+# 2) 网络连接（定位回连/横向目标）
+vol -f <MEMORY_IMAGE> windows.netscan 2>/dev/null | head -40
+
+# 3) 凭据类（仅在授权取证场景；输出落盘后离线处理）
+vol -f <MEMORY_IMAGE> windows.hashdump 2>/dev/null | head -20
+vol -f <MEMORY_IMAGE> windows.lsadump  2>/dev/null | head -30
+
+# 4) 文件与注入
+vol -f <MEMORY_IMAGE> windows.filescan 2>/dev/null | head -40
+vol -f <MEMORY_IMAGE> windows.malfind  2>/dev/null | head -60
+
+# 5) Linux 镜像
+vol -f <MEMORY_IMAGE> linux.pslist 2>/dev/null | head -40
+vol -f <MEMORY_IMAGE> linux.bash   2>/dev/null | head -40
+
+# 6) 未知/无符号时的兜底：字符串检索（限关键词，禁止全量刷屏）
+strings -a -n 8 <MEMORY_IMAGE> | grep -Ei 'password|passwd|BEGIN .*PRIVATE KEY|token=' | head -30
+```
+
+### 3. 验证判据 (Oracle)
+- `windows.info` 返回 OS 版本/内核基址（符号可用）；
+- 进程/命令行/连接结果能相互印证（同一 PID 对应同一外联 IP）；
+- 凭据类输出需能离线复验（哈希可被 `john`/`hashcat` 识别）。
+
+### 4. 注意事项与限制
+- 内存镜像通常数 GB，**先 `windows.info`/`pslist` 小步验证**，不要一上来跑全插件；
+- 符号表需联网下载或预置 `symbols/` 目录；无符号时先用 `strings` 兜底并如实标注「未做结构化解析」；
+- `malfind`/`hashdump` 输出可能很长，必须重定向到 `work/` 后 `grep`；
+- 提取的哈希/口令按凭据登记规范入库，不写入报告正文。

@@ -1,11 +1,17 @@
 ---
 name: binary-bof
-description: "二进制静态逆向与栈溢出调试。触发：从 Web/靶机下载未知 ELF/PE 可执行文件（需提取 ASCII/UTF-16 宽字符、r2/objdump 审计）、检查 checksec 或本地端口存在溢出崩溃点。"
+description: "二进制静态逆向与栈溢出调试。触发：从 Web/靶机下载未知 ELF/PE 可执行文件（需提取 ASCII/UTF-16 宽字符、r2/objdump 审计）、检查 checksec、发现格式化字符串（printf 单参数）或堆溢出崩溃（SIGABRT）需定位。"
 ---
 
 # 二进制逆向与栈溢出调试规范 (Binary Analysis & Stack BOF)
 
 遵循渐进式暴露规范。主文档保持在 100 行内，具体命令与模板查阅 [references/playbooks.md](./references/playbooks.md)。
+
+## 关键触发必做动作
+- **先静态后动态**：`file`/`strings`/`checksec`/`objdump` 定位输入点与危险函数，再进 gdb；
+- **本地先复现**：任何远程 payload 必须先在本地/隔离副本触发崩溃并测出偏移；
+- **原语按成本排序**：栈溢出 → 格式化字符串 → 堆溢出；低成本路径未走透前不碰堆；
+- **大输出落盘**：`objdump`/`ROPgadget` 必须重定向到 `work/` 后 `grep`/`head`。
 
 ## 1. 作业流程
 
@@ -31,8 +37,11 @@ description: "二进制静态逆向与栈溢出调试。触发：从 Web/靶机�
 | 坏字符排查、Gadget 与 pwntools 模板 | [references/playbooks.md#bof-exploit](./references/playbooks.md#bof-exploit) | `JMP ESP` 检索与标准 Python 利用骨架 |
 | 微型缓冲区环境变量注入 (Ret2Env) | [references/playbooks.md#ret2env](./references/playbooks.md#ret2env) | 缓冲区空间狭小时通过环境变量放置 Shellcode |
 | 自定义 argv[0] 传参突破 | [references/playbooks.md#argv0-control](./references/playbooks.md#argv0-control) | `os.execve` / `exec -a` 突破程序名错位传参 |
+| 格式化字符串读写原语 | [references/playbooks.md#format-string](./references/playbooks.md#format-string) | `%p` 找偏移、`%n` 改 GOT/返回地址、pwntools `fmtstr_payload` |
+| 堆溢出与 glibc 原语 | [references/playbooks.md#heap-overflow](./references/playbooks.md#heap-overflow) | RC=134 判据、tcache poisoning、版本选型与止损线 |
 
 ## 3. 作业红线
+- **堆利用预算纪律**：堆溢出先固定「RC=134 + malloc/free 调用 + libc 版本」三项实证；15 分钟内拿不到 libc/heap 泄露或 glibc ≥2.34 无现成 FSOP 链时立即止损，登记「已确认、未利用」，严禁盲试偏移。
 - **反汇编与 Gadget 检索严禁刷屏**：`objdump`、`ROPgadget`、`readelf` 等大输出命令**必须重定向写入 `work/` 下文件后再按需 `grep`/`head` 检索**，严禁直接向终端倾倒千行文本撑爆上下文触发频繁压缩失忆；远端基址/布局探测尽量合并为单次复合脚本一次回显；
 - **应用层守卫快速止损**：若远程服务对超长输入主动回显固定提示文案/ASCII 图、随后有序 `FIN` 断连且服务零延迟秒连（进程未崩溃重启），直接判定为应用层长度守卫而非栈溢出，立即停测 EIP 偏移与 NUL 截断，转而审计口令或交互命令语义；
 - 必须先在本地或隔离副本上通过 `gdb` 验证偏移与跳转地址，再对目标服务发送最终 Payload，避免盲目高频打挂远程服务进程；

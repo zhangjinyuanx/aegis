@@ -9,8 +9,10 @@ description: "Linux 本地提权与跨用户横向枚举。触发：获取 SSH �
 
 ## 关键触发必做动作
 - **通道巩固与低延迟交互**：若执行权依赖脆弱/慢速脚本（如 Socket 注入或多轮交互），首选将本机 SSH 公钥写入目标 `~/.ssh/authorized_keys`，验证免密直连并登记凭据，排查提权全面切换为原生 SSH，严禁在脆弱脚本上轮询几十条命令拖垮任务；
-- **口令非交互直连与 rbash 逃逸**：优先用 `sshpass -p '<PASS>' ssh ... -t "/bin/bash"` 直接拉起无限制交互或单条命令，禁止手搓 `expect` 阻塞；
-- **UID/用户跃迁必重查**：每当切换到新非 root 用户或取得新 `euid`，必须立即在新身份下重跑 `sudo -l -n` 与 `find / -perm -4000`，同时检查 `sudo -l` 授权目标是否可写或父目录可写待建。
+- **只认数字 UID 与不可读资源锁**：提权只认 `id` 输出 `uid=0`/`euid=0`（严禁凭 `"root"` 用户名字符串误判）；开发非零 SUID 前先用 `stat -c '%a %u:%g %n'` 与 `find / -xdev -type d ! -readable -printf '%m %U:%G %p\n' 2>/dev/null` 交叉比对数字属主/属组，凡能打开当前 `Permission denied` 不可读目录或受限资源的 SUID 均可能是下一跳钥匙（值得试探，勿过早误杀）；
+- **身份跃迁必重扫**：每换新 `uid`/`euid`，必须立即重跑 `sudo -l -n`、`find / -perm -4000`，同时重查此前 `Permission denied` 目录（`/opt`、`/var`、`/home/*`）并检查 `sudo -l` 授权目标是否可写/待建；
+- **别漏 capabilities 与容器标志**：`sudo -l`/SUID 全阴性时，必须补查 `getcap -r /` 与 `/.dockerenv`、`/proc/1/cgroup`；容器内 `uid=0` 不等于宿主 root。
+- **口令非交互直连与 rbash 逃逸**：优先用 `sshpass -p '<PASS>' ssh ... -t "/bin/bash"` 直接拉起无限制交互或单条命令，禁止手搓 `expect` 阻塞。
 
 ## 1. 作业流程
 
@@ -18,9 +20,7 @@ description: "Linux 本地提权与跨用户横向枚举。触发：获取 SSH �
    - 收集当前用户、组信息、操作系统发行版与内核版本（`id`, `whoami`, `uname -a`）；
    - **老旧内核优先并行排查 CVE**：若 `uname -a` 为明显老旧内核（如 `2.6` / `3.x` / 早期 `4.x`），**必须立即与 SUID/Sudo 并行加载或指引加载 `cve-exploit` 技能检索并受控验证内核漏洞**（优先于耗时长的未知自定义程序逆向）。
 2. **SUID / SGID 特权二进制检索 (SUID Discovery)**
-   - 重点排查具备 SUID 特权标记（`4000`）的非系统标准可执行文件，对照 GTFOBins 判定是否可用于特权逃逸；
-   - **动手前先算权限天花板**：开发复杂利用链（如二进制溢出/环境劫持）前，必须先用 `ls -ln` 或 `stat -c '%u:%g'` 核对目标文件**数字属主 UID**（严防被名为 `root` 但 UID 非 `0` 的诱饵账号误导）；若上限非 `uid=0` 且无确凿二跳价值，立即止损；
-   - **中间身份跃迁重枚举**：当通过 SUID 或服务溢出获得中间 `euid`/`uid`（尤其是 `euid != 0` 的非零系统 UID）时，必须在新权限上下文下重新执行 `find / -perm -4000` 并对比低权限结果，同时复查此前返回 `Permission denied` 的目录（如 `/opt`、`/var`、`/home/*`），防止遗漏多级跳板。
+   - 排查具备 SUID 特权标记（`4000`）的非系统标准可执行文件，结合 GTFOBins 与同目录可写配置（`.cfg`/`.conf`）判定逃逸与监听暴露面。
 3. **Sudo 规则与免密执行审计 (Sudo Rights)**
    - 检查当前会话可免密执行的特权命令（`sudo -l -n`）。
 4. **内部监听网络与隐藏进程排查 (Local Services & Crons)**
@@ -38,6 +38,7 @@ description: "Linux 本地提权与跨用户横向枚举。触发：获取 SSH �
 | SUID 特权文件排查 | [references/playbooks.md#suid-enumeration](./references/playbooks.md#suid-enumeration) | 定位自定义或高危特权二进制，提取提权路径 |
 | Sudo 错配与免密提权 | [references/playbooks.md#sudo-misconfig](./references/playbooks.md#sudo-misconfig) | NOPASSWD、可写/待建路径及中转写 `authorized_keys` |
 | 计划任务与本地隐藏服务 | [references/playbooks.md#cron-and-local-ports](./references/playbooks.md#cron-and-local-ports) | 发现 root 属主自动化任务与本地私有端口 |
+| Capabilities 与容器逃逸 | [references/playbooks.md#capabilities-container](./references/playbooks.md#capabilities-container) | `getcap -r /`、能力位最小验证、docker.sock/lxd/挂载 |
 | 本地端口转发与隧道 | [references/playbooks.md#tunneling-pivoting](./references/playbooks.md#tunneling-pivoting) | SSH 本地转发与 socat 端口串联 |
 | 受限 Shell 逃逸与凭据猎杀 | [references/playbooks.md#rbash-credentials](./references/playbooks.md#rbash-credentials) | `sshpass` + `ssh -t "/bin/bash"` 绕过 `rbash` 与敏感配置速查 |
 

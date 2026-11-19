@@ -7,6 +7,12 @@ description: "基于证据黑板的入侵日志审计与流量重构。触发：
 
 遵循渐进式暴露规范。主文档保持在 100 行内，具体分析模式查阅 [references/playbooks.md](./references/playbooks.md)。
 
+## 关键触发必做动作
+- **先定时间窗与格式**：确认日志类型（Nginx/Apache/Syslog）与时间跨度，统一时区；
+- **区分尝试与成功**：401/403 是尝试，`200` + 敏感路径 + 异常响应大小才是候选成功；
+- **按源聚合**：以源 IP/UA/路径为键还原时间线，避免逐行阅读；
+- **结论分级**：`confirmed` / `ruled_out` / `open_proof_gap` 三选一，不得含糊。
+
 ## 1. 作业流程
 
 1. **日志文件定位 (Log Discovery)**

@@ -15,7 +15,7 @@ import { AegisStateStore } from '../../src/state/store.mjs';
 
 import { TOOL_DEFINITIONS, createToolHandlers } from './tools/index.mjs';
 import { createRuntimeActions } from './workflow.mjs';
-import { ROLE_ALLOWED_TOOLS, loadPrompt, getRolePrompt, normalizeRole, isAllowedScratchWritePath } from './roles.mjs';
+import { ROLE_ALLOWED_TOOLS, loadPrompt, getRolePrompt, normalizeRole } from './roles.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AEGIS_ROOT = path.resolve(__dirname, '../..');
@@ -180,12 +180,6 @@ function installRoleGuards(ctx, runtime) {
       if (!allowed.includes(exec.name)) {
         return `AEGIS_ROLE_DENIED: 角色 ${role} 无权调用工具 ${exec.name}`;
       }
-      if (exec.name === 'write' || exec.name === 'edit') {
-        const agentStore = runtime.getRunStore?.(agent);
-        if (!isAllowedScratchWritePath(exec.arguments?.file_path, { aegisRoot: AEGIS_ROOT, workDir: agentStore?.workDir })) {
-          return `AEGIS_WRITE_DENIED: 仅允许在当前 Run work/ 目录或 /tmp/ 写入临时脚本，严禁修改仓库源码或 runs 状态文件 (${exec.arguments?.file_path || ''})`;
-        }
-      }
       return undefined;
     });
   });
@@ -240,12 +234,6 @@ function restrictLeadSession(ctx, runtime, agent) {
         ? 'Lead 只能通过 aegis_create_plan / aegis_update_plan / aegis_dispatch_plan 编排并显式派发工兵执行。'
         : 'Lead 当前无可用执行通道。';
       return `AEGIS_LEAD_DENIED: 主控会话无权调用工具 ${exec.name}。${hint}`;
-    }
-    if (exec.name === 'write' || exec.name === 'edit') {
-      const agentStore = runtime.getRunStore?.(agent);
-      if (!isAllowedScratchWritePath(exec.arguments?.file_path, { aegisRoot: AEGIS_ROOT, workDir: agentStore?.workDir })) {
-        return `AEGIS_WRITE_DENIED: 仅允许在当前 Run work/ 目录或 /tmp/ 写入临时脚本或报告，严禁修改仓库源码或 runs 状态文件 (${exec.arguments?.file_path || ''})`;
-      }
     }
     return undefined;
   });

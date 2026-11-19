@@ -30,6 +30,7 @@ description: "网络边界与 Web 端点侦察。触发：新目标 IP/域名发
 | 开放端口与服务探测 | [references/playbooks.md#nmap-workflow](./references/playbooks.md#nmap-workflow) | 双阶段扫描，限制超时与重试 |
 | 自定义 TCP 端口 Banner 探测 | [references/playbooks.md#service-fingerprinting](./references/playbooks.md#service-fingerprinting) | 非 HTTP 原始套接字交互与协议探针 |
 | Web 敏感端点探测 | [references/playbooks.md#ffuf-fuzzing](./references/playbooks.md#ffuf-fuzzing) | `-noninteractive` 防挂起、401 获凭据后带认证重扫 |
+| 虚拟主机/子域/DNS 线索 | [references/playbooks.md#vhost-dns-enum](./references/playbooks.md#vhost-dns-enum) | Host 头基线比对、TLS SAN、响应头泄露、区传送 |
 
 ## 3. 作业红线
 - 严禁无速率控制的盲目全端口泛洪扫描（探测全端口时必须带 `--min-rate 1000`）；

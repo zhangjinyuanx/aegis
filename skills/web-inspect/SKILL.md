@@ -27,19 +27,20 @@ description: "Web 线索推理、接口漏洞验证与静态资源挖掘。触�
 
 ## 2. 参考手册索引 (Context Pointers)
 
-| 场景与指纹 | 参考文档位置 | 核心要点 |
+| 场景与需求 | 参考文档位置 | 核心要点 |
 |---|---|---|
-| **SQL 注入** | [references/playbooks.md#sqli-testing](./references/playbooks.md#sqli-testing) | 报错注入、布尔盲注、延时注入探测 |
-| **越权访问 (IDOR)** | [references/playbooks.md#idor-bola](./references/playbooks.md#idor-bola) | 去凭证重放与对象级访问控制校验 |
-| **服务端请求伪造 (SSRF)** | [references/playbooks.md#ssrf-testing](./references/playbooks.md#ssrf-testing) | 本地回环与内网元数据探测 |
-| **Apache 路径穿越** | [references/playbooks.md#apache-traversal](./references/playbooks.md#apache-traversal) | `%2e%2e` 编码绕过，必须带 `--path-as-is` |
-| **隐藏头与编码隐写** | [references/playbooks.md#header-discovery](./references/playbooks.md#header-discovery) | Set-Cookie 隐藏路径挖掘与多层解码 |
-| **站点命名与词根路径化** | [references/playbooks.md#site-clues](./references/playbooks.md#site-clues) | 标题/注释/非模板文件名保留原大小写转 HTTP 路径试探 |
-| **深层静态目录递归探测** | [references/playbooks.md#recursive-index](./references/playbooks.md#recursive-index) | `wget -r -np` / Python BFS 穿透嵌套目录索引 |
-| **大文件挂起与范围取证拉取** | [references/playbooks.md#file-retrieval](./references/playbooks.md#file-retrieval) | 异常挂起排查、Accept-Ranges 识别与单次全量拉取 |
-| **命令注入 (RCE)** | [references/playbooks.md#command-injection](./references/playbooks.md#command-injection) | 分号/管道符/子Shell拼接、非交互TCP协议注入 |
-| **反弹 Shell 与通道建立** | [references/playbooks.md#reverse-shell](./references/playbooks.md#reverse-shell) | Bash/Python/nc 常用非交互反连规范 |
-| **通道巩固与低延迟交互** | [references/playbooks.md#channel-consolidation](./references/playbooks.md#channel-consolidation) | RCE 成立后优先 SSH 公钥植入与直连切流 |
+| SQL 注入 | [references/playbooks.md#sqli-testing](./references/playbooks.md#sqli-testing) | 报错注入、布尔盲注、延时注入探测 |
+| 越权访问 (IDOR) | [references/playbooks.md#idor-bola](./references/playbooks.md#idor-bola) | 去凭据重放与对象级访问控制校验 |
+| 服务端请求伪造 (SSRF) | [references/playbooks.md#ssrf-testing](./references/playbooks.md#ssrf-testing) | 本地回环与内网元数据探测 |
+| Apache 路径穿越 | [references/playbooks.md#apache-traversal](./references/playbooks.md#apache-traversal) | `%2e%2e` 编码绕过，必须带 `--path-as-is` |
+| 隐藏头与编码隐写 | [references/playbooks.md#header-discovery](./references/playbooks.md#header-discovery) | Set-Cookie 隐藏路径挖掘与多层解码 |
+| 站点命名与词根路径化 | [references/playbooks.md#site-clues](./references/playbooks.md#site-clues) | 标题/注释/非模板文件名保留原大小写转 HTTP 路径试探 |
+| 深层静态目录递归探测 | [references/playbooks.md#recursive-index](./references/playbooks.md#recursive-index) | `wget -r -np` / Python BFS 穿透嵌套目录索引 |
+| 大文件挂起与范围取证拉取 | [references/playbooks.md#file-retrieval](./references/playbooks.md#file-retrieval) | 异常挂起排查、Accept-Ranges 识别与单次全量拉取 |
+| 客户端侧 (XSS/CSRF/CORS) | [references/playbooks.md#xss-csrf-cors](./references/playbooks.md#xss-csrf-cors) | 回显未编码判定、存储型二次读取、去 token 重放、Origin 反射 |
+| 命令注入 (RCE) | [references/playbooks.md#command-injection](./references/playbooks.md#command-injection) | 分号/管道符/子Shell拼接、非交互TCP协议注入 |
+| 反弹 Shell 与通道建立 | [references/playbooks.md#reverse-shell](./references/playbooks.md#reverse-shell) | Bash/Python/nc 常用非交互反连规范 |
+| 通道巩固与低延迟交互 | [references/playbooks.md#channel-consolidation](./references/playbooks.md#channel-consolidation) | RCE 成立后优先 SSH 公钥植入与直连切流 |
 
 ## 3. 作业红线
 - 严格遵循最小权限与只读原则，严禁数据破坏或不可逆修改；

@@ -97,13 +97,51 @@ Aegis 的全部业务逻辑均以 DeepSeek Harness 插件形态组织，支持�
 
 ### 3. `skills/` — 战术技能库与参考手册（渐进式暴露）
 遵循渐进式暴露规范（主文档 `SKILL.md` 保持在 100 行内，具体战术与 PoC 沉淀在 `references/playbooks.md`）：
-- **`skills/web-inspect/`**: Web 接口安全测试、IDOR 越权、SQLi、路径遍历；
-- **`skills/recon/`**: 快速网络资产侦察、端口扫描、服务指纹识别、离线 searchsploit 检索；
+- **`skills/web-inspect/`**: Web 接口安全测试、IDOR 越权、SQLi、路径遍历、XSS/CSRF/CORS 客户端侧验证；
+- **`skills/web-rce/`**: 文件上传绕过、LFI→RCE、日志投毒、SSTI、XXE、反序列化识别与 webshell 验证；
+- **`skills/recon/`**: 快速网络资产侦察、端口扫描、服务指纹识别、vhost/子域/DNS 线索、离线 searchsploit 检索；
+- **`skills/credential-attack/`**: 口令锁定探测、有界爆破与喷洒、SSH 用户名枚举、HTTP Basic/表单认证、JWT 伪造与凭据复用；
+- **`skills/service-exploit/`**: 非 Web 服务利用（SMB/NFS/FTP/Redis/MySQL/PostgreSQL/MSSQL/rsync/SNMP/Docker API）；
+- **`skills/linux-privesc/`**: Linux 本地提权与权限审计、SUID/SGID 特权二进制检索、Sudo 错配、Capabilities、容器逃逸、计划任务与多级隧道；
+- **`skills/windows-privesc/`**: Windows 枚举基线、凭据猎取、服务/令牌提权与域内低成本三件套；
 - **`skills/log-review/`**: 入侵日志审计、时序还原、401/403 过滤与敏感 200 访问提纯；
-- **`skills/api-recon/`**: 前端单页应用 (SPA) 接口提取与客户端 Stub 展开；
-- **`skills/forensics-stego/`**: 复合多媒体隐写分析、异常高熵区探测与加密磁盘隐藏卷（TrueCrypt/VeraCrypt/tcsteg/LUKS）取证；
-- **`skills/linux-privesc/`**: Linux 本地提权与权限审计、SUID/SGID 特权二进制检索、Sudo 错配、计划任务排查与网络隧道映射；
-- **`skills/binary-bof/`**: 二进制可执行文件静态逆向、编译安全缓解机制（NX/PIE/Canary）检查、无交互 GDB 批量调试与栈溢出偏移推导。
+- **`skills/api-recon/`**: 前端单页应用 (SPA) 接口提取、客户端 Stub 展开、Swagger/GraphQL/WebSocket 面发现；
+- **`skills/forensics-stego/`**: 复合多媒体隐写分析、高熵区探测、加密隐藏卷取证、离线 Hash 破解与 PCAP 流量取证；
+- **`skills/binary-bof/`**: 二进制可执行文件静态逆向、编译安全缓解机制（NX/PIE/Canary）检查、无交互 GDB 批量调试与栈溢出偏移推导；
+- **`skills/cve-exploit/`**: 已知 CVE 离线检索、PoC 审计编译、受控验证与中间件指纹→版本→CVE 链。
+
+#### 3.1 技能路由速查（维护者参考）
+
+> **注意**：本表不会被自动注入上下文。Lead 每轮真正看到的是 `<available_skills>` 中每个技能的 `description`（含「触发：」）；本表仅用于新增/修改技能时自查信号是否互斥，避免两个技能抢同一触发语。
+
+| 观测信号 | 首选技能 | 边界说明 |
+| :--- | :--- | :--- |
+| 新端口/Banner/服务指纹/目录枚举/vhost | `recon` | 只做“发现与识别”，不读共享、不试口令 |
+| SMB/NFS/FTP/Redis/MySQL/PG/MSSQL/Mongo/rsync/SNMP/Docker API 的匿名或默认访问 | `service-exploit` | 一旦进入“读共享/列库/写文件”即归此技能 |
+| 登录表单、401/Basic、JWT、SSH/FTP/SMB 认证、哈希 | `credential-attack` | 口令猜测/喷洒/令牌伪造归此技能，不归 `service-exploit` |
+| Web 参数注入（SQLi/NoSQL/SSRF）、IDOR、路径穿越、大文件拉取 | `web-inspect` | 只读语义优先 |
+| 上传点、`?file=`/`?page=`/`?template=`、XML、序列化数据 | `web-rce` | 一旦涉及“执行/包含/写马”即归此技能 |
+| 拿到 Shell、SUID/Sudo、capabilities、回环端口 | `linux-privesc` | 身份跃迁后重扫基线 |
+| Windows 445/5985/5986/3389、共享、服务路径、令牌 | `windows-privesc` | 单机提权与凭据优先 |
+| 组件版本、中间件默认页、老内核 | `cve-exploit` | 只做检索与受控验证 |
+| 可疑文件、隐写、加密卷、哈希、PCAP、内存镜像 | `forensics-stego` | 离线分析为主 |
+| 审计主机日志、攻击时间线 | `log-review` | 只读审计 |
+| JS Bundle/SPA、GraphQL/OpenAPI/WebSocket | `api-recon` | 只做接口面发现 |
+| 未知二进制、checksec、崩溃点、格式化字符串、堆溢出 | `binary-bof` | 先静态后动态 |
+
+#### 3.2 能力观察名单（未立项，出现真实信号再晋升为技能）
+
+| 观察项 | 晋升触发 |
+| :--- | :--- |
+| `crypto-attack` | 目标给出 `n/e/c`、密文块、加密 oracle 或随机数输出 |
+| `web-logic-race` | 余额/库存/优惠券/限额接口或多步业务流程 |
+| NoSQL 注入 | MongoDB/JSON 查询参数 + 认证入口 |
+| subdomain takeover | 授权目标是域名且存在 CNAME 悬空 |
+| host-header 投毒 | 反向代理/缓存层且 Host 参与链接生成 |
+| request smuggling | 前端代理 + 后端解析不一致链路 |
+| AD 全链 | 域环境（88/389/445/5985 组合 + 域账号） |
+
+> 观察名单的判定依据与回扫数据见 `docs/designs/60-常规渗透测试技能缺漏审计与参考库补全方案.md` §12。
 
 ### 4. `config/` — 运行配置文件
 - **`config/harness/`**: DeepSeek Harness 运行时 Profile 补丁

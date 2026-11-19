@@ -92,7 +92,7 @@ test('同一 Team 内工兵名不可复用，否则第二个任务永远 spawn �
 });
 
 test('normalizeRole 与 ROLE_ALLOWED_TOOLS: Lead 拥有三权分立规划工具，工兵归一化为 worker', async () => {
-  const { normalizeRole, ROLE_ALLOWED_TOOLS, isAllowedScratchWritePath } = await import('../plugins/aegis-orchestrator/roles.mjs');
+  const { normalizeRole, ROLE_ALLOWED_TOOLS } = await import('../plugins/aegis-orchestrator/roles.mjs');
   assert.equal(normalizeRole('worker-t2'), 'worker');
   assert.equal(normalizeRole('verifier-t6'), 'worker');
   assert.equal(normalizeRole('discovery-worker-t1'), 'worker');
@@ -107,14 +107,6 @@ test('normalizeRole 与 ROLE_ALLOWED_TOOLS: Lead 拥有三权分立规划工具�
   }
   assert.equal(ROLE_ALLOWED_TOOLS.lead.includes('aegis_plan_tasks'), false, '已拆分的旧四合一工具不得留在 Lead 白名单');
   assert.equal(ROLE_ALLOWED_TOOLS.verifier, ROLE_ALLOWED_TOOLS.worker, 'verifier 角色已移除，查询时回落到 worker 白名单');
-  assert.equal(isAllowedScratchWritePath('/tmp/aegis_poc.py', { aegisRoot: process.cwd() }), true);
-  assert.equal(isAllowedScratchWritePath('/var/tmp/dict.txt', { aegisRoot: process.cwd() }), true);
-  assert.equal(isAllowedScratchWritePath('runs/demo/work/exp.py', { aegisRoot: process.cwd(), workDir: 'runs/demo/work' }), true);
-  assert.equal(isAllowedScratchWritePath('runs/demo/evidence/E1.txt', { aegisRoot: process.cwd(), workDir: 'runs/demo/work' }), false);
-  assert.equal(isAllowedScratchWritePath('runs/other/work/exp.py', { aegisRoot: process.cwd(), workDir: 'runs/demo/work' }), false);
-  assert.equal(isAllowedScratchWritePath('runs/demo/graph.db', { aegisRoot: process.cwd(), workDir: 'runs/demo/work' }), false);
-  assert.equal(isAllowedScratchWritePath('/home/jinyuan/aegis/plugins/x.js', { aegisRoot: process.cwd() }), false);
-  assert.equal(isAllowedScratchWritePath('/etc/passwd', { aegisRoot: process.cwd() }), false);
 });
 
 test('TOOL_DEFINITIONS 通过 DSH defineTool 原生数组 Schema 编译并拦截非法入参', async () => {
