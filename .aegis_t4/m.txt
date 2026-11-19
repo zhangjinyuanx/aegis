@@ -1,7 +1,0 @@
-{
-  "recordId": 42,
-  "owner": "user42@lab.local",
-  "item": "Sandbox Seat License",
-  "totalUsd": 4200,
-  "private": true
-}

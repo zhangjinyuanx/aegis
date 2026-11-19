@@ -1,8 +1,0 @@
-HTTP/1.1 200 OK
-Connection: close
-Transfer-Encoding: chunked
-Content-Type: text/html; charset=UTF-8
-Date: Tue, 10 Nov 2026 17:31:54 GMT
-Server: Apache
-Set-Cookie: URI=%2Fv%2F81JHPbvyEQ8729161jd6aKQ0N4%2F; expires=Wed, 11-Nov-2026 17:31:54 GMT; path=/; httponly
-
