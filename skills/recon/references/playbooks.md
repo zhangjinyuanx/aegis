@@ -1,6 +1,5 @@
 # 网络与资产侦察参考手册 (Reconnaissance Playbooks)
-
-> 整理自 Strix 工具规范与实战扫描模式，采用 ExpeL 规则状态机持续维护。
+> 维护说明：本手册为 Aegis 通用战术参考，命令以本机 Kali 工具链实测为准；修改请同步 SKILL.md 索引与 docs/designs/60-常规渗透测试技能缺漏审计与参考库补全方案.md。
 
 ---
 
@@ -140,3 +139,57 @@ dig AXFR <DOMAIN> @<NS_IP> | head -50
 - 命中 vhost 后先把映射写入 `/etc/hosts`（或持续带 `-H "Host:"`），避免后续工具丢失 Host 头；
 - 区传送与子域枚举仅限授权域名，禁止对第三方域名扩散；
 - **止损线（必须执行）**：当已测 ≥20 个 Host 变体（含 dictionary 主要候选词）且状态码/长度/哈希全部与基线一致时，判定该 IP 无 vhost 路由，**停止该方向**，严禁换更大字典重跑；若响应头或 TLS SAN 已给出具体候选名，只补测这些名字，不再盲爆。
+
+---
+
+## 源码、备份与版本库泄露 (Source & Backup Disclosure) <a id="source-disclosure"></a>
+`[ExpeL Confidence: 2 | Hits: 0]`
+
+### 1. 适用场景
+- 目录枚举已发现 `/backup/`、`/static/`、`/download/` 等可疑目录，或站点像“直接部署在源码目录”；
+- 需要确认 `.git`/`.svn`/`.hg`、编辑器临时文件、备份压缩包是否可读。
+
+### 2. 标准排查作业流 (SOP)
+
+```bash
+# 1) 低成本定点探测：只记状态码/长度，不下载大文件
+for p in /.git/HEAD /.git/config /.svn/entries /.hg/requires /.DS_Store \
+         /.env /config.php.bak /index.php~ /.index.php.swp /backup.zip \
+         /www.zip /site.tar.gz /db.sql /composer.json /package.json; do
+  printf '%-22s ' "$p"
+  curl -s -o /dev/null -w '%{http_code} %{size_download}\n' -m 5 "http://<HOST>:<PORT>$p"
+done
+```
+
+```bash
+# 2) .git 命中：先取 HEAD/config 判断是否为真仓库
+curl -s -m 5 "http://<HOST>:<PORT>/.git/HEAD"      # 期望: ref: refs/heads/main
+curl -s -m 5 "http://<HOST>:<PORT>/.git/config"    # 含 remote/url 更可信
+# 优先用 git-dumper（若已安装）：git-dumper http://<HOST>:<PORT>/.git/ /tmp/gitdump
+# 无 git-dumper 时先试哑协议克隆：
+git clone --no-checkout "http://<HOST>:<PORT>/.git" /tmp/gitdump 2>&1 | tail -3
+# 克隆成功后只做历史检索，不检出大目录：
+git -C /tmp/gitdump log -S 'password' --all --oneline | head -10
+git -C /tmp/gitdump log -p --all 2>/dev/null | grep -iE 'secret|token|passwd' | head -10
+```
+
+```bash
+# 3) 备份文件/目录：小字典 + 少量扩展名（禁止大字典叠 -e）
+ffuf -noninteractive -u "http://<HOST>:<PORT>/FUZZ" \
+  -w /usr/share/wordlists/dirb/common.txt -e .bak,.old,.zip,.tar.gz,.sql,.swp \
+  -mc 200,301,302,403 -fs <BASELINE_SIZE> -t 10 -timeout 5 -of json -o /tmp/backup.json
+
+# 4) .DS_Store 泄露文件名：直接 strings 提取
+curl -s -m 8 "http://<HOST>:<PORT>/.DS_Store" -o /tmp/ds.bin && strings -a /tmp/ds.bin | head -30
+```
+
+### 3. 验证判据 (Oracle)
+- `.git/HEAD` 返回 `ref: refs/heads/...` 且 `.git/config` 含 `[core]` → 真仓库；
+- 备份文件返回 200 且 `file`/`head` 确认是源码或压缩包；
+- `.DS_Store` 能还原出目录内文件名（用于二次定点访问）。
+
+### 4. 注意事项与限制
+- 只做只读拉取：**严禁**向目标写文件、提交 commit、执行 `git checkout` 之外的改动；
+- 仓库可能很大：先 `--no-checkout`，检索用 `grep`/`git log -S`，禁止把全量源码读进上下文；
+- `/.git/HEAD` 返回 404 不代表没有 VCS，换 `.svn/entries`、`.hg/requires` 再试；
+- 备份字典优先 `common.txt` 级小字典，避免 `-e` 把请求放大到十万级。

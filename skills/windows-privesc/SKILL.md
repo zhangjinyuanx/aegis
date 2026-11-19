@@ -1,6 +1,6 @@
 ---
 name: windows-privesc
-description: "Windows 主机枚举、凭据提取与本地提权。触发：目标开放 445/5985/5986/3389、SMB 共享可读、拿到 Windows 低权 Shell 或 WinRM 凭据、发现服务路径/计划任务/注册表可写。"
+description: "Windows 主机枚举、凭据提取与本地提权。触发：已取得 Windows 低权 Shell 或 WinRM/SMB 凭据、发现服务路径/计划任务/注册表可写。"
 ---
 
 # Windows 主机提权与凭据审计规范 (Windows Privilege Escalation)

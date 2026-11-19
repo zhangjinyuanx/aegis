@@ -1,4 +1,5 @@
-# Windows 主机提权与凭据 — 实战手册
+# Windows 主机提权与凭据 — 实战手册 (windows-privesc)
+> 维护说明：本手册为 Aegis 通用战术参考，命令以本机 Kali 工具链实测为准；修改请同步 SKILL.md 索引与 docs/designs/60-常规渗透测试技能缺漏审计与参考库补全方案.md。
 
 > 占位符：`<HOST>` `<USER>` `<PASS>` `<DOMAIN>` `<DC>` `<SHARE>`。命令区分「攻击机侧（Linux）」与「目标机侧（PowerShell/CMD）」，执行前先确认当前所在位置。
 

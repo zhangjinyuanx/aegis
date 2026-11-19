@@ -116,17 +116,17 @@ Aegis 的全部业务逻辑均以 DeepSeek Harness 插件形态组织，支持�
 
 | 观测信号 | 首选技能 | 边界说明 |
 | :--- | :--- | :--- |
-| 新端口/Banner/服务指纹/目录枚举/vhost | `recon` | 只做“发现与识别”，不读共享、不试口令 |
+| 新端口/Banner/服务指纹/目录枚举/vhost、401/403 认证面、源码/备份/VCS 泄露 | `recon` | 只做“发现与识别”，不读共享、不试口令 |
 | SMB/NFS/FTP/Redis/MySQL/PG/MSSQL/Mongo/rsync/SNMP/Docker API 的匿名或默认访问 | `service-exploit` | 一旦进入“读共享/列库/写文件”即归此技能 |
-| 登录表单、401/Basic、JWT、SSH/FTP/SMB 认证、哈希 | `credential-attack` | 口令猜测/喷洒/令牌伪造归此技能，不归 `service-exploit` |
-| Web 参数注入（SQLi/NoSQL/SSRF）、IDOR、路径穿越、大文件拉取 | `web-inspect` | 只读语义优先 |
-| 上传点、`?file=`/`?page=`/`?template=`、XML、序列化数据 | `web-rce` | 一旦涉及“执行/包含/写马”即归此技能 |
+| 登录表单、401/Basic、JWT、SSH/FTP/SMB 认证、可在线验证的凭据 | `credential-attack` | 口令猜测/喷洒/令牌伪造归此技能；离线哈希归 `forensics-stego` |
+| Web 参数注入（SQLi/NoSQL/SSRF）、IDOR、路径穿越、大文件拉取、隐藏参数、Host 头/缓存投毒 | `web-inspect` | 只读语义优先；命令注入/执行归 `web-rce` |
+| 命令拼接参数、上传点、`?file=`/`?page=`/`?template=`、XML、序列化数据 | `web-rce` | 一旦涉及“执行/包含/写马”即归此技能 |
 | 拿到 Shell、SUID/Sudo、capabilities、回环端口 | `linux-privesc` | 身份跃迁后重扫基线 |
-| Windows 445/5985/5986/3389、共享、服务路径、令牌 | `windows-privesc` | 单机提权与凭据优先 |
+| 已取得 Windows 低权 Shell/WinRM 凭据、服务路径/计划任务/注册表可写 | `windows-privesc` | 裸 445/5985 先归 `recon`/`service-exploit` |
 | 组件版本、中间件默认页、老内核 | `cve-exploit` | 只做检索与受控验证 |
 | 可疑文件、隐写、加密卷、哈希、PCAP、内存镜像 | `forensics-stego` | 离线分析为主 |
 | 审计主机日志、攻击时间线 | `log-review` | 只读审计 |
-| JS Bundle/SPA、GraphQL/OpenAPI/WebSocket | `api-recon` | 只做接口面发现 |
+| JS Bundle/SPA、GraphQL/OpenAPI/WebSocket、JS 密钥/源码映射 | `api-recon` | 只做接口面与密钥发现 |
 | 未知二进制、checksec、崩溃点、格式化字符串、堆溢出 | `binary-bof` | 先静态后动态 |
 
 #### 3.2 能力观察名单（未立项，出现真实信号再晋升为技能）
@@ -135,13 +135,19 @@ Aegis 的全部业务逻辑均以 DeepSeek Harness 插件形态组织，支持�
 | :--- | :--- |
 | `crypto-attack` | 目标给出 `n/e/c`、密文块、加密 oracle 或随机数输出 |
 | `web-logic-race` | 余额/库存/优惠券/限额接口或多步业务流程 |
-| NoSQL 注入 | MongoDB/JSON 查询参数 + 认证入口 |
-| subdomain takeover | 授权目标是域名且存在 CNAME 悬空 |
-| host-header 投毒 | 反向代理/缓存层且 Host 参与链接生成 |
+| OAuth / 2FA 绕过 | 出现 OAuth 授权流、2FA 校验接口或设备码流程 |
+| 开放重定向 / mass assignment | 跳转参数、注册/资料更新接口接受额外字段 |
+| CMS 专项 | 识别出 WordPress/Joomla/Drupal 且需要插件/用户枚举 |
+| WAF 指纹与绕过 | 请求被统一拦截页/403，需要识别厂商并换编码 |
+| GraphQL 授权/注入 | introspection 后发现 mutation/对象级查询 |
+| WebSocket 消息注入 | 101 握手成功且消息体承载业务指令 |
 | request smuggling | 前端代理 + 后端解析不一致链路 |
+| subdomain takeover | 授权目标是域名且存在 CNAME 悬空 |
 | AD 全链 | 域环境（88/389/445/5985 组合 + 域账号） |
 
-> 观察名单的判定依据与回扫数据见 `docs/designs/60-常规渗透测试技能缺漏审计与参考库补全方案.md` §12。
+> 已补（2026-11-19 第三批）：JS 密钥/源码映射、源码/备份/VCS 泄露、隐藏参数/参数污染、Host 头/缓存投毒、NoSQL 注入。观察名单的判定依据与回扫数据见 `docs/designs/60-常规渗透测试技能缺漏审计与参考库补全方案.md` §12、§14。
+
+> 体外参考库检索：`references/EXTRACTED-INDEX.md`（分域矿脉索引）+ `scripts/mine-extracted.py --summary/--search/--domain`（13,650 条 index.csv 检索，带 23% 幻影行告警）。
 
 ### 4. `config/` — 运行配置文件
 - **`config/harness/`**: DeepSeek Harness 运行时 Profile 补丁

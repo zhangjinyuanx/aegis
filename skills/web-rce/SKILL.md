@@ -1,6 +1,6 @@
 ---
 name: web-rce
-description: "Web 文件上传/包含/模板/反序列化到命令执行。触发：存在文件上传点、?file=/page=/template= 等包含参数、模板渲染用户输入、Java/PHP 序列化数据（rO0AB/AC ED/O:）、XML 外部实体入口、webshell 需验证。"
+description: "Web 命令注入/文件上传/包含/模板/反序列化到命令执行。触发：参数被拼接到系统命令、存在文件上传点、?file=/page=/template= 等包含参数、模板渲染用户输入、Java/PHP 序列化数据（rO0AB/AC ED/O:）、XML 外部实体入口、webshell 需验证。"
 ---
 
 # Web 文件链与模板/反序列化 RCE 规范 (Web RCE)
@@ -34,6 +34,7 @@ description: "Web 文件上传/包含/模板/反序列化到命令执行。触�
 
 | 场景与需求 | 参考文档位置 | 核心要点 |
 |---|---|---|
+| 命令注入 (Command Injection) | [references/playbooks.md#command-injection](./references/playbooks.md#command-injection) | 分隔符/子 Shell/管道探针、自定义 TCP 协议注入、只读验收 |
 | 上传扩展名/内容类型绕过 | [references/playbooks.md#upload-bypass](./references/playbooks.md#upload-bypass) | 双扩展、尾随字符、魔术字节、`.htaccess` |
 | 文件包含到 RCE | [references/playbooks.md#lfi-to-rce](./references/playbooks.md#lfi-to-rce) | wrapper、session、`/proc`、过滤器链 |
 | 日志投毒 | [references/playbooks.md#log-poisoning](./references/playbooks.md#log-poisoning) | UA 注入、日志路径、引号与短标签陷阱 |
@@ -43,7 +44,7 @@ description: "Web 文件上传/包含/模板/反序列化到命令执行。触�
 | webshell 验证与清理 | [references/playbooks.md#webshell-verify](./references/playbooks.md#webshell-verify) | 执行判据、通道固化、残留清理 |
 
 ## 3. 作业红线
-- 严禁「上传成功即宣称 getshell」，必须有命令回显或写入内容可读；
+- 严禁「上传成功即宣称 webshell 执行成功」，必须有命令回显或写入内容可读；
 - 严禁在生产目录长期留马：验证后立即删除，或改用一次性只读 PoC；
 - 严禁盲跑全量 gadget 链（`ysoserial`/`phpggc` 已装，但必须先确认目标依赖与链匹配），无反序列化源码/依赖证据时只做识别与上报；
 - 严禁对同一上传点反复上传不同 shell 触发 AV/EDR（最多 2~3 个变体即止损）。

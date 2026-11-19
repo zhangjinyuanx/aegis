@@ -1,6 +1,6 @@
 ---
 name: recon
-description: "网络边界与 Web 端点侦察。触发：新目标 IP/域名发现开放端口、HTTP 服务枚举目录（含 index.html 屏蔽列表的静态站）、识别 HTTP Basic 401/403 获凭据后重扫、自定义 TCP Banner 探测。"
+description: "网络边界与 Web 端点侦察。触发：新目标 IP/域名发现开放端口、HTTP 服务枚举目录（含 index.html 屏蔽列表的静态站）、识别 HTTP Basic 401/403 认证面、自定义 TCP Banner 探测、源码/备份/VCS 泄露（.git/.bak/.DS_Store）。"
 ---
 
 # 网络与资产侦察规范 (Reconnaissance)
@@ -30,6 +30,7 @@ description: "网络边界与 Web 端点侦察。触发：新目标 IP/域名发
 | 开放端口与服务探测 | [references/playbooks.md#nmap-workflow](./references/playbooks.md#nmap-workflow) | 双阶段扫描，限制超时与重试 |
 | 自定义 TCP 端口 Banner 探测 | [references/playbooks.md#service-fingerprinting](./references/playbooks.md#service-fingerprinting) | 非 HTTP 原始套接字交互与协议探针 |
 | Web 敏感端点探测 | [references/playbooks.md#ffuf-fuzzing](./references/playbooks.md#ffuf-fuzzing) | `-noninteractive` 防挂起、401 获凭据后带认证重扫 |
+| 源码/备份/VCS 泄露 | [references/playbooks.md#source-disclosure](./references/playbooks.md#source-disclosure) | `.git`/`.svn`/`.DS_Store`、备份扩展名、仓库历史检索 |
 | 虚拟主机/子域/DNS 线索 | [references/playbooks.md#vhost-dns-enum](./references/playbooks.md#vhost-dns-enum) | Host 头基线比对、TLS SAN、响应头泄露、区传送 |
 
 ## 3. 作业红线

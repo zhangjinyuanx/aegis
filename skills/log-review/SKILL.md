@@ -31,5 +31,5 @@ description: "基于证据黑板的入侵日志审计与流量重构。触发：
 | 反证自检与候选关闭 | [references/playbooks.md#counterevidence](./references/playbooks.md#counterevidence) | 严格划分 confirmed、ruled_out 与 open_proof_gap |
 
 ## 3. 作业红线
-- 导出证据时必须擦除真实密码与 Token 等凭据；
+- 导出证据时必须擦除真实口令与 Token 等凭据；
 - 未经实证不得将 open_proof_gap 标为 safe。

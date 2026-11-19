@@ -23,7 +23,7 @@ flowchart TD
 ```
 
 1. **魔数与结构校验 (File Signature & Metadata)**
-   - 若文件来源于 Web 接口下载，分析前必须核验文件尺寸与 Content-Length 是否一致（若下载超时挂起，遵从 Web Inspect 的范围拉取 SOP），严禁对 0 字节文件盲目展开分析；
+   - 若文件来源于 Web 接口下载，分析前必须核验文件尺寸与 Content-Length 是否一致（若下载超时挂起，见 `web-inspect#file-retrieval`），严禁对 0 字节文件盲目展开分析；
    - 使用 `file` 和 `xxd -l 64` 确认真实文件类型（切勿盲信后缀名）；
    - 使用 `exiftool` 检查元数据、注释段（iTXtComment、UserComment、XMP）是否有编码隐藏串。
 2. **异常间隙与高熵区探测 (Gap & Entropy Probing)**

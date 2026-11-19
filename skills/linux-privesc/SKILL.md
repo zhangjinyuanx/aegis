@@ -36,7 +36,7 @@ description: "Linux 本地提权与跨用户横向枚举。触发：获取 SSH �
 | 场景与需求 | 参考文档位置 | 核心要点 |
 |---|---|---|
 | SUID 特权文件排查 | [references/playbooks.md#suid-enumeration](./references/playbooks.md#suid-enumeration) | 定位自定义或高危特权二进制，提取提权路径 |
-| Sudo 错配与免密提权 | [references/playbooks.md#sudo-misconfig](./references/playbooks.md#sudo-misconfig) | NOPASSWD、可写/待建路径及中转写 `authorized_keys` |
+| Sudo 错配与免密指令审计 | [references/playbooks.md#sudo-misconfig](./references/playbooks.md#sudo-misconfig) | NOPASSWD、可写/待建路径及中转写 `authorized_keys` |
 | 计划任务与本地隐藏服务 | [references/playbooks.md#cron-and-local-ports](./references/playbooks.md#cron-and-local-ports) | 发现 root 属主自动化任务与本地私有端口 |
 | Capabilities 与容器逃逸 | [references/playbooks.md#capabilities-container](./references/playbooks.md#capabilities-container) | `getcap -r /`、能力位最小验证、docker.sock/lxd/挂载 |
 | 本地端口转发与隧道 | [references/playbooks.md#tunneling-pivoting](./references/playbooks.md#tunneling-pivoting) | SSH 本地转发与 socat 端口串联 |
@@ -44,5 +44,5 @@ description: "Linux 本地提权与跨用户横向枚举。触发：获取 SSH �
 
 ## 3. 作业红线
 - 提权测试**只认 `id` 输出 `uid=0` / `euid=0` 作为最高权限实证，严禁仅凭用户名字符串 `"root"` 误判权限**（防范非零 UID 诱饵账号）；
-- 严禁修改破坏系统核心密码（如覆盖 `/etc/shadow` 或锁定 root 用户）。
+- 严禁修改破坏系统核心口令（如覆盖 `/etc/shadow` 或锁定 root 用户）。
 

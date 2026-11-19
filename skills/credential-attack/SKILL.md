@@ -1,6 +1,6 @@
 ---
 name: credential-attack
-description: "认证与口令攻击、令牌伪造与凭据复用。触发：发现登录表单/HTTP Basic 401/SSH-FTP-SMB-RDP-MySQL 认证端口、拿到用户名清单或哈希、JWT Cookie/Authorization 头、口令疑似来自线索。"
+description: "认证与口令攻击、令牌伪造与凭据复用。触发：发现登录表单/HTTP Basic 401/SSH-FTP-SMB-RDP-MySQL 认证端口、拿到用户名清单或可在线验证的凭据/令牌、JWT Cookie/Authorization 头、口令疑似来自线索。"
 ---
 
 # 认证与口令攻击规范 (Credential Attack)

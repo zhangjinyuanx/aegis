@@ -1,6 +1,5 @@
 # 前端与 API 侦察参考手册 (API Recon Playbooks)
-
-> 整理自 ARTEX 接口分析规范，采用 ExpeL 规则状态机持续维护。
+> 维护说明：本手册为 Aegis 通用战术参考，命令以本机 Kali 工具链实测为准；修改请同步 SKILL.md 索引与 docs/designs/60-常规渗透测试技能缺漏审计与参考库补全方案.md。
 
 ---
 
@@ -108,3 +107,53 @@ curl -s -i -m 6 -N "http://<TARGET_HOST>:<PORT>/ws" \
 - 本阶段只做「发现与结构提取」，禁止对发现的操作发写请求（`mutation`/`POST/PUT/DELETE`）；
 - GraphQL introspection 关闭不等于无接口，改用报错/字段建议探测，不要反复重放同一查询；
 - `Sec-WebSocket-Key` 必须是合法 base64 16 字节，否则服务端直接 400（会被误判为不存在）。
+
+---
+
+## JS 密钥与源码映射挖掘 (JS Secrets & Source Maps) <a id="js-secrets"></a>
+`[ExpeL Confidence: 2 | Hits: 0]`
+
+### 1. 适用场景
+- 页面由 React/Vue/Angular/Webpack 等打包，业务逻辑集中在 JS bundle；
+- 需要从 JS 中找隐藏接口、硬编码密钥、内网地址或 `sourceMappingURL` 泄露的源码。
+
+### 2. 标准排查作业流 (SOP)
+
+```bash
+# 1) 收集入口 JS（含 HTML 引用与已发现 chunk），相对路径补全
+curl -s "http://<HOST>:<PORT>/" | grep -oE '(src|href)="[^"]+\.js[^"]*"' | cut -d'"' -f2 | sort -u > /tmp/js_urls.txt
+while read -r u; do
+  case "$u" in http*) url="$u";; *) url="http://<HOST>:<PORT>/${u#/}";; esac
+  curl -s -m 8 "$url" -o "/tmp/js_$(printf '%s' "$u" | md5sum | cut -c1-8).js"
+done < /tmp/js_urls.txt
+
+# 2) 硬编码密钥/令牌（按云厂商前缀与通用关键字）
+grep -rEho 'AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|gh[pousr]_[A-Za-z0-9]{36}|xox[baprs]-[A-Za-z0-9-]+' /tmp/js_*.js | sort -u
+grep -rEhoi '.{0,30}(api[_-]?key|secret|token|bearer|password).{0,60}' /tmp/js_*.js | head -30
+
+# 3) 内网地址/内部端点（常直接给出下一跳）
+grep -rEho 'https?://[^"[:space:]]+' /tmp/js_*.js | sort -u | head -40
+grep -rEhoi '(10\.[0-9]{1,3}|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.[0-9.]+' /tmp/js_*.js | sort -u
+
+# 4) source map：命中即下载并提取 sourcesContent
+grep -rEho 'sourceMappingURL=[^ */]+' /tmp/js_*.js | sort -u
+curl -s -o /tmp/app.js.map "http://<HOST>:<PORT>/static/js/app.js.map"
+python3 - <<'PY'
+import json
+m = json.load(open('/tmp/app.js.map'))
+for src, code in zip(m.get('sources', []), m.get('sourcesContent', []) or []):
+    if code:
+        print(f"{src}\t{len(code)}B")
+PY
+```
+
+### 3. 验证判据 (Oracle)
+- 密钥类：用该 key 访问目标自己的接口并成功（**禁止拿去找第三方服务验证**）；
+- 端点类：JS 中出现的 `/api/...` 在目标上返回非 404（只读 GET）；
+- Source map：能列出原始文件路径，或 `sourcesContent` 直接还原出源码。
+
+### 4. 注意事项与限制
+- bundle 常拆成 `_next/static/chunks/` 或 `static/js/*.chunk.js`，**必须递归收集 chunk**，不能只看首页那一个文件；
+- `process.env.*` 在构建时已被替换，搜关键字而非字面量；
+- 只把命中的片段 `grep` 出来看，**禁止把整包 JS 打印到终端**；
+- 发现密钥后按凭据登记规范入库，不在报告正文贴明文。

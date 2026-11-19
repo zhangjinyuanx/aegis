@@ -1,6 +1,6 @@
 ---
 name: web-inspect
-description: "Web 线索推理、接口漏洞验证与静态资源挖掘。触发：首页 HTML/标题/注释/非模板文件名含语义词根需路径试探、多层静态目录索引、疑似 SQLi/IDOR/SSRF/路径穿越/命令注入、下载大文件挂起。"
+description: "Web 线索推理、接口漏洞验证与静态资源挖掘。触发：首页 HTML/标题/注释/非模板文件名含语义词根需路径试探、多层静态目录索引、疑似 SQLi/IDOR/SSRF/路径穿越、下载大文件挂起、隐藏参数/Host 头投毒、Mongo/JSON NoSQL 注入。"
 ---
 
 # Web 接口安全测试规范 (Web Inspect)
@@ -38,7 +38,9 @@ description: "Web 线索推理、接口漏洞验证与静态资源挖掘。触�
 | 深层静态目录递归探测 | [references/playbooks.md#recursive-index](./references/playbooks.md#recursive-index) | `wget -r -np` / Python BFS 穿透嵌套目录索引 |
 | 大文件挂起与范围取证拉取 | [references/playbooks.md#file-retrieval](./references/playbooks.md#file-retrieval) | 异常挂起排查、Accept-Ranges 识别与单次全量拉取 |
 | 客户端侧 (XSS/CSRF/CORS) | [references/playbooks.md#xss-csrf-cors](./references/playbooks.md#xss-csrf-cors) | 回显未编码判定、存储型二次读取、去 token 重放、Origin 反射 |
-| 命令注入 (RCE) | [references/playbooks.md#command-injection](./references/playbooks.md#command-injection) | 分号/管道符/子Shell拼接、非交互TCP协议注入 |
+| NoSQL 注入 (Mongo) | [references/playbooks.md#nosql-injection](./references/playbooks.md#nosql-injection) | 运算符/括号注入、`$ne`/`$regex` 盲注、`$where` 判据 |
+| 隐藏参数发现与参数污染 | [references/playbooks.md#param-discovery](./references/playbooks.md#param-discovery) | 参数名爆破、重复参数/数组/类型混淆、基线哈希复核 |
+| Host 头与缓存投毒 | [references/playbooks.md#host-header-cache](./references/playbooks.md#host-header-cache) | Host/XFH 反射、密码重置投毒、`X-Cache` 判据与 cache-buster |
 | 反弹 Shell 与通道建立 | [references/playbooks.md#reverse-shell](./references/playbooks.md#reverse-shell) | Bash/Python/nc 常用非交互反连规范 |
 | 通道巩固与低延迟交互 | [references/playbooks.md#channel-consolidation](./references/playbooks.md#channel-consolidation) | RCE 成立后优先 SSH 公钥植入与直连切流 |
 
