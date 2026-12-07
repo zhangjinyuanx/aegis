@@ -132,10 +132,10 @@ test('Root session: plan writes graph.db rows and dispatch spawns real teammates
   assert.equal(runtime.store.getTask('T1').status, 'UNVERIFIED');
   assert.equal(runtime.store.getTask('T2').status, 'WAITING_DEPS', '上游未过门禁时下游不得就绪');
 
-  // 验证工兵结案后确实向 Lead 的信箱推送了战报
-  assert.equal(sentMessages.length, 1, '工兵结案后必须通过信箱向主控汇报一次');
-  assert.equal(sentMessages[0].target, 'lead');
-  assert.match(sentMessages[0].content[0].text, /准出打回/);
+  // 验证工兵结案后确实向 Lead 的信箱推送了战报（另 1 条为发给工兵的收尾提醒）
+  const leadMessages = sentMessages.filter((m) => m.target === 'lead');
+  assert.equal(leadMessages.length, 1, '工兵结案后必须通过信箱向主控汇报一次');
+  assert.match(leadMessages[0].content[0].text, /准出打回/);
 
   // 无就绪任务时点名 dispatch 不得凭空派发或切换 runId
   const blocked = await handlers.aegis_dispatch_plan({ taskIds: ['T2'] }, { agent: leadAgent });

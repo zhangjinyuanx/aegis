@@ -413,14 +413,17 @@ test('Token Cutoff Guard: worker exiting with E# without calling aegis_stop_task
         id: `worker-${name}`,
         session: { id: `sess-${name}`, header: { parentSession: 'root-cutoff' } },
         ctx: makeAgentCtx(),
-        followup: () => { wrapupTriggered += 1; },
         whenIdle: async () => {},
       };
       agents.set(w.id, w);
       await ctx.parallel('agent/created', { agent: w });
       return { member: { id: w.id, name } };
     },
-    sendMessage: async (_caller, req) => { sentMessages.push(req); return { messageId: 'm1' }; },
+    sendMessage: async (_caller, req) => {
+      if (req.target !== 'lead') wrapupTriggered += 1;
+      sentMessages.push(req);
+      return { messageId: 'm1' };
+    },
   };
 
   applyOrchestrator(ctx);
@@ -440,7 +443,8 @@ test('Token Cutoff Guard: worker exiting with E# without calling aegis_stop_task
   assert.equal(wrapupTriggered, 1, '即使已有 E1，只要未调用 aegis_stop_task 也必须触发一次收尾提醒');
   assert.equal(store.getTask('T1').status, 'UNVERIFIED', '未调停机工具退出严禁冒充 VERIFIED');
   assert.equal(store.getTask('T2').status, 'WAITING_DEPS', 'T1 UNVERIFIED 时下游 T2 不得提前解锁');
-  assert.match(sentMessages[0].content[0].text, /UNSTOPPED/);
+  const leadReport = sentMessages.find((m) => m.target === 'lead');
+  assert.match(leadReport.content[0].text, /UNSTOPPED/);
 
   // 含有效 E# 的 UNVERIFIED 节点仍允许记录前半程已证实的 Finding
   const added = store.addFinding({

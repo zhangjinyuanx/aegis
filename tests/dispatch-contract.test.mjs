@@ -102,7 +102,7 @@ test('normalizeRole 与 ROLE_ALLOWED_TOOLS: Lead 拥有三权分立规划工具�
     assert.ok(ROLE_ALLOWED_TOOLS.worker.includes(name), `Worker 白名单必须包含 ${name}`);
   }
   assert.ok(ROLE_ALLOWED_TOOLS.lead.includes('skill'), 'Lead 必须能查阅技能规范');
-  for (const name of ['aegis_create_plan', 'aegis_update_plan', 'aegis_dispatch_plan', 'read', 'grep', 'glob', 'write', 'edit']) {
+  for (const name of ['aegis_create_plan', 'aegis_update_plan', 'aegis_dispatch_plan', 'send_message', 'interrupt_agent', 'list_agents', 'read', 'grep', 'glob', 'write', 'edit']) {
     assert.ok(ROLE_ALLOWED_TOOLS.lead.includes(name), `Lead 白名单必须包含 ${name}`);
   }
   assert.equal(ROLE_ALLOWED_TOOLS.lead.includes('aegis_plan_tasks'), false, '已拆分的旧四合一工具不得留在 Lead 白名单');

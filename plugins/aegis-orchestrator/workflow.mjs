@@ -1,4 +1,3 @@
-import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { verifyAcceptance } from '../../src/core/gates.mjs';
 import { generateRunReport } from '../../src/report/generator.mjs';
 import { SEALED_TASK_STATUS } from '../../src/state/db.mjs';
@@ -175,14 +174,17 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
         throw runErr;
       }
 
-      // 未调 aegis_stop_task 即退出或超时时，无条件注入一次收尾指令
-      if (!store.getTask(taskId)?.claimedEvidenceId && typeof agent.followup === 'function') {
+      // 未调 aegis_stop_task 即退出或超时时，通过原生 sendMessage 注入一次收尾指令
+      if (!store.getTask(taskId)?.claimedEvidenceId && typeof driver?.sendMessage === 'function') {
         try {
           if (executionResult === 'TIMEOUT' && driver?.interrupt) {
             try { await driver.interrupt(lead, teammateName); } catch {}
           }
-          agent.followup(createUserMessage({ content: [{ type: 'text', text: getWorkerWrapupPrompt() }], source: { kind: 'user' } }));
-          setTimeout(() => { try { if (agent.status === 'idle' && agent.inbox?.hasPending) agent.wakeDriver?.(); } catch {} }, 100)?.unref?.();
+          await driver.sendMessage(lead, {
+            target: teammateName,
+            content: [{ type: 'text', text: getWorkerWrapupPrompt() }],
+            signal: AbortSignal.timeout(15000),
+          });
           if (await waitTurn(TASK_WRAPUP_GRACE_MS) === 'TIMEOUT' && driver?.interrupt) {
             try { await driver.interrupt(lead, teammateName); } catch {}
           }

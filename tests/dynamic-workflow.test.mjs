@@ -200,18 +200,14 @@ test('Dynamic Workflow: Worker timeout/wrapup triggers settleWrapUpPrompt and pr
   const wrapupMessages = [];
   const ctx = createMockHarnessContext();
 
-  // 重写 spawnTeammate，让 Worker agent 记录 followup 消息
-  const originalSpawn = ctx.agentTeams.spawnTeammate;
-  ctx.agentTeams.spawnTeammate = async (lead, { name, prompt }) => {
-    const res = await originalSpawn(lead, { name, prompt });
-    const agent = ctx.agents.get(res.member.id);
-    agent.followup = (msg) => {
-      wrapupMessages.push({ role: name, msg });
-      // 收尾提示词生效后，工兵补齐本任务证据并显式认领
-      const taskId = wrapupMessages.length && store.state.tasks.find((tk) => tk.status === 'RUNNING')?.id;
+  // 挂载 sendMessage，记录向工兵发送的收尾指令并补齐实证
+  ctx.agentTeams.sendMessage = async (_caller, req) => {
+    if (req.target !== 'lead') {
+      wrapupMessages.push({ role: req.target, msg: req });
+      const taskId = store.state.tasks.find((tk) => tk.status === 'RUNNING')?.id;
       if (taskId) {
         const ev = store.recordToolEvidence({
-          role: name,
+          role: req.target,
           taskId,
           tool: 'aegis_exec',
           summary: `${taskId} 收尾取证输出`,
@@ -219,8 +215,8 @@ test('Dynamic Workflow: Worker timeout/wrapup triggers settleWrapUpPrompt and pr
         });
         store.updateTask(taskId, { claimedEvidenceId: ev.id, claimExplanation: `${taskId} 收尾补齐实证` });
       }
-    };
-    return res;
+    }
+    return { messageId: 'm-wrapup' };
   };
 
   const runtime = {
@@ -306,20 +302,24 @@ test('Dynamic Workflow: Preemptive interrupt unblocks stuck worker and awaits ae
     interruptCalledWith = targetName;
   };
 
+  let idleResolve;
+  let spawnedName = 'worker';
   const originalSpawn = ctx.agentTeams.spawnTeammate;
   ctx.agentTeams.spawnTeammate = async (lead, { name, prompt }) => {
+    spawnedName = name;
     const res = await originalSpawn(lead, { name, prompt });
     const agent = ctx.agents.get(res.member.id);
 
     // 模拟工兵卡在耗时命令中：whenIdle 永远挂起
-    let idleResolve;
     agent.whenIdle = () => new Promise((resolve) => { idleResolve = resolve; });
+    return res;
+  };
 
-    // 收到收尾 followup 消息后，工兵自报完成
-    agent.followup = async (msg) => {
-      // 产生一条实证并显式自报
+  // 收到原生 sendMessage 收尾指令后，工兵自报完成并结束 waitTurn
+  ctx.agentTeams.sendMessage = async (_caller, req) => {
+    if (req.target !== 'lead') {
       const ev = store.recordToolEvidence({
-        role: name,
+        role: spawnedName,
         taskId: 'T1',
         tool: 'bash',
         summary: '探测到敏感文件 /backup.zip',
@@ -330,9 +330,8 @@ test('Dynamic Workflow: Preemptive interrupt unblocks stuck worker and awaits ae
         claimExplanation: '成功自报核心实证',
       });
       if (idleResolve) idleResolve();
-    };
-
-    return res;
+    }
+    return { messageId: 'm-interrupt-wrapup' };
   };
 
   const runtime = {
