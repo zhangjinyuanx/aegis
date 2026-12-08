@@ -76,6 +76,8 @@ Aegis 专为自主渗透与实战取证设计，推荐配合底层安全工具�
 
 * **完整下载与依赖资源清单（Checklist）**：
   全新环境搭建、渗透工具包安装、外部对标仓库（ARTEX / Strix 等）下载与字典库准备，详见完整清单文档：[docs/environment-setup-checklist.md](docs/environment-setup-checklist.md)。
+* **实验靶场部署（Nday / 0day / 渗透测试）**：
+  Windows Docker Desktop（Vulhub Nday 靶场）、0day 黑盒靶场占位及 VMware NAT 渗透测试靶机部署与 WSL2 网络打通方法，详见：[docs/target-lab-deployment.md](docs/target-lab-deployment.md)。
 
 ---
 
@@ -101,5 +103,6 @@ Aegis 专为自主渗透与实战取证设计，推荐配合底层安全工具�
 - [**GEMINI.md — 团队协作与 AI 操作约定**](GEMINI.md)
 - [简要用户使用手册](docs/user-guide.md)
 - [Harness 部署指引](docs/harness-deployment.md)
+- [实验靶场部署指南（Nday / 0day / 渗透测试）](docs/target-lab-deployment.md)
 - [ARTEX 源码架构核验与借鉴建议](docs/research/ARTEX-source-architecture.md)
 - [Pi 历史实现归档说明](docs/legacy/pi/README.md)

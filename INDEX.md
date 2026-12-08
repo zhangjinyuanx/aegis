@@ -99,7 +99,7 @@ Aegis 的全部业务逻辑均以 DeepSeek Harness 插件形态组织，支持�
 按 DSH `skill-filesystem` 深度 1 平铺发现规范，取消套壳文件夹与二级 `references/playbooks.md`；旧版二级结构完整备份于 [docs/legacy/skills-v1/](docs/legacy/skills-v1/)。
 
 - **4 个战略总纲**（纯决策心法，零具体命令/文件名）：
-  - `web.md`（Web 审计总策略）、`nday.md`（Nday 已知漏洞挖掘总策略）、`0day-blackbox.md`（纯黑盒未知漏洞挖掘总策略）、`privesc.md`（本地提权与横向总策略）
+  - `web.md`（Web 审计总策略）、`blackbox-vuln.md`（黑盒漏洞挖掘总策略）、`pentest.md`（全链路渗透测试总策略）、`privesc.md`（本地提权与横向总策略）
 - **45 个扁平原子技能**（文件名即主题，极简 `description`，单页 12~30 行含口诀+核心命令+判据）：
   - **侦察与信息发现**：`nmap-scan`、`service-fingerprint`、`web-fuzzing`、`vhost-dns`、`source-backup-leak`、`site-clues`、`file-retrieval`、`js-secrets-and-routes`、`openapi-swagger`、`graphql`、`websocket`
   - **Web 与应用审计**：`sqli`、`nosqli`、`idor-bola`、`ssrf`、`path-traversal`、`xss-csrf-cors`、`param-discovery`、`host-header-cache`、`upload-audit`、`file-inclusion`、`ssti`、`xxe`、`deserialization`、`command-injection`
