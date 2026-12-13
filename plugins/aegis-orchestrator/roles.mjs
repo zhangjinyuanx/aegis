@@ -24,33 +24,25 @@ export function normalizeRole(role) {
   return 'worker';
 }
 
-const COMMON_WORKER_TOOLS = [
-  'aegis_record_asset',
-  'aegis_record_credential',
-  'aegis_stop_task',
-  'aegis_read_evidence',
-  'bash',
-  'job_output',
-  'job_list',
-  'job_kill',
-  'read',
-  'grep',
-  'glob',
-  'write',
-  'edit',
-  'skill',
-];
-
-const BASE_ROLE_TOOLS = {
-  lead: ['aegis_create_plan', 'aegis_update_plan', 'aegis_dispatch_plan', 'aegis_read_evidence', 'send_message', 'interrupt_agent', 'list_agents', 'bash', 'read', 'grep', 'glob', 'write', 'edit', 'skill'],
-  worker: COMMON_WORKER_TOOLS,
+const BASE_DENIED_TOOLS = {
+  lead: ['aegis_stop_task', 'aegis_record_asset', 'aegis_record_credential'],
+  worker: [
+    'aegis_create_plan',
+    'aegis_update_plan',
+    'aegis_dispatch_plan',
+    'send_message',
+    'interrupt_agent',
+    'list_agents',
+    'spawn_teammate',
+    'wait_agent',
+  ],
 };
 
 /**
- * 角色工具白名单：所有细分执行工兵均统一归一化为 worker。
+ * 角色工具黑名单：默认放行所有通用与外部插件工具，仅按角色拦截少数职责互斥工具。
  * 通过 Proxy 自动适配历史别名，杜绝在核心配置中堆砌虚饰角色。
  */
-export const ROLE_ALLOWED_TOOLS = new Proxy(BASE_ROLE_TOOLS, {
+export const ROLE_DENIED_TOOLS = new Proxy(BASE_DENIED_TOOLS, {
   get(target, prop) {
     if (typeof prop === 'string' && prop in target) return target[prop];
     if (typeof prop === 'string') {
@@ -60,6 +52,11 @@ export const ROLE_ALLOWED_TOOLS = new Proxy(BASE_ROLE_TOOLS, {
     return target[prop];
   },
 });
+
+export function isToolAllowedForRole(role, toolName) {
+  const denied = ROLE_DENIED_TOOLS[normalizeRole(role)] || BASE_DENIED_TOOLS.worker;
+  return !denied.includes(toolName);
+}
 
 export function loadPrompt(relPath, fallback = '') {
   try {

@@ -299,24 +299,6 @@ export function createToolHandlers(runtime) {
         }
       }
 
-      // 4.1 沉淀验证好用的可复用脚本 (Useful Scripts -> scripts 表 & 黑板投影)
-      const usefulScripts = Array.isArray(args.usefulScripts) ? args.usefulScripts : [];
-      if (db?.upsertScript && usefulScripts.length > 0) {
-        for (const sc of usefulScripts) {
-          if (sc?.name && sc?.purpose && sc?.usage) {
-            try {
-              db.upsertScript({
-                name: String(sc.name).trim(),
-                purpose: String(sc.purpose).trim(),
-                usage: String(sc.usage).trim(),
-                taskId,
-              });
-            } catch {}
-          }
-        }
-        db.compileBlackboardMarkdown?.();
-      }
-
       if (summary) {
         store.addObservation({
           role: task.role || 'discovery-worker',
@@ -503,6 +485,62 @@ export function createToolHandlers(runtime) {
         bytes: ev.bytes || 0,
         ...sliceLines(ev.raw, args.offset, args.limit, 12000, query),
       };
+    },
+
+    async aegis_script(args = {}, exec = null) {
+      const store = requireStore(exec);
+      const db = store.graphDB;
+      if (!db) return { ok: false, error: '当前运行尚未初始化图数据库，无法操作脚本资产' };
+
+      const action = String(args.action || '').toLowerCase();
+      const name = String(args.name || '').trim();
+      const agentId = exec?.agent?.id;
+      const autoTaskId =
+        (agentId && runtime.agentTasks?.get(agentId)) ||
+        (agentId && runtime.agentRoles?.get(agentId) === 'lead' ? 'LEAD' : null) ||
+        null;
+
+      if (action === 'list') {
+        const scripts = db.getScripts?.() || [];
+        return { ok: true, count: scripts.length, scripts };
+      }
+
+      if (action === 'get') {
+        if (!name) return { ok: false, error: '查询脚本详情必须提供 name' };
+        const script = db.getScript?.(name);
+        if (!script) return { ok: false, error: `未找到脚本资产: ${name}` };
+        return { ok: true, script };
+      }
+
+      if (action === 'upsert') {
+        const items = Array.isArray(args.scripts) ? args.scripts : [];
+        if (!items.length) return { ok: false, error: 'upsert 必须提供非空 scripts 数组' };
+        const updated = [];
+        const rejected = [];
+        for (const sc of items) {
+          const itemName = String(sc?.name || '').trim();
+          const saved = db.upsertScript?.({
+            name: itemName,
+            purpose: sc?.purpose ?? '',
+            usage: sc?.usage ?? '',
+            taskId: autoTaskId,
+          });
+          if (saved) updated.push(saved);
+          else rejected.push({ name: itemName || '(empty)', reason: '首次新增脚本必须同时提供 name、purpose 与 usage' });
+        }
+        if (updated.length > 0) db.compileBlackboardMarkdown?.();
+        return { ok: rejected.length === 0, count: updated.length, scripts: updated, rejected };
+      }
+
+      if (action === 'delete') {
+        if (!name) return { ok: false, error: '删除脚本资产必须提供 name' };
+        const res = db.deleteScript?.(name) || { deleted: false, name };
+        if (!res.deleted) return { ok: false, error: `未找到要删除的脚本资产: ${name}` };
+        db.compileBlackboardMarkdown?.();
+        return { ok: true, deleted: true, name };
+      }
+
+      return { ok: false, error: `不支持的 action: ${args.action}` };
     },
   };
 }

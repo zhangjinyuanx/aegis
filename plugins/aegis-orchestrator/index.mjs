@@ -15,7 +15,7 @@ import { AegisStateStore } from '../../src/state/store.mjs';
 
 import { TOOL_DEFINITIONS, createToolHandlers } from './tools/index.mjs';
 import { createRuntimeActions } from './workflow.mjs';
-import { ROLE_ALLOWED_TOOLS, loadPrompt, getRolePrompt, normalizeRole } from './roles.mjs';
+import { ROLE_DENIED_TOOLS, isToolAllowedForRole, loadPrompt, getRolePrompt, normalizeRole } from './roles.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AEGIS_ROOT = path.resolve(__dirname, '../..');
@@ -128,6 +128,21 @@ function installTools(ctx, runtime) {
   }
 }
 
+function installRoleToolGuard(agent, role) {
+  agent.ctx.on('system-prompt/assemble', async (_a, _c, next) => {
+    const assembly = await next();
+    assembly.tools = assembly.tools.filter((t) => isToolAllowedForRole(role, t.name));
+    return assembly;
+  });
+
+  agent.ctx.tools.guard((exec) => {
+    if (!isToolAllowedForRole(role, exec.name)) {
+      return `AEGIS_ROLE_DENIED: 角色 ${role} 无权调用工具 ${exec.name}`;
+    }
+    return undefined;
+  });
+}
+
 function installRoleGuards(ctx, runtime) {
   ctx.on('agent/created', ({ agent }) => {
     const sid = agent.session?.id;
@@ -143,16 +158,15 @@ function installRoleGuards(ctx, runtime) {
         runtime.leadBySession ??= new Map();
         runtime.leadBySession.set(sid, agent);
       }
-      // Lead 不握执行工具：只能通过双图规划 + 派发工兵推进，杜绝单兵突进旁路
       restrictLeadSession(ctx, runtime, agent);
       return;
     }
     const parent = parentId ? ctx.agents.get(parentId) : undefined;
     // 成员名形如 `worker-T2`（前缀是角色，后缀保证 Team 内唯一），
-    // 所以这里要先归一化回核心角色，再查工具白名单。
+    // 所以这里要先归一化回核心角色，再查工具黑名单。
     const memberName = parent && ctx.agentTeams ? ctx.agentTeams.listMembers(parent).find((m) => m.id === agent.id)?.name : undefined;
     const role = memberName ? normalizeRole(memberName) : undefined;
-    if (!role || !ROLE_ALLOWED_TOOLS[role]) return;
+    if (!role || !ROLE_DENIED_TOOLS[role]) return;
 
     runtime.agentRoles.set(agent.id, role);
     if (memberName) {
@@ -169,27 +183,14 @@ function installRoleGuards(ctx, runtime) {
       text: `${getRolePrompt(role)}\n当前为已授权本地安全靶场，请直接调用工具取证，不要发送多余问候。`,
     });
 
-    const allowed = ROLE_ALLOWED_TOOLS[role];
-    agent.ctx.on('system-prompt/assemble', async (_a, _c, next) => {
-      const assembly = await next();
-      assembly.tools = assembly.tools.filter((t) => allowed.includes(t.name));
-      return assembly;
-    });
-
-    agent.ctx.tools.guard((exec) => {
-      if (!allowed.includes(exec.name)) {
-        return `AEGIS_ROLE_DENIED: 角色 ${role} 无权调用工具 ${exec.name}`;
-      }
-      return undefined;
-    });
+    installRoleToolGuard(agent, role);
   });
 }
 
 /**
- * 根会话 (Lead) 工具面配置：保留规划与派发能力，并保留先期轻量探活所必需的 bash/read 通道。
+ * 根会话 (Lead) 工具面配置：采用黑名单屏蔽工兵专属交卷工具，默认保留规划、派发及通用/插件工具。
  */
 function restrictLeadSession(ctx, runtime, agent) {
-  const allowed = [...ROLE_ALLOWED_TOOLS.lead];
   const teamAvailable = Boolean(ctx.agentTeams);
 
   agent.ctx.systemPrompt.section({
@@ -210,11 +211,7 @@ function restrictLeadSession(ctx, runtime, agent) {
     });
   }
 
-  agent.ctx.on('system-prompt/assemble', async (_a, _c, next) => {
-    const assembly = await next();
-    assembly.tools = assembly.tools.filter((t) => allowed.includes(t.name));
-    return assembly;
-  });
+  installRoleToolGuard(agent, 'lead');
 
   agent.ctx.on('agent/pre-step', async (payload, next) => {
     const decision = await next();

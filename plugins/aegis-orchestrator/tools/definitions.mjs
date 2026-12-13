@@ -72,19 +72,6 @@ export const TOOL_DEFINITIONS = [
       taskId: { type: 'string', required: true, description: '任务编号，如 T1' },
       status: { type: 'string', required: true, enum: ['COMPLETED', 'INTERRUPTED'], description: '停机类型：COMPLETED（意图探透正常完工）或 INTERRUPTED（超时/受阻现场封存，未下终局定论）' },
       summary: { type: 'string', description: '分析与交接结论（<=300字：普通聊天回复不会发送给 Lead，所有重要交接必须写在此处！点明关键 [E#] 及结论；若偶发发现未利用的新凭据/端口/路径，先调登记工具并在末尾单列"[新线索交接]: ..."；INTERRUPTED 时客观陈述已实证进展与卡点）' },
-      usefulScripts: {
-        type: 'array',
-        description: '可选：本任务在 work/ 产出的、验证好用的可复用核心脚本清单（仅填有复用价值的工具，禁填废弃调试草稿）',
-        items: {
-          type: 'object',
-          additionalProperties: false,
-          properties: {
-            name: { type: 'string', required: true, description: '脚本路径或文件名，如 work/g.py' },
-            purpose: { type: 'string', required: true, description: '一句话用途，如 9999 端口 RCE 单命令通道' },
-            usage: { type: 'string', required: true, description: '极简调用示例，如 python3 work/g.py "<cmd>"' },
-          },
-        },
-      },
       evidenceId: { type: 'string', description: '本次任务认领的核心实证编号（如终端回显提示的 E1）' },
       explanation: { type: 'string', description: '对所认领实证的极简动作说明（<=30字：只说明该证据做了什么操作，不贴命令原文，如"ffuf 扫描根路径常见字典"）' },
       discoveredEndpoints: {
@@ -158,6 +145,36 @@ export const TOOL_DEFINITIONS = [
       },
     },
     'aegis_read_evidence',
+  ],
+  [
+    'aegis_script',
+    '脚本资产台账增删改查工具（管理存放于 work/ 下的 PoC 与渗透辅助脚本路径记录并同步黑板，主/子智能体均可用；物理脚本文件仍用 write/edit/read 读写）',
+    {
+      action: {
+        type: 'string',
+        required: true,
+        enum: ['list', 'get', 'upsert', 'delete'],
+        description: '操作类型：list（查全部）、get（按名查单条）、upsert（单条或批量新增/修改）、delete（删除台账记录）',
+      },
+      name: {
+        type: 'string',
+        description: '脚本在 work/ 下的路径，如 work/poc_grafana.py（get / delete 时必填）',
+      },
+      scripts: {
+        type: 'array',
+        description: 'upsert 时必填：要新增或修改的脚本列表（单条或批量）；首次新增需提供 name/purpose/usage，修改已存在脚本时未填字段保留原值',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            name: { type: 'string', required: true, description: '脚本在 work/ 下的路径，如 work/poc_grafana.py' },
+            purpose: { type: 'string', description: '一句话用途（首次新增必填；修改时可省略以保留原值）' },
+            usage: { type: 'string', description: '极简运行示例，如 python3 work/poc_grafana.py http://<HOST>:3000（首次新增必填；修改时可省略以保留原值）' },
+          },
+        },
+      },
+    },
+    'aegis_script',
   ],
 ];
 

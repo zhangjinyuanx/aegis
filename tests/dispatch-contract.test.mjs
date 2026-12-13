@@ -91,22 +91,28 @@ test('同一 Team 内工兵名不可复用，否则第二个任务永远 spawn �
   assert.equal(second.member.name, 'worker-t2');
 });
 
-test('normalizeRole 与 ROLE_ALLOWED_TOOLS: Lead 拥有三权分立规划工具，工兵归一化为 worker', async () => {
-  const { normalizeRole, ROLE_ALLOWED_TOOLS } = await import('../plugins/aegis-orchestrator/roles.mjs');
+test('normalizeRole 与 ROLE_DENIED_TOOLS: 黑名单隔离互斥工具并默认放行通用与扩展工具', async () => {
+  const roles = await import('../plugins/aegis-orchestrator/roles.mjs');
+  const { normalizeRole, ROLE_DENIED_TOOLS, isToolAllowedForRole } = roles;
+  assert.equal(roles.ROLE_ALLOWED_TOOLS, undefined, '旧白名单 ROLE_ALLOWED_TOOLS 应彻底废除');
   assert.equal(normalizeRole('worker-t2'), 'worker');
   assert.equal(normalizeRole('verifier-t6'), 'worker');
   assert.equal(normalizeRole('discovery-worker-t1'), 'worker');
-  assert.ok(Array.isArray(ROLE_ALLOWED_TOOLS.worker));
-  assert.ok(ROLE_ALLOWED_TOOLS.worker.includes('aegis_stop_task'), '工兵必须能中性停机与提交证据');
-  for (const name of ['job_output', 'job_list', 'job_kill', 'grep', 'glob', 'write', 'edit']) {
-    assert.ok(ROLE_ALLOWED_TOOLS.worker.includes(name), `Worker 白名单必须包含 ${name}`);
+  assert.ok(Array.isArray(ROLE_DENIED_TOOLS.worker));
+  assert.equal(ROLE_DENIED_TOOLS.verifier, ROLE_DENIED_TOOLS.worker, 'verifier 角色已移除，查询时回落到 worker 黑名单');
+
+  for (const name of ['aegis_stop_task', 'aegis_record_asset', 'aegis_record_credential']) {
+    assert.equal(isToolAllowedForRole('lead', name), false, `Lead 黑名单必须拦截 ${name}`);
+    assert.equal(isToolAllowedForRole('worker', name), true, `Worker 必须允许使用 ${name}`);
   }
-  assert.ok(ROLE_ALLOWED_TOOLS.lead.includes('skill'), 'Lead 必须能查阅技能规范');
-  for (const name of ['aegis_create_plan', 'aegis_update_plan', 'aegis_dispatch_plan', 'send_message', 'interrupt_agent', 'list_agents', 'read', 'grep', 'glob', 'write', 'edit']) {
-    assert.ok(ROLE_ALLOWED_TOOLS.lead.includes(name), `Lead 白名单必须包含 ${name}`);
+  for (const name of ['aegis_create_plan', 'aegis_update_plan', 'aegis_dispatch_plan', 'send_message', 'interrupt_agent', 'list_agents', 'spawn_teammate', 'wait_agent']) {
+    assert.equal(isToolAllowedForRole('worker', name), false, `Worker 黑名单必须拦截 ${name}`);
+    assert.equal(isToolAllowedForRole('lead', name), true, `Lead 必须允许使用 ${name}`);
   }
-  assert.equal(ROLE_ALLOWED_TOOLS.lead.includes('aegis_plan_tasks'), false, '已拆分的旧四合一工具不得留在 Lead 白名单');
-  assert.equal(ROLE_ALLOWED_TOOLS.verifier, ROLE_ALLOWED_TOOLS.worker, 'verifier 角色已移除，查询时回落到 worker 白名单');
+  for (const name of ['bash', 'read', 'write', 'edit', 'grep', 'glob', 'skill', 'job_output', 'job_list', 'job_kill', 'aegis_read_evidence', 'aegis_script', 'custom_mcp_tool']) {
+    assert.equal(isToolAllowedForRole('lead', name), true, `Lead 默认放行通用/新增工具 ${name}`);
+    assert.equal(isToolAllowedForRole('worker', name), true, `Worker 默认放行通用/新增工具 ${name}`);
+  }
 });
 
 test('TOOL_DEFINITIONS 通过 DSH defineTool 原生数组 Schema 编译并拦截非法入参', async () => {
@@ -127,6 +133,8 @@ test('TOOL_DEFINITIONS 通过 DSH defineTool 原生数组 Schema 编译并拦截
 
   assert.equal(compiled.get('aegis_create_plan').parameters.properties.tasks.type, 'array');
   assert.equal(compiled.get('aegis_dispatch_plan').parameters.properties.taskIds.type, 'array');
+  assert.equal(compiled.get('aegis_stop_task').parameters.properties.usefulScripts, undefined, 'usefulScripts 已由独立工具 aegis_script 替代');
+  assert.equal(compiled.get('aegis_script').parameters.properties.scripts.type, 'array');
   await assert.rejects(
     () => compiled.get('aegis_create_plan').execute({ targetUrl: 'http://127.0.0.1:80', tasks: [{ id: 'T1' }] }, {}),
     /invalid arguments|title/i,
@@ -207,4 +215,71 @@ test('多会话共享 runtime 派发同名 T1 绝不串台复用旧 Lead Team，
 
   await actions.abortAllDispatches('TEST_END');
   await actions.drainActiveDispatches();
+});
+
+test('aegis_script 支持主/子智能体双端增删改查、批量导入、局部更新及自动注入 taskId', async (t) => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { AegisStateStore } = await import('../src/state/store.mjs');
+  const { createToolHandlers } = await import('../plugins/aegis-orchestrator/tools/handlers.mjs');
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-script-crud-'));
+  t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+  const store = new AegisStateStore({ rootDir: tmpRoot });
+  store.setScope({ rawInput: 'test', targetUrl: 'http://127.0.0.1:3000', authorized: true });
+  const runtime = {
+    getRunStore: () => store,
+    agentTasks: new Map([['worker-1', 'T1']]),
+    agentRoles: new Map([['lead-1', 'lead'], ['worker-1', 'worker']]),
+  };
+  const handlers = createToolHandlers(runtime);
+
+  // 1) Worker 批量 upsert，自动注入 T1；缺少 purpose 的新项被拒绝
+  const batchRes = await handlers.aegis_script(
+    {
+      action: 'upsert',
+      scripts: [
+        { name: 'work/poc_grafana.py', purpose: 'Grafana LFI PoC', usage: 'python3 work/poc_grafana.py http://127.0.0.1:3000' },
+        { name: 'work/helper_auth.py', purpose: '默认口令验证', usage: 'python3 work/helper_auth.py http://127.0.0.1:3000' },
+        { name: 'work/bad.py', purpose: '缺少 usage' },
+      ],
+    },
+    { agent: { id: 'worker-1' } }
+  );
+  assert.equal(batchRes.ok, false);
+  assert.equal(batchRes.count, 2);
+  assert.equal(batchRes.rejected.length, 1);
+  assert.equal(batchRes.scripts[0].task_id, 'T1');
+
+  // 2) Lead 局部更新（只改 purpose，不传 usage 必须保留原 usage）
+  const partialRes = await handlers.aegis_script(
+    {
+      action: 'upsert',
+      scripts: [{ name: 'work/poc_grafana.py', purpose: 'Grafana 8.2.6 路径穿越 PoC (已复核)' }],
+    },
+    { agent: { id: 'lead-1' } }
+  );
+  assert.equal(partialRes.ok, true);
+  assert.equal(partialRes.scripts[0].purpose, 'Grafana 8.2.6 路径穿越 PoC (已复核)');
+  assert.equal(partialRes.scripts[0].usage, 'python3 work/poc_grafana.py http://127.0.0.1:3000');
+  assert.equal(partialRes.scripts[0].task_id, 'LEAD');
+
+  // 3) list / get / delete 及黑板联动
+  const listRes = await handlers.aegis_script({ action: 'list' }, { agent: { id: 'lead-1' } });
+  assert.equal(listRes.count, 2);
+  const getRes = await handlers.aegis_script({ action: 'get', name: 'work/poc_grafana.py' }, { agent: { id: 'worker-1' } });
+  assert.equal(getRes.ok, true);
+  assert.equal(getRes.script.purpose, 'Grafana 8.2.6 路径穿越 PoC (已复核)');
+
+  const delRes = await handlers.aegis_script({ action: 'delete', name: 'work/helper_auth.py' }, { agent: { id: 'lead-1' } });
+  assert.equal(delRes.ok, true);
+  assert.equal(delRes.deleted, true);
+
+  const listAfter = await handlers.aegis_script({ action: 'list' }, { agent: { id: 'worker-1' } });
+  assert.equal(listAfter.count, 1);
+  const bb = fs.readFileSync(path.join(store.runDir, 'blackboard.md'), 'utf8');
+  assert.match(bb, /work\/poc_grafana\.py/);
+  assert.doesNotMatch(bb, /work\/helper_auth\.py/);
 });

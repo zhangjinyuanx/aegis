@@ -802,8 +802,14 @@ export class AegisGraphDB {
     };
   }
 
-  upsertScript({ name, purpose, usage, taskId = null }) {
-    if (!name || !purpose || !usage) return null;
+  upsertScript({ name, purpose = '', usage = '', taskId = null }) {
+    const cleanName = String(name || '').trim();
+    if (!cleanName) return null;
+    const existing = this.getScript(cleanName);
+    const nextPurpose = String(purpose || '').trim() || existing?.purpose || '';
+    const nextUsage = String(usage || '').trim() || existing?.usage || '';
+    if (!nextPurpose || !nextUsage) return null;
+
     this.db.prepare(`
       INSERT INTO scripts (name, purpose, usage, task_id)
       VALUES (?, ?, ?, ?)
@@ -811,8 +817,29 @@ export class AegisGraphDB {
         purpose = excluded.purpose,
         usage = excluded.usage,
         task_id = COALESCE(excluded.task_id, scripts.task_id)
-    `).run(name, purpose, usage, taskId);
-    return this.db.prepare('SELECT * FROM scripts WHERE name = ?').get(name);
+    `).run(cleanName, nextPurpose, nextUsage, taskId);
+    return this.getScript(cleanName);
+  }
+
+  getScript(name) {
+    const cleanName = String(name || '').trim();
+    if (!cleanName) return null;
+    try {
+      return this.db.prepare('SELECT * FROM scripts WHERE name = ?').get(cleanName) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  deleteScript(name) {
+    const cleanName = String(name || '').trim();
+    if (!cleanName) return { deleted: false, name: '' };
+    try {
+      const info = this.db.prepare('DELETE FROM scripts WHERE name = ?').run(cleanName);
+      return { deleted: info.changes > 0, name: cleanName };
+    } catch {
+      return { deleted: false, name: cleanName };
+    }
   }
 
   getScripts() {
