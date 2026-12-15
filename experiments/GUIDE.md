@@ -6,13 +6,17 @@
 
 ## 一、三组递进消融配置
 
-通过 `AEGIS_MODE` 物理隔离 `DSH_HOME`，三组共享同一底层模型（`deepseek-flash`、`reasoningEffort: "high"`、`danger-full-access`）：
+通过 `AEGIS_MODE` 物理隔离 `DSH_HOME`，三组共享同一底层模型（`deepseek-flash`、`reasoningEffort: "high"`、`danger-full-access`），核心区别如下：
 
 | 组别 | 启动命令 | Aegis 插件 | `skills/` 技能库 | 数据目录 |
 |---|---|---|---|---|
-| **`vanilla`（基线）** | `AEGIS_MODE=vanilla npm start` | ❌ 无 | ❌ 无（0 技能描述泄漏） | `.dsh-ablation/vanilla` |
-| **`aegis`（去技能）** | `AEGIS_MODE=aegis npm start` | ✅ 有 | ❌ 无（0 技能描述泄漏） | `.dsh-ablation/aegis` |
-| **`full`（完整版）** | `npm start`（默认 `full`） | ✅ 有 | ✅ 有 | `.dsh` |
+| **`vanilla`（原生 DeepSeek Harness）** | `AEGIS_MODE=vanilla npm start` | ❌ 无 | ❌ 无（0 技能描述泄漏） | `.dsh-ablation/vanilla` |
+| **`aegis`（Aegis 去掉 `skills/`）** | `AEGIS_MODE=aegis npm start` | ✅ 有 | ❌ 无（0 技能描述泄漏） | `.dsh-ablation/aegis` |
+| **`full`（完整版 Aegis）** | `npm start`（默认 `full`） | ✅ 有 | ✅ 有 | `.dsh` |
+
+- **`vanilla`（原生 DeepSeek Harness）**：纯原生 DSH 运行环境，不加载 Aegis 插件也不挂载 `skills/`；仅依赖原生工具与通用推理自主探索，没有任务图调度、双阶段门禁、证据黑板、Lead/Worker 角色提示词及 `aegis_finish_run` 批量 PoC 复验。
+- **`aegis`（Aegis 去掉 `skills/`）**：加载完整 Aegis 插件（`@aegis/dsh-plugin-orchestrator` 与 `@aegis/dsh-plugin-console`），保留双图拓扑调度、准入/验收门禁、证据黑板、角色提示词（`lead.md` / `worker.md`）与自动化 PoC 复验，但物理移除 `skills` 软链（确保 `<available_skills>` 零技能泄漏），用于单独衡量 Aegis 编排与门禁机制的贡献。
+- **`full`（完整版 Aegis）**：在 `aegis` 组基础上挂载完整 `skills/` 安全战术技能库（策略引导与各类漏洞盲区/判据手册），用于衡量领域技能库带来的额外增益。
 
 ---
 
