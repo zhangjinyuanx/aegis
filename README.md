@@ -48,7 +48,10 @@ Aegis 专为自主渗透与实战取证设计，推荐配合底层安全工具�
   echo "$USER ALL=(ALL:ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/agent-nopasswd && sudo chmod 0440 /etc/sudoers.d/agent-nopasswd
   ```
 
-* **推荐系统：Kali Linux（原生物理机或 Windows WSL2）**
+* **推荐系统与开发方式：Windows WSL2（Kali Linux）+ VS Code（Remote - WSL）**
+  - **WSL 网络模式**：建议选择 **NAT** 模式（与 Windows Docker Desktop 靶场互通顺畅，访问宿主机靶场通过 `ip route | awk '/default/ {print $3}'` 获取网关 IP）。
+  - **终端代理（按需）**：若拉取依赖或访问外部服务需走代理，在 WSL 终端配置 `http_proxy` / `https_proxy` 即可（`scripts/runtime.sh` 已默认启用 `NODE_USE_ENV_PROXY=1`，Node 与 DSH 会自动复用终端代理）。
+  - **IDE 协同**：推荐在 VS Code 中配合 Remote-WSL 开发；安全测试与靶场排错场景可搭配 DeepSeek Harness 插件或直接通过 `npm start` 启动本地 Web UI。
   ```bash
   sudo apt update && sudo apt install -y \
     exploitdb nmap sqlmap ffuf nikto jq netcat-traditional \
