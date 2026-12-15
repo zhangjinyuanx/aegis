@@ -11,9 +11,6 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
-const dshHome = path.join(rootDir, '.dsh');
-const webProfileDir = path.join(dshHome, 'profiles/web');
-const headlessProfileDir = path.join(dshHome, 'profiles/headless');
 const envFilePath = path.join(rootDir, '.env');
 
 /**
@@ -54,11 +51,24 @@ function ensureSymlink(targetDir, linkPath) {
   fs.symlinkSync(targetDir, linkPath, 'dir');
 }
 
-export function setupHarness() {
+export function setupHarness({
+  mode = process.env.AEGIS_MODE || 'full',
+  dshHome = process.env.DSH_HOME || path.join(rootDir, '.dsh'),
+  env = process.env,
+} = {}) {
+  const normMode = String(mode || 'full').trim().toLowerCase();
+  if (!['vanilla', 'aegis', 'full'].includes(normMode)) {
+    throw new Error(`AEGIS_INVALID_MODE: 不支持的 AEGIS_MODE="${mode}"（仅支持 vanilla | aegis | full）`);
+  }
+  const enableAegis = normMode !== 'vanilla';
+  const enableSkills = normMode === 'full';
+
+  const webProfileDir = path.join(dshHome, 'profiles/web');
+  const headlessProfileDir = path.join(dshHome, 'profiles/headless');
   fs.mkdirSync(webProfileDir, { recursive: true });
   fs.mkdirSync(headlessProfileDir, { recursive: true });
 
-  // 1. 挂载 Aegis 核心插件到根 node_modules/@aegis、web profile 与 headless profile
+  // 1. 按模式挂载或清理 Aegis 核心插件
   const plugins = [
     ['aegis-orchestrator', '@aegis/dsh-plugin-gates'],
     ['aegis-console', '@aegis/dsh-plugin-console'],
@@ -79,18 +89,45 @@ export function setupHarness() {
 
   for (const [folder, pkgName] of plugins) {
     const srcPath = path.join(rootDir, 'plugins', folder);
-    ensureSymlink(srcPath, path.join(rootDir, 'node_modules', pkgName));
-    ensureSymlink(srcPath, path.join(webProfileDir, 'node_modules', pkgName));
-    ensureSymlink(srcPath, path.join(headlessProfileDir, 'node_modules', pkgName));
+    if (enableAegis) {
+      ensureSymlink(srcPath, path.join(rootDir, 'node_modules', pkgName));
+      ensureSymlink(srcPath, path.join(webProfileDir, 'node_modules', pkgName));
+      ensureSymlink(srcPath, path.join(headlessProfileDir, 'node_modules', pkgName));
+    } else {
+      for (const base of [webProfileDir, headlessProfileDir]) {
+        const link = path.join(base, 'node_modules', pkgName);
+        try { fs.rmSync(link, { recursive: true, force: true }); } catch {}
+      }
+    }
   }
 
-  // 1.5 挂载技能知识库到 .dsh/skills
+  // 1.5 按模式挂载或物理移除 .dsh/skills（vanilla / aegis 物理移除确保 0 技能名/描述泄漏）
   const skillsSrc = path.join(rootDir, 'skills');
-  if (fs.existsSync(skillsSrc)) {
-    ensureSymlink(skillsSrc, path.join(dshHome, 'skills'));
+  const skillsLink = path.join(dshHome, 'skills');
+  if (enableSkills && fs.existsSync(skillsSrc)) {
+    ensureSymlink(skillsSrc, skillsLink);
+  } else {
+    try { fs.rmSync(skillsLink, { recursive: true, force: true }); } catch {}
   }
 
-  // 2. 同步 .dsh/profiles/web/package.json
+  // 2. 同步 profiles/web/package.json
+  const webDeps = enableAegis
+    ? {
+        '@deepseek-ai/dsh-experimental-agent-team-profile': '0.2.0-rc.2',
+        '@aegis/dsh-plugin-gates': '0.2.0',
+        '@aegis/dsh-plugin-console': '0.2.0',
+      }
+    : {};
+  const webBundles = enableAegis
+    ? [
+        '@deepseek-ai/dsh-base',
+        '@deepseek-ai/dsh-web-app',
+        '@deepseek-ai/dsh-experimental-agent-team-profile',
+        '@aegis/dsh-plugin-gates',
+        '@aegis/dsh-plugin-console',
+      ]
+    : ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'];
+
   const webPkgPath = path.join(webProfileDir, 'package.json');
   fs.writeFileSync(
     webPkgPath,
@@ -98,22 +135,8 @@ export function setupHarness() {
       {
         name: 'dsh-profile-web',
         private: true,
-        dependencies: {
-          '@deepseek-ai/dsh-experimental-agent-team-profile': '0.2.0-rc.2',
-          '@aegis/dsh-plugin-gates': '0.2.0',
-          '@aegis/dsh-plugin-console': '0.2.0',
-        },
-        dsh: {
-          profile: {
-            bundles: [
-              '@deepseek-ai/dsh-base',
-              '@deepseek-ai/dsh-web-app',
-              '@deepseek-ai/dsh-experimental-agent-team-profile',
-              '@aegis/dsh-plugin-gates',
-              '@aegis/dsh-plugin-console',
-            ],
-          },
-        },
+        dependencies: webDeps,
+        dsh: { profile: { bundles: webBundles } },
       },
       null,
       2
@@ -125,7 +148,23 @@ export function setupHarness() {
     fs.writeFileSync(webCordisPath, '[]\n');
   }
 
-  // 2.5 同步 .dsh/profiles/headless/package.json (自动化测试流程停用 access-control 与 distill 知识提炼)
+  // 2.5 同步 profiles/headless/package.json
+  const headlessDeps = enableAegis
+    ? {
+        '@deepseek-ai/dsh-experimental-agent-team-profile': '0.2.0-rc.2',
+        '@aegis/dsh-plugin-gates': '0.2.0',
+        '@aegis/dsh-plugin-console': '0.2.0',
+      }
+    : {};
+  const headlessBundles = enableAegis
+    ? [
+        '@deepseek-ai/dsh-base',
+        '@deepseek-ai/dsh-headless',
+        '@deepseek-ai/dsh-experimental-agent-team-profile',
+        '@aegis/dsh-plugin-gates',
+      ]
+    : ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless'];
+
   const headlessPkgPath = path.join(headlessProfileDir, 'package.json');
   fs.writeFileSync(
     headlessPkgPath,
@@ -133,21 +172,8 @@ export function setupHarness() {
       {
         name: 'dsh-profile-headless',
         private: true,
-        dependencies: {
-          '@deepseek-ai/dsh-experimental-agent-team-profile': '0.2.0-rc.2',
-          '@aegis/dsh-plugin-gates': '0.2.0',
-          '@aegis/dsh-plugin-console': '0.2.0',
-        },
-        dsh: {
-          profile: {
-            bundles: [
-              '@deepseek-ai/dsh-base',
-              '@deepseek-ai/dsh-headless',
-              '@deepseek-ai/dsh-experimental-agent-team-profile',
-              '@aegis/dsh-plugin-gates',
-            ],
-          },
-        },
+        dependencies: headlessDeps,
+        dsh: { profile: { bundles: headlessBundles } },
       },
       null,
       2
@@ -174,9 +200,9 @@ export function setupHarness() {
     fs.copyFileSync(patchSrc, headlessPatchDest);
   }
 
-  // 4. 确保 .dsh/.credentials.yaml 中配置了 DEEPSEEK_API_KEY (仅来自环境变量或 Pi 凭据库)
+  // 4. 确保 $DSH_HOME/.credentials.yaml 中配置了 DEEPSEEK_API_KEY
   const credPath = path.join(dshHome, '.credentials.yaml');
-  const { key: apiKey, source: keySource } = resolveApiKey();
+  const { key: apiKey, source: keySource } = resolveApiKey({ env });
   if (fs.existsSync(credPath)) {
     let text = fs.readFileSync(credPath, 'utf8');
     if (text.includes('DEEPSEEK_API_KEY:')) {
@@ -194,12 +220,12 @@ export function setupHarness() {
       { mode: 0o600 }
     );
   }
-  return { apiKeySource: keySource };
+  return { mode: normMode, dshHome, enableAegis, enableSkills, apiKeySource: keySource };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const { apiKeySource } = setupHarness();
-  console.log('[Aegis Harness Setup] 已完成 Aegis 插件挂载与 DeepSeek Web 配置同步。');
+  const { mode, dshHome, apiKeySource } = setupHarness();
+  console.log(`[Aegis Harness Setup] 模式: ${mode} | DSH_HOME: ${dshHome}`);
   console.log(`[Aegis Harness Setup] DEEPSEEK_API_KEY 来源: ${apiKeySource}`);
 }
 

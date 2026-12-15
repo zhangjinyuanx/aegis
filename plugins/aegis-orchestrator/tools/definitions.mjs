@@ -184,7 +184,7 @@ export const TOOL_DEFINITIONS = [
     {
       timeout: {
         type: 'number',
-        description: '可选：单条 PoC 超时秒数（默认 30，范围 1~300）',
+        description: '可选：单条 PoC 超时秒数（默认 60，范围 1~300）',
       },
       force: {
         type: 'boolean',

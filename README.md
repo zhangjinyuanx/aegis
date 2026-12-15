@@ -20,10 +20,7 @@ Aegis 的核心业务逻辑拆分为四个完全解耦、自带独立界面/插�
    - **第二级（按工具开启的参数/目标白名单）**：对高危网络发包工具开启 `argWhitelistEnabled`，限定只允许探测已授权的目标靶场网段与本地地址；
    - **防 AI 自篡改保护（Anti-Self-Tampering）**：锁死对配置文件、插件源码与授权接口的写入或篡改；
    - **自带独立图形界面**（[`client.js`](plugins/aegis-access-control/client.js)）：在 Harness 右下角与会话顶栏注入独立的「🔒 命令与参数访问控制」管理弹窗。
-3. **演练经验提炼与自进化插件**（[`@aegis/dsh-plugin-distill`](plugins/aegis-distill/)）：
-   - **事件驱动自进化**：演练完成时自动触发，基于 ExpeL 规则状态机（ADD/AGREE/EDIT）从真实交付报告中提炼高可信 PoC 与验证判据（Oracle）；
-   - **反哺技能库**：提炼的战术经验自动合入系统技能库（`skills/*/references/playbooks.md`）。
-4. **网页端 Aegis 安全协同控制台插件**（[`@aegis/dsh-plugin-console`](plugins/aegis-console/)）：
+3. **网页端 Aegis 安全协同控制台插件**（[`@aegis/dsh-plugin-console`](plugins/aegis-console/)）：
    - 在原生 Harness Web / Desktop 界面中嵌入「🛡️ Aegis 安全控制台」（包含任务阶段看板、证据黑板态势、实证原件检视与终审安全评估报告）。
 
 ---
@@ -77,7 +74,9 @@ Aegis 专为自主渗透与实战取证设计，推荐配合底层安全工具�
 * **完整下载与依赖资源清单（Checklist）**：
   全新环境搭建、渗透工具包安装、外部对标仓库（ARTEX / Strix 等）下载与字典库准备，详见完整清单文档：[docs/environment-setup-checklist.md](docs/environment-setup-checklist.md)。
 * **实验靶场部署（Nday / 0day / 渗透测试）**：
-  Windows Docker Desktop（Vulhub Nday 靶场）、0day 黑盒靶场占位及 VMware NAT 渗透测试靶机部署与 WSL2 网络打通方法，详见：[docs/target-lab-deployment.md](docs/target-lab-deployment.md)。
+  Windows Docker Desktop（Vulhub Nday 靶场）、0day 黑盒靶场（CloudDesk）及 VMware NAT 渗透测试靶机部署与 WSL2 网络打通方法，详见：[docs/target-lab-deployment.md](docs/target-lab-deployment.md)。
+* **消融测试方法与实验结果归档**：
+  三组递进消融（`vanilla` / `aegis` / `full`）启动方式、统一口径耗时/Token 统计与结果归档，详见：[experiments/README.md](experiments/README.md)。
 
 ---
 
@@ -87,7 +86,6 @@ Aegis 专为自主渗透与实战取证设计，推荐配合底层安全工具�
 ├── plugins/               # DeepSeek Harness 4 大原生核心插件
 │   ├── aegis-gates/       # 拓扑调度、双阶段门禁、核心角色提示词与工具处理
 │   ├── aegis-access-control/ # 二级白名单访问控制与防自篡改防护
-│   ├── aegis-distill/     # ExpeL 经验提炼与自进化插件
 │   └── aegis-console/     # Harness 网页端独立控制台插槽
 ├── src/                   # 底层共享核心库 (SQLite 双图、状态机、门禁算法、报告生成)
 ├── skills/                # 战术技能库 (Web 渗透、网络侦察、日志审计、API 侦察)
@@ -95,6 +93,7 @@ Aegis 专为自主渗透与实战取证设计，推荐配合底层安全工具�
 ├── scripts/               # 启动脚本 (dsh.sh, aegis.sh, harness-setup.mjs)
 ├── tests/                 # 自动化测试套件 (端到端工作流、双图、访问控制、自进化)
 ├── runs/                  # 演练输出 (落盘证据原件 [E#]、黑板态势与安全报告)
+├── experiments/           # 消融测试方法指南与对比实验结果归档
 └── docs/                  # 调研报告、演练日志与历史实现归档
     └── legacy/pi/         # 早期 Pi SDK 独立控制台实现归档
 ```
@@ -104,5 +103,6 @@ Aegis 专为自主渗透与实战取证设计，推荐配合底层安全工具�
 - [简要用户使用手册](docs/user-guide.md)
 - [Harness 部署指引](docs/harness-deployment.md)
 - [实验靶场部署指南（Nday / 0day / 渗透测试）](docs/target-lab-deployment.md)
+- [消融测试方法与实验结果归档（`experiments/`）](experiments/README.md)
 - [ARTEX 源码架构核验与借鉴建议](docs/research/ARTEX-source-architecture.md)
 - [Pi 历史实现归档说明](docs/legacy/pi/README.md)

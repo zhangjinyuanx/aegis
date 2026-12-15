@@ -232,10 +232,16 @@ def cmd_transcript(args):
 def _find_dsh_session_file(sid):
     if not sid:
         return None
-    roots = [
+    roots = []
+    env_home = os.environ.get("DSH_HOME")
+    if env_home:
+        roots.append(os.path.join(env_home, "sessions"))
+    roots.extend([
         ".dsh/sessions",
+        ".dsh-ablation/aegis/sessions",
+        ".dsh-ablation/vanilla/sessions",
         os.path.expanduser("~/.dsh/sessions"),
-    ]
+    ])
     for root in roots:
         if not os.path.isdir(root):
             continue
@@ -467,6 +473,132 @@ def cmd_sql(args):
         vals = [str(row[c]) if row[c] is not None else "NULL" for c in cols]
         print(" | ".join([v[:30].replace("\n", " ") for v in vals]))
 
+def _parse_session_metrics(file_path):
+    lines = _read_dsh_lines(file_path)
+    first_user_ms = None
+    last_asst_ms = None
+    first_prompt = ""
+    parent_session = None
+    tok_in = 0
+    tok_out = 0
+    tok_cache = 0
+    child_ids = set()
+
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            d = json.loads(line)
+        except Exception:
+            continue
+        if "parentSession" in d and d.get("parentSession"):
+            parent_session = d.get("parentSession")
+        t = d.get("type")
+        ts = d.get("time")
+        data = d.get("data") or {}
+        if t == "session/header" and data.get("parentSession"):
+            parent_session = data.get("parentSession")
+        elif t == "user/message":
+            text = " ".join(c.get("text", "") for c in (data.get("content") or []) if c.get("type") == "text").strip()
+            if text and first_user_ms is None:
+                first_user_ms = ts if isinstance(ts, (int, float)) else None
+                first_prompt = text.replace("\n", " ")[:48]
+        elif t == "assistant/message":
+            if isinstance(ts, (int, float)):
+                last_asst_ms = ts
+            u = data.get("usage") or {}
+            tok_in += int(u.get("inputTokens") or 0)
+            tok_out += int(u.get("outputTokens") or 0)
+            tok_cache += int(u.get("cacheReadTokens") or 0)
+        elif t == "team/member":
+            m = data.get("member") or {}
+            if m.get("id"):
+                child_ids.add(m["id"])
+
+    return {
+        "parent": parent_session,
+        "first_user_ms": first_user_ms,
+        "last_asst_ms": last_asst_ms,
+        "prompt": first_prompt,
+        "tok_in": tok_in,
+        "tok_out": tok_out,
+        "tok_cache": tok_cache,
+        "children": child_ids,
+    }
+
+
+def cmd_ablation(args):
+    mode_arg = (args[0].lower() if args else "all")
+    mode_dirs = {
+        "vanilla": ".dsh-ablation/vanilla/sessions",
+        "aegis": ".dsh-ablation/aegis/sessions",
+        "full": ".dsh/sessions",
+    }
+    selected = list(mode_dirs.keys()) if mode_arg == "all" else ([mode_arg] if mode_arg in mode_dirs else [])
+    if not selected:
+        sys.exit("用法: aegis-query ablation [vanilla|aegis|full|all]")
+
+    rows = []
+    for mode in selected:
+        sess_root = mode_dirs[mode]
+        if not os.path.isdir(sess_root):
+            continue
+        files_by_sid = {}
+        for p in glob.glob(os.path.join(sess_root, "*", "*")):
+            if not os.path.isdir(p):
+                continue
+            sid = os.path.basename(p)
+            zst = os.path.join(p, "session.v4.jsonl.zstd")
+            raw = os.path.join(p, "session.v4.jsonl")
+            fp = zst if os.path.exists(zst) else (raw if os.path.exists(raw) else None)
+            if fp:
+                files_by_sid[sid] = fp
+
+        parsed = {}
+        for sid, fp in files_by_sid.items():
+            try:
+                parsed[sid] = _parse_session_metrics(fp)
+            except Exception:
+                continue
+
+        for sid, m in parsed.items():
+            if m["parent"] or m["first_user_ms"] is None:
+                continue
+            total_in = m["tok_in"]
+            total_out = m["tok_out"]
+            total_cache = m["tok_cache"]
+            end_ms = m["last_asst_ms"] or m["first_user_ms"]
+            for cid in m["children"]:
+                cm = parsed.get(cid)
+                if cm:
+                    total_in += cm["tok_in"]
+                    total_out += cm["tok_out"]
+                    total_cache += cm["tok_cache"]
+                    if cm["last_asst_ms"] and cm["last_asst_ms"] > end_ms:
+                        end_ms = cm["last_asst_ms"]
+            dur_s = max(0, int((end_ms - m["first_user_ms"]) / 1000))
+            rows.append({
+                "mode": mode,
+                "sid": sid[:12],
+                "started_ms": m["first_user_ms"],
+                "started": datetime.fromtimestamp(m["first_user_ms"] / 1000.0).strftime("%m-%d %H:%M"),
+                "dur_s": dur_s,
+                "dur_str": f"{dur_s // 60:02d}:{dur_s % 60:02d} ({dur_s / 60:.1f}m)",
+                "tok_total": total_in + total_out,
+                "prompt": m["prompt"],
+            })
+
+    rows.sort(key=lambda r: r["started_ms"], reverse=True)
+    print(f"{'MODE':<8} | {'START':<11} | {'DURATION':<14} | {'TOKENS':<10} | {'SESSION':<12} | PROMPT")
+    print("-" * 105)
+    if not rows:
+        print("(未找到有效会话记录)")
+        return
+    for r in rows[:25]:
+        tok_k = f"{r['tok_total'] / 1000:.1f}K"
+        print(f"{r['mode']:<8} | {r['started']:<11} | {r['dur_str']:<14} | {tok_k:<10} | {r['sid']:<12} | {r['prompt']}")
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -479,6 +611,7 @@ def main():
         print("  sync <runId|latest> [--raw]            从 DSH 原生包还原分级轨迹 (lead + worker-t#)")
         print("  trace <runId|latest> <lead|T#>         按时间线打印完整 THINKING/TOOL/TEXT 轨迹")
         print("  transcript <runId|latest> <keyword>    在对话轨迹 transcript.jsonl 中检索文本")
+        print("  ablation [vanilla|aegis|full|all]      统一口径统计三组消融耗时与 Token")
         print("  sql <runId|latest> \"<SQL>\"             执行自定义只读 SQL 查询")
         sys.exit(1)
         
@@ -498,6 +631,7 @@ def main():
         "sync": cmd_sync,
         "trace": cmd_trace,
         "transcript": cmd_transcript,
+        "ablation": cmd_ablation,
         "sql": cmd_sql,
     }
     

@@ -12,6 +12,7 @@ Aegis PoC 批量验证运行器 (Fault-Isolated Batch PoC Verifier)
 """
 
 import argparse
+import concurrent.futures
 import glob
 import json
 import os
@@ -157,16 +158,22 @@ def format_report(payload):
 def main():
     parser = argparse.ArgumentParser(description="Aegis PoC 批量故障隔离验证器")
     parser.add_argument("target", nargs="?", default="latest", help="latest / runId / runDir / scriptsDir")
-    parser.add_argument("--timeout", type=int, default=30, help="单条 PoC 超时秒数 (默认 30)")
+    parser.add_argument("--timeout", type=int, default=60, help="单条 PoC 超时秒数 (默认 60)")
+    parser.add_argument("--workers", type=int, default=4, help="并发执行上限 (默认 4)")
     parser.add_argument("--json-out", default="", help="可选：自定义 JSON 输出路径")
     args = parser.parse_args()
 
     timeout_s = max(1, min(300, args.timeout))
+    max_workers = max(1, min(8, args.workers))
     run_dir, work_dir = resolve_dirs(args.target)
     poc_files = sorted(glob.glob(os.path.join(work_dir, "poc_*.py"))) if os.path.isdir(work_dir) else []
 
     t_all = time.monotonic()
-    results = [run_single_poc(p, run_dir, timeout_s) for p in poc_files]
+    if len(poc_files) <= 1 or max_workers == 1:
+        results = [run_single_poc(p, run_dir, timeout_s) for p in poc_files]
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(max_workers, len(poc_files))) as pool:
+            results = list(pool.map(lambda p: run_single_poc(p, run_dir, timeout_s), poc_files))
     total_dur = round(time.monotonic() - t_all, 3)
 
     passed_count = sum(1 for r in results if r["status"] == "PASS")

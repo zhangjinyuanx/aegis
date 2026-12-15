@@ -591,7 +591,7 @@ export function createToolHandlers(runtime) {
 
       let pocVerify = null;
       if (hasPocs) {
-        const timeoutSec = Math.min(300, Math.max(1, Math.trunc(Number(args.timeout) || 30)));
+        const timeoutSec = Math.min(300, Math.max(1, Math.trunc(Number(args.timeout) || 60)));
         const jsonPath = path.join(runDir, 'poc-verify.json');
         try {
           const { stdout } = await execFileAsync(
