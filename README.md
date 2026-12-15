@@ -73,7 +73,7 @@ Aegis 专为自主渗透与实战取证设计，推荐配合底层安全工具�
 * **实验靶场部署（Nday / 0day / 渗透测试）**：
   Windows Docker Desktop（Vulhub Nday 靶场）、0day 黑盒靶场（CloudDesk）及 VMware NAT 渗透测试靶机部署与 WSL2 网络打通方法，详见：[docs/target-lab-deployment.md](docs/target-lab-deployment.md)。
 * **消融测试方法与实验结果归档**：
-  三组递进消融（`vanilla` / `aegis` / `full`）启动方式、统一口径耗时/Token 统计与结果归档，详见：[experiments/README.md](experiments/README.md)。
+  三组递进消融（`vanilla` / `aegis` / `full`）启动方式、统一口径耗时统计与实验记录表，详见：[experiments/GUIDE.md](experiments/GUIDE.md)。
 
 ---
 
@@ -99,6 +99,6 @@ Aegis 专为自主渗透与实战取证设计，推荐配合底层安全工具�
 - [简要用户使用手册](docs/user-guide.md)
 - [Harness 部署指引](docs/harness-deployment.md)
 - [实验靶场部署指南（Nday / 0day / 渗透测试）](docs/target-lab-deployment.md)
-- [消融测试方法与实验结果归档（`experiments/`）](experiments/README.md)
+- [消融测试方法指南与结果归档（`experiments/`）](experiments/GUIDE.md)
 - [ARTEX 源码架构核验与借鉴建议](docs/research/ARTEX-source-architecture.md)
 - [Pi 历史实现归档说明](docs/legacy/pi/README.md)
