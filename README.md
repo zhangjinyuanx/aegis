@@ -8,19 +8,13 @@
 
 ## 核心设计与插件化架构（`plugins/`）
 
-Aegis 的核心业务逻辑拆分为四个完全解耦、自带独立界面/插槽、支持热插拔的 DeepSeek Harness 原生插件：
+Aegis 的核心业务逻辑拆分为两个完全解耦、支持热插拔的 DeepSeek Harness 原生插件：
 
 1. **双阶段门禁与拓扑调度插件**（[`@aegis/dsh-plugin-orchestrator`](plugins/aegis-orchestrator/)）：
    - **动态任务拓扑循环**：复用 Harness 原生 `ctx.agentTeams`（`createTask` / `spawnTeammate`），通过底层 SQLite 双图引擎（`graph.db`）实现因果依赖级联解算与任务状态机流转；
    - **双阶段门禁保护**：提案准入门禁（`verifyAdmission` 前置校验）与带证据 `[E#]` 准出验收门禁（`verifyAcceptance`）；
-   - **角色提示词核心**：内置通用攻坚工兵 [Worker](plugins/aegis-orchestrator/prompts/roles/worker.md)（融入穷尽测试心法与 observed/inferred 证据分层）、独立实证复核员 [Verifier](plugins/aegis-orchestrator/prompts/roles/verifier.md) 与规划大脑 [Lead](plugins/aegis-orchestrator/prompts/lead.md)。
-2. **通用命令与参数二级白名单访问控制插件**（[`@aegis/dsh-plugin-access-control`](plugins/aegis-access-control/)）：
-   - **当前状态（默认停用/旁路放行）**：靶场与黑盒测试环境中默认处于 `enabled: false` 停用状态，避免误拦截复杂的渗透探测指令与利用代码；用户可在 Web 控制台右下角随时一键开启；
-   - **第一级（命令白名单）**：精准控制工具与实用命令的放行状态（如 `curl`、`nmap`、`grep`、`searchsploit` 等）；
-   - **第二级（按工具开启的参数/目标白名单）**：对高危网络发包工具开启 `argWhitelistEnabled`，限定只允许探测已授权的目标靶场网段与本地地址；
-   - **防 AI 自篡改保护（Anti-Self-Tampering）**：锁死对配置文件、插件源码与授权接口的写入或篡改；
-   - **自带独立图形界面**（[`client.js`](plugins/aegis-access-control/client.js)）：在 Harness 右下角与会话顶栏注入独立的「🔒 命令与参数访问控制」管理弹窗。
-3. **网页端 Aegis 安全协同控制台插件**（[`@aegis/dsh-plugin-console`](plugins/aegis-console/)）：
+   - **角色提示词核心**：内置通用攻坚工兵 [Worker](plugins/aegis-orchestrator/prompts/roles/worker.md)（融入穷尽测试心法与 observed/inferred 证据分层）与规划大脑 [Lead](plugins/aegis-orchestrator/prompts/lead.md)。
+2. **网页端 Aegis 安全协同控制台插件**（[`@aegis/dsh-plugin-console`](plugins/aegis-console/)）：
    - 在原生 Harness Web / Desktop 界面中嵌入「🛡️ Aegis 安全控制台」（包含任务阶段看板、证据黑板态势、实证原件检视与终审安全评估报告）。
 
 ---
@@ -83,9 +77,8 @@ Aegis 专为自主渗透与实战取证设计，推荐配合底层安全工具�
 ## 项目结构与文档索引
 
 ```text
-├── plugins/               # DeepSeek Harness 4 大原生核心插件
-│   ├── aegis-gates/       # 拓扑调度、双阶段门禁、核心角色提示词与工具处理
-│   ├── aegis-access-control/ # 二级白名单访问控制与防自篡改防护
+├── plugins/               # DeepSeek Harness 2 大原生核心插件
+│   ├── aegis-orchestrator/ # 拓扑调度、双阶段门禁、核心角色提示词、内置脚本与工具处理
 │   └── aegis-console/     # Harness 网页端独立控制台插槽
 ├── src/                   # 底层共享核心库 (SQLite 双图、状态机、门禁算法、报告生成)
 ├── skills/                # 战术技能库 (Web 渗透、网络侦察、日志审计、API 侦察)
