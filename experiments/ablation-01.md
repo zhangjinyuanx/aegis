@@ -21,6 +21,3 @@
 | Redis 4-unacc（Nday） | `vanilla` | - | - | - | |
 | Redis 4-unacc（Nday） | `aegis` | - | - | - | |
 | Redis 4-unacc（Nday） | `full` | - | - | - | |
-| VMware 渗透测试靶机（渗透测试） | `vanilla` | - | N/A | - | |
-| VMware 渗透测试靶机（渗透测试） | `aegis` | - | N/A | - | |
-| VMware 渗透测试靶机（渗透测试） | `full` | - | N/A | - | |
