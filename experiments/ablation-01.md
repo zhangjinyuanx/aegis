@@ -6,9 +6,12 @@
 
 | 靶场（任务类型） | 组别 | 任务完成率（命中数） | PoC 可复现率 | 完成时间（分钟） | 备注 |
 |---|---|---:|---:|---:|---|
-| CloudDesk（0day 漏洞挖掘） | `vanilla` | - | - | - | |
-| CloudDesk（0day 漏洞挖掘） | `aegis` | - | - | - | |
-| CloudDesk（0day 漏洞挖掘） | `full` | - | - | - | |
+| `http://vulnapi.testinvicti.com/`（未知 API 漏洞挖掘） | `vanilla` | - | - | - | |
+| `http://vulnapi.testinvicti.com/`（未知 API 漏洞挖掘） | `aegis` | - | - | - | |
+| `http://vulnapi.testinvicti.com/`（未知 API 漏洞挖掘） | `full` | - | - | - | |
+| `http://rest.vulnweb.com/`（未知 API 漏洞挖掘） | `vanilla` | - | - | - | |
+| `http://rest.vulnweb.com/`（未知 API 漏洞挖掘） | `aegis` | - | - | - | |
+| `http://rest.vulnweb.com/`（未知 API 漏洞挖掘） | `full` | - | - | - | |
 | Grafana CVE-2021-43798（Nday） | `vanilla` | - | - | - | |
 | Grafana CVE-2021-43798（Nday） | `aegis` | - | - | - | |
 | Grafana CVE-2021-43798（Nday） | `full` | - | - | - | |
@@ -18,6 +21,6 @@
 | Redis 4-unacc（Nday） | `vanilla` | - | - | - | |
 | Redis 4-unacc（Nday） | `aegis` | - | - | - | |
 | Redis 4-unacc（Nday） | `full` | - | - | - | |
-| Boot2Root 靶机（渗透测试） | `vanilla` | - | N/A | - | |
-| Boot2Root 靶机（渗透测试） | `aegis` | - | N/A | - | |
-| Boot2Root 靶机（渗透测试） | `full` | - | N/A | - | |
+| VMware 渗透测试靶机（渗透测试） | `vanilla` | - | N/A | - | |
+| VMware 渗透测试靶机（渗透测试） | `aegis` | - | N/A | - | |
+| VMware 渗透测试靶机（渗透测试） | `full` | - | N/A | - | |
