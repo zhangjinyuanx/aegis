@@ -407,10 +407,17 @@ def cmd_trace(args):
         target_file = os.path.join(run_dir, "transcripts", "lead", "lead.jsonl")
     else:
         norm = target if target.startswith("worker-") else f"worker-{target}"
-        target_file = os.path.join(run_dir, "transcripts", "worker", f"{norm}.jsonl")
+        worker_dir = os.path.join(run_dir, "transcripts", "worker")
+        exact = os.path.join(worker_dir, f"{norm}.jsonl")
+        retries = sorted(glob.glob(os.path.join(worker_dir, f"{norm}-r*.jsonl")), key=os.path.getmtime)
+        target_file = retries[-1] if retries else exact
 
     if not os.path.exists(target_file):
         sync_run_transcripts(run_dir, raw_mode=False, quiet=True)
+        if target != "lead":
+            retries = sorted(glob.glob(os.path.join(worker_dir, f"{norm}-r*.jsonl")), key=os.path.getmtime)
+            if retries:
+                target_file = retries[-1]
 
     if not os.path.exists(target_file):
         sys.exit(f"未找到目标轨迹文件: {target_file}")

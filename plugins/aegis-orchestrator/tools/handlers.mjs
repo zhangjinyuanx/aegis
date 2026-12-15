@@ -115,6 +115,7 @@ export function createToolHandlers(runtime) {
           guidance: t.guidance !== undefined ? String(t.guidance) : '',
           role: t.role ? String(t.role) : 'worker',
           dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn : [],
+          timeoutMinutes: t.timeoutMinutes,
         });
         created.push({ id: taskObj.id, title: taskObj.title, status: taskObj.status });
       }
@@ -165,6 +166,7 @@ export function createToolHandlers(runtime) {
             guidance: t.guidance !== undefined ? String(t.guidance) : '',
             role: t.role ? String(t.role) : 'worker',
             dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn : [],
+            timeoutMinutes: t.timeoutMinutes,
           });
           created.push({ id: taskObj.id, title: taskObj.title, status: taskObj.status });
           continue;
@@ -183,6 +185,7 @@ export function createToolHandlers(runtime) {
           title: t.title || existing.title,
           guidance: t.guidance !== undefined ? String(t.guidance) : (existing.guidance || ''),
           role: t.role ? String(t.role) : (existing.role || 'worker'),
+          timeoutMinutes: t.timeoutMinutes,
           ...(retire ? { status: 'UNVERIFIED', resultSummary: String(t.guidance || t.reason || '主控废止/改道') } : {}),
           dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn : undefined,
         });

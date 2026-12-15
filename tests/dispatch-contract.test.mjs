@@ -315,3 +315,113 @@ test('aegis_script 支持主/子智能体双端增删改查、批量导入、局
   assert.match(bb, /work\/poc_grafana\.py/);
   assert.doesNotMatch(bb, /work\/helper_auth\.py/);
 });
+
+test('aegis_create_plan / aegis_update_plan 支持可选 timeoutMinutes 并钳制在 [2, 30]', async (t) => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { AegisStateStore } = await import('../src/state/store.mjs');
+  const { createToolHandlers } = await import('../plugins/aegis-orchestrator/tools/handlers.mjs');
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-timeout-budget-'));
+  t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+  const store = new AegisStateStore({ rootDir: tmpRoot });
+  const runtime = { store, getRunStore: () => store, agentRoles: new Map(), agentTasks: new Map() };
+  const handlers = createToolHandlers(runtime);
+
+  await handlers.aegis_create_plan({
+    targetUrl: 'http://127.0.0.1:8080',
+    tasks: [
+      { id: 'T1', title: '常规默认预算' },
+      { id: 'T2', title: '慢速全端口', timeoutMinutes: 15 },
+      { id: 'T3', title: '过小值钳制', timeoutMinutes: 0 },
+      { id: 'T4', title: '过大值钳制', timeoutMinutes: 999 },
+    ],
+  });
+
+  assert.equal(store.getTask('T1').timeoutMinutes, null);
+  assert.equal(store.getTask('T2').timeoutMinutes, 15);
+  assert.equal(store.getTask('T3').timeoutMinutes, 2);
+  assert.equal(store.getTask('T4').timeoutMinutes, 30);
+
+  await handlers.aegis_update_plan({
+    tasks: [{ id: 'T1', timeoutMinutes: 20 }],
+  });
+  assert.equal(store.getTask('T1').timeoutMinutes, 20);
+});
+
+test('SPAWN_FAILED 占名后重派同任务自动顺延 -r2，且任务号映射仍归属原 T#', async (t) => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { AegisStateStore } = await import('../src/state/store.mjs');
+  const { createRuntimeActions } = await import('../plugins/aegis-orchestrator/workflow.mjs');
+  const { apply } = await import('../plugins/aegis-orchestrator/index.mjs');
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-retry-name-'));
+  t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+  const store = new AegisStateStore({ rootDir: tmpRoot });
+  store.upsertTask({ id: 'T12', title: '并发上限后原位重派测试', role: 'worker', dependsOn: [] });
+
+  const members = [{ id: 'stale-member', name: 'worker-t12' }];
+  const spawnedNames = [];
+  const createdHooks = [];
+  const lead = { id: 'lead-retry', session: { id: 'sess-retry', header: {} } };
+  const fakeAgents = new Map([[lead.id, lead]]);
+
+  const ctx = {
+    tools: { register() {}, guard() {} },
+    agents: { get: (id) => fakeAgents.get(id) || null },
+    agentTeams: {
+      listMembers: () => members,
+      async spawnTeammate(_lead, opts) {
+        if (members.some((m) => m.name === opts.name)) {
+          throw new Error(`teammate name "${opts.name}" was already used in this Team`);
+        }
+        spawnedNames.push(opts.name);
+        const childId = `child-${opts.name}`;
+        const member = { id: childId, name: opts.name };
+        members.push(member);
+        const childAgent = {
+          id: childId,
+          session: { id: childId, header: { parentSession: lead.id } },
+          ctx: { systemPrompt: { section() {} }, on() {}, tools: { guard() {} } },
+          whenIdle: () => Promise.resolve(),
+        };
+        fakeAgents.set(childId, childAgent);
+        for (const fn of createdHooks) fn({ agent: childAgent });
+        const ev = store.recordToolEvidence({
+          role: 'worker',
+          taskId: 'T12',
+          tool: 'bash',
+          summary: 'retry ok',
+          rawContent: 'HTTP/1.1 200 OK',
+        });
+        store.updateTask('T12', {
+          status: 'VERIFIED',
+          claimedEvidenceId: ev.id,
+          resultSummary: '原位重派成功',
+        });
+        return { member };
+      },
+      async sendMessage() {},
+    },
+    subagents: {},
+    on(ev, fn) {
+      if (ev === 'agent/created') createdHooks.push(fn);
+    },
+  };
+
+  apply(ctx);
+  const runtime = globalThis.__AEGIS_RUNTIME__;
+  runtime.leadAgent = lead;
+  runtime.store = store;
+  const actions = createRuntimeActions(ctx, runtime, { AEGIS_ROOT: tmpRoot });
+
+  const res = await actions.dispatchTaskWave('T12', { store, lead });
+  assert.equal(res.accepted, true);
+  assert.deepEqual(spawnedNames, ['worker-t12-r2']);
+  assert.equal(runtime.agentTasks.get('child-worker-t12-r2'), 'T12', '重派成员名必须剥离 -r2 仍映射回 T12');
+  assert.equal(store.getTask('T12').status, 'VERIFIED');
+});

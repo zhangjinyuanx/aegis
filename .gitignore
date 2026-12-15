@@ -37,4 +37,5 @@ work*/
 
 # 外部提取的大型参考技能库原始文件（137MB+）
 references/skills-playbooks-extracted/
+references/portswigger/
 references/*.zip

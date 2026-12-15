@@ -54,6 +54,7 @@ function initRuntimeSyncState(ctx, runtime) {
   runtime.sessionToRoot ??= new Map();
   runtime.agentRoles ??= new Map();
   runtime.agentTasks ??= new Map();
+  runtime.agentBudgets ??= new Map();
 
   runtime.ensureRunForSession = (sessionId, { forceNew = false } = {}) => {
     if (!forceNew && sessionId && runtime.runsBySession.has(sessionId)) {
@@ -169,7 +170,7 @@ function installRoleGuards(ctx, runtime) {
 
     runtime.agentRoles.set(agent.id, role);
     if (memberName) {
-      const match = memberName.match(/^worker-(.+)$/i);
+      const match = memberName.match(/^worker-(.+?)(?:-r\d+)?$/i);
       if (match) {
         runtime.agentTasks.set(agent.id, match[1].toUpperCase());
       }
@@ -346,8 +347,12 @@ function installAutoEvidenceCapture(ctx, runtime) {
       },
     });
 
-    // 回显仅保留纯编号 E#（正文与路径已统一托管至 graph.db，避免长路径挤占上下文）
-    const noticeText = `\n\n[Aegis 实证库: 已自动收录为证据 ${ev.id}]`;
+    // 回显仅保留纯编号 E#（若为在跑工兵则顺手附带极简已用时/预算，避免盲表超时）
+    const budget = agentId && runtime.agentBudgets?.get(agentId);
+    const timeSuffix = budget
+      ? ` | 已用时 ${((Date.now() - budget.startedAtMs) / 60000).toFixed(1)}/${Math.round(budget.budgetMs / 60000)}min`
+      : '';
+    const noticeText = `\n\n[Aegis 实证库: 已自动收录为证据 ${ev.id}${timeSuffix}]`;
     const originalBlocks = decision.content || result.content || [{ type: 'text', text: trimmed }];
 
     return {

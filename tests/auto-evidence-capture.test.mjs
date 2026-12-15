@@ -162,6 +162,26 @@ test('Auto Evidence Capture: skips empty outputs or errors', async () => {
   const exRow = testStore.graphDB.getExchanges('T1').pop();
   assert.equal(exRow.url_path, null, 'shell 变量模板 URL 不得将字面 "/$p" 写入 graph.db url_path');
 
+  // 4. Test worker elapsed/budget hint appended when agentBudgets has an active entry
+  globalThis.__AEGIS_RUNTIME__.agentBudgets.set('worker-budget-1', {
+    startedAtMs: Date.now() - 120000,
+    budgetMs: 15 * 60000,
+  });
+  const timedExec = {
+    name: 'bash',
+    arguments: { command: 'echo timer-check' },
+    agent: { id: 'worker-budget-1', session: { id: skipSessionId } },
+  };
+  const timedDecision = await ctx.waterfall(
+    'tools/post-execute',
+    timedExec,
+    { isError: false, content: [{ type: 'text', text: 'timer-check' }] },
+    () => Promise.resolve({ kind: 'accept' })
+  );
+  globalThis.__AEGIS_RUNTIME__.agentBudgets.delete('worker-budget-1');
+  const timedNotice = timedDecision.content[timedDecision.content.length - 1]?.text || '';
+  assert.match(timedNotice, /已用时 \d+\.\d+\/15min/, '工兵存证回显末尾必须附带 已用时 X.X/XXmin');
+
   testStore.updateTask('T1', { status: 'VERIFIED' }, { recordActivity: false });
   ctx.emit('agent/status', { agent: { session: { id: skipSessionId, header: {} } }, status: 'idle' });
   assert.notEqual(testStore.state.status, 'COMPLETED', 'Lead idle 不应抢跑自动停表，应由 aegis_finish_run 显式收尾');

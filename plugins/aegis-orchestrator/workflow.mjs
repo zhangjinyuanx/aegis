@@ -26,7 +26,7 @@ function suppressSubagentSettlementNotice(ctx, childId) {
   } catch {}
 }
 
-export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEOUT_MS = 600000, TASK_WRAPUP_GRACE_MS = 45000 } = {}) {
+export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEOUT_MS = 600000, TASK_WRAPUP_GRACE_MS = 90000 } = {}) {
   const dispatchKey = (store, taskId) => `${store?.runId || 'default'}:${taskId}`;
   const hasActiveForStore = (store) => Array.from(runtime.activeDispatches?.values() || []).some((item) => !item.store || item.store === store);
 
@@ -87,7 +87,18 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
 
     // 同一个 Team 内成员名必须唯一（spawnAdmitted 会抛 TEAM_MEMBER_NAME_TAKEN），
     // 名字必须满足 /^[a-z0-9]+(?:-[a-z0-9]+)*$/（大写 T 会被判 TEAM_INVALID_MEMBER_NAME）。
-    const teammateName = `${normalizeRole(taskDef.role)}-${String(taskId).toLowerCase()}`;
+    // 若上次派发失败已占用同名，则自动顺延 -r2 / -r3 以支持原位重派而不污染任务图。
+    const baseName = `${normalizeRole(taskDef.role)}-${String(taskId).toLowerCase()}`;
+    const existingNames = new Set(
+      (typeof driver.listMembers === 'function' ? driver.listMembers(lead) || [] : [])
+        .map((m) => String(m?.name || '').toLowerCase())
+    );
+    let teammateName = baseName;
+    if (existingNames.has(teammateName)) {
+      let attempt = 2;
+      while (existingNames.has(`${baseName}-r${attempt}`)) attempt++;
+      teammateName = `${baseName}-r${attempt}`;
+    }
     let spawn;
     try {
       const spawnSignal = signal
@@ -161,15 +172,24 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
         check();
       });
 
+      const softTimeoutMs = taskDef?.timeoutMinutes
+        ? Math.min(30, Math.max(2, Number(taskDef.timeoutMinutes))) * 60000
+        : TASK_SOFT_TIMEOUT_MS;
+      runtime.agentBudgets ??= new Map();
+      if (agent?.id) {
+        runtime.agentBudgets.set(agent.id, { startedAtMs: Date.now(), budgetMs: softTimeoutMs });
+      }
+
       let executionResult = 'IDLE';
       try {
-        executionResult = await waitTurn(TASK_SOFT_TIMEOUT_MS);
+        executionResult = await waitTurn(softTimeoutMs);
       } catch (runErr) {
         const liveEntry = runtime.activeDispatches?.get(key) || activeEntry;
         if (driver?.interrupt && spawn?.member?.name && !liveEntry?.interrupted) {
           if (liveEntry) liveEntry.interrupted = true;
           try { await driver.interrupt(lead, spawn.member.name); } catch {}
         }
+        runtime.agentBudgets?.delete(agent?.id);
         throw runErr;
       }
 
@@ -188,9 +208,13 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
             try { await driver.interrupt(lead, teammateName); } catch {}
           }
         } catch (wrapErr) {
-          if (String(wrapErr?.message || wrapErr).includes('ABORTED')) throw wrapErr;
+          if (String(wrapErr?.message || wrapErr).includes('ABORTED')) {
+            runtime.agentBudgets?.delete(agent?.id);
+            throw wrapErr;
+          }
         }
       }
+      runtime.agentBudgets?.delete(agent?.id);
 
       // 单一裁决闭环：调过 aegis_stop_task 则已裁决为 VERIFIED/UNVERIFIED；仅在未调停机工具时兜底裁决
       const taskClaim = store.getTask(taskId);

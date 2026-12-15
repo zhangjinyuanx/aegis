@@ -78,6 +78,6 @@ export function getRolePrompt(role) {
 export function getWorkerWrapupPrompt() {
   return loadPrompt(
     'roles/worker-wrapup.md',
-    '你当前执行的意图已达到 10 分钟时间预算上限，已被系统软中断。你仅剩最后 40 秒收尾窗口，严禁再调 bash 或 read_evidence，请立即调用 aegis_stop_task(taskId, evidenceId, summary, status: "INTERRUPTED") 客观陈述中断现场退出（若有未入库新凭据/资产可先随手登记）。'
+    '你当前执行的意图已达到 10 分钟时间预算上限，已被系统软中断。你仅剩最后 90 秒收尾窗口，严禁再调 bash 或 read_evidence，请立即调用 aegis_stop_task(taskId, evidenceId, summary, status: "INTERRUPTED") 客观陈述中断现场退出（若有未入库新凭据/资产可先随手登记）。'
   );
 }

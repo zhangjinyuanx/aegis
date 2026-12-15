@@ -224,6 +224,7 @@ export class AegisGraphDB {
       "ALTER TABLE tasks ADD COLUMN progress TEXT DEFAULT '';",
       "ALTER TABLE tasks ADD COLUMN last_activity_at INTEGER;",
       "ALTER TABLE tasks ADD COLUMN output_evidence_ids_json TEXT DEFAULT '[]';",
+      "ALTER TABLE tasks ADD COLUMN timeout_minutes INTEGER;",
       "ALTER TABLE findings ADD COLUMN role TEXT DEFAULT 'worker';",
       "ALTER TABLE findings ADD COLUMN verifier_evidence_id TEXT;",
       "ALTER TABLE findings ADD COLUMN evidence_ids_json TEXT DEFAULT '[]';",
@@ -368,6 +369,7 @@ export class AegisGraphDB {
     dependsOn = undefined,
     guidance = '',
     resultSummary = '',
+    timeoutMinutes = undefined,
   }) {
     const existing = this.db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
     // 已进入 RUNNING 或已定稿终态的历史节点严格只读，禁止通过 upsertTask 原地重写
@@ -389,13 +391,16 @@ export class AegisGraphDB {
       ? '✗ 主控已废止'
       : (existing?.progress || (initStatus === 'READY' ? '就绪待派发' : '等待前序任务'));
     const nextSummary = resultSummary || (initStatus === 'UNVERIFIED' ? (guidance || '主控废止/改道') : (existing?.result_summary || ''));
+    const parsedTimeout = timeoutMinutes !== undefined && timeoutMinutes !== null && Number.isFinite(Number(timeoutMinutes))
+      ? Math.min(30, Math.max(2, Math.round(Number(timeoutMinutes))))
+      : (existing?.timeout_minutes ?? null);
 
     this.db.prepare(`
       INSERT INTO tasks (
         id, subject, role, target_asset_id, status, guidance, result_summary,
-        progress, last_activity_at
+        progress, last_activity_at, timeout_minutes
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         subject = excluded.subject,
         role = excluded.role,
@@ -405,6 +410,7 @@ export class AegisGraphDB {
         result_summary = COALESCE(NULLIF(excluded.result_summary, ''), tasks.result_summary),
         progress = COALESCE(NULLIF(excluded.progress, ''), tasks.progress),
         last_activity_at = COALESCE(excluded.last_activity_at, tasks.last_activity_at),
+        timeout_minutes = COALESCE(excluded.timeout_minutes, tasks.timeout_minutes),
         updated_at = CURRENT_TIMESTAMP;
     `).run(
       id,
@@ -415,7 +421,8 @@ export class AegisGraphDB {
       guidance,
       nextSummary,
       nextProgress,
-      Date.now()
+      Date.now(),
+      parsedTimeout
     );
 
     if (Array.isArray(dependsOn)) {
@@ -456,6 +463,7 @@ export class AegisGraphDB {
       ['claimExplanation', 'claim_explanation', (v) => v],
       ['resultSummary', 'result_summary', (v) => v],
       ['outputEvidenceIds', 'output_evidence_ids_json', (v) => JSON.stringify(v || [])],
+      ['timeoutMinutes', 'timeout_minutes', (v) => (v !== null && Number.isFinite(Number(v)) ? Math.min(30, Math.max(2, Math.round(Number(v)))) : null)],
     ];
     for (const [prop, col, encode] of fields) {
       if (prop in patch && patch[prop] !== undefined) {
@@ -670,6 +678,7 @@ export class AegisGraphDB {
       claimExplanation: row.claim_explanation || null,
       resultSummary: row.result_summary || '',
       outputEvidenceIds: safeJsonParse(row.output_evidence_ids_json, []),
+      timeoutMinutes: row.timeout_minutes ?? null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
