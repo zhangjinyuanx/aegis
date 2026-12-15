@@ -1,5 +1,4 @@
 import { verifyAcceptance } from '../../src/core/gates.mjs';
-import { generateRunReport } from '../../src/report/generator.mjs';
 import { SEALED_TASK_STATUS } from '../../src/state/db.mjs';
 import { getWorkerWrapupPrompt, normalizeRole } from './roles.mjs';
 
@@ -271,9 +270,6 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
       }
       // ====================================================================
 
-    // 当全图任务均进入终态，自动刷盘最新战报 (用于 headless 评测与本地终态感知)
-    actions.settleRunIfComplete(store);
-
     return { taskId, accepted: isVerified, reason: reasonText, evidenceIds: allEvIds };
   }
 
@@ -335,7 +331,6 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
           };
         });
         store.graphDB?.compileBlackboardMarkdown?.();
-        actions.settleRunIfComplete(store);
         return { dispatched, rejected };
       }
 
@@ -391,19 +386,6 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
       return { dispatched, rejected };
     },
 
-    /** 当全图任务已闭环时重绘 report.md，并在 finalize=true 且该 Run 无在跑工兵时把 Run 状态置为 COMPLETED */
-    settleRunIfComplete(storeArg = runtime.store, { finalize = false, leadSummary = '' } = {}) {
-      const store = storeArg;
-      const tasks = store?.state?.tasks || [];
-      if (!store || tasks.length === 0) return false;
-      if (!tasks.every((t) => SEALED_TASK_STATUS.includes(t.status))) return false;
-      if (finalize && !hasActiveForStore(store)) {
-        if (store.state.status !== 'COMPLETED') store.setStatus('COMPLETED');
-      }
-      try { generateRunReport(store, leadSummary ? { leadSummary } : undefined); } catch {}
-      return true;
-    },
-
     /**
      * 等待所有后台正在执行的工兵任务完成并排空队列 (供需要端到端完整状态的外部调用者或测试套件使用)
      */
@@ -433,26 +415,6 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
         } catch {}
       }
       return count;
-    },
-
-    async distillKnowledge(options = {}) {
-      const store = options.store || runtime.resolveStore?.(options) || runtime.store;
-      if (!store) return { ok: false, message: 'AegisStateStore 未初始化' };
-      if (runtime.autoDistill) {
-        return runtime.autoDistill(store, 'manual-action');
-      }
-      const { distillRunKnowledge } = await import('../../src/core/distill.mjs');
-      return distillRunKnowledge(store, options);
-    },
-
-    async promoteKnowledge(options = {}) {
-      const store = options.store || runtime.resolveStore?.(options) || runtime.store;
-      const { promotePlaybook } = await import('../../src/core/distill.mjs');
-      return promotePlaybook({
-        rootDir: store?.rootDir || AEGIS_ROOT,
-        runId: options.runId || store?.runId,
-        targetSkill: options.targetSkill || 'web-inspect',
-      });
     },
   };
 

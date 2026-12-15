@@ -82,7 +82,6 @@ function initRuntimeSyncState(ctx, runtime) {
       runtime.sessionToRoot.set(sessionId, sessionId);
     }
     runtime.store = store;
-    runtime.bindDistillStore?.(store);
     return store;
   };
 
@@ -224,16 +223,6 @@ function restrictLeadSession(ctx, runtime, agent) {
     }
     return decision;
   });
-
-  agent.ctx.tools.guard((exec) => {
-    if (!allowed.includes(exec.name)) {
-      const hint = teamAvailable
-        ? 'Lead 只能通过 aegis_create_plan / aegis_update_plan / aegis_dispatch_plan 编排并显式派发工兵执行。'
-        : 'Lead 当前无可用执行通道。';
-      return `AEGIS_LEAD_DENIED: 主控会话无权调用工具 ${exec.name}。${hint}`;
-    }
-    return undefined;
-  });
 }
 
 function installSessionTelemetry(ctx, runtime) {
@@ -264,18 +253,6 @@ function installSessionTelemetry(ctx, runtime) {
         });
       }
     }
-  });
-
-  // 当主控 (Root Lead) 完成最后一轮汇总进入 idle 且无在跑工兵时，正式把 Run 收口为 COMPLETED 并刷新 report.md
-  ctx.on('agent/status', ({ agent, status }) => {
-    if (status !== 'idle') return;
-    if (agent?.session?.header?.parentSession) return;
-    const store = runtime.getRunStore(agent) || runtime.store;
-    const sid = agent?.session?.id;
-    runtime.actions?.settleRunIfComplete?.(store, {
-      finalize: true,
-      leadSummary: (sid && runtime.assistantReplies?.get(sid)) || '',
-    });
   });
 }
 

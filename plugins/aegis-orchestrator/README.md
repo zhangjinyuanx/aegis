@@ -42,7 +42,7 @@ flowchart TD
     
     subgraph ReportPhase ["阶段四：终审与报告交付"]
         FRecord --> AllDone{"所有计划任务全数 VERIFIED ?"}
-        AllDone -- "是" --> SummaryReq["向 Lead 派发终审总结请求\n(prompts/lead-summary-request.md)"]
+        AllDone -- "是" --> SummaryReq["Lead 加载 final-report 技能输出战报\n再加载 self-learning 复盘提建议"]
         SummaryReq --> GenReport["生成交付报告\n(report.md + result.json)"]
         GenReport --> CompletedStatus["store.setStatus('COMPLETED')\n向系统广播 completed 事件"]
     end
@@ -67,7 +67,6 @@ flowchart TD
 - `tools/`：`aegis_http_inspect`、`aegis_log_inspect`、`aegis_verify_claim`、`aegis_stop_task`
 - `prompts/`：
   - `lead.md`：Lead 主控智能体系统提示词
-  - `lead-summary-request.md`：全流程结束时请求终审总结的模板提示词
   - `roles/recon-worker.md`：网络暴露面与服务扫描员提示词
   - `roles/web-worker.md`：Web 应用漏洞测试员提示词
   - `roles/log-worker.md`：日志审计员提示词

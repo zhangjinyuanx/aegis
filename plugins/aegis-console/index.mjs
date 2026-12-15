@@ -141,26 +141,10 @@ export function apply(ctx) {
 
           if (id === 'PLAYBOOK') {
             const playbookPath = path.join(store.runDir, 'learned-playbook.md');
-            if (!fs.existsSync(playbookPath)) {
-              try {
-                if (runtime.actions?.distillKnowledge) {
-                  const dist = await runtime.actions.distillKnowledge({ store, runId: store.runId });
-                  if (dist && !dist.ok) {
-                    return sendJson(res, {
-                      ok: true,
-                      id: 'PLAYBOOK',
-                      filePath: 'learned-playbook.md',
-                      status: 'EMPTY',
-                      content: `> 💡 尚未生成知识结晶：${dist.reason || '缺少通过 Verifier 独立复核的漏洞发现 (F#) 或磁盘原件 (E#)'}。\n\n根据四大门禁规则，Aegis 严格拒绝未经实证支撑的假说或模型幻觉沉淀为战术。`,
-                    });
-                  }
-                }
-              } catch {}
-            }
             const exists = fs.existsSync(playbookPath);
             const content = exists
               ? fs.readFileSync(playbookPath, 'utf8')
-              : '> 尚未生成演练知识结晶。请在演练完成或验证漏洞后生成。';
+              : '> 演练后自学习已统一由 skills/self-learning.md（用户确认制）执行，不再后台静默改写知识库。';
             return sendJson(res, {
               ok: true,
               id: 'PLAYBOOK',
@@ -194,17 +178,6 @@ export function apply(ctx) {
 
           if (!actions) {
             return sendJson(res, { ok: false, message: 'Aegis gates plugin not ready' }, 503);
-          }
-
-          if (action === 'distill_knowledge') {
-            const store = resolveStore({ runId: body.runId, sessionId: body.sessionId });
-            const result = await actions.distillKnowledge({ ...body, store });
-            return sendJson(res, result);
-          }
-          if (action === 'promote_knowledge') {
-            const store = resolveStore({ runId: body.runId, sessionId: body.sessionId });
-            const result = await actions.promoteKnowledge({ ...body, store, runId: body.runId || store?.runId });
-            return sendJson(res, result);
           }
 
           return sendJson(res, { ok: false, message: `未知动作: ${action}` }, 400);

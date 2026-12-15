@@ -30,6 +30,7 @@ const BASE_DENIED_TOOLS = {
     'aegis_create_plan',
     'aegis_update_plan',
     'aegis_dispatch_plan',
+    'aegis_finish_run',
     'send_message',
     'interrupt_agent',
     'list_agents',

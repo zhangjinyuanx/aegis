@@ -62,18 +62,19 @@ export function setupHarness() {
   const plugins = [
     ['aegis-orchestrator', '@aegis/dsh-plugin-gates'],
     ['aegis-console', '@aegis/dsh-plugin-console'],
-    ['aegis-distill', '@aegis/dsh-plugin-distill'],
   ];
 
-  // 清理已废除并归档的 access-control 历史软链
+  // 清理已废除的历史插件软链 (access-control / distill)
   for (const base of [rootDir, webProfileDir, headlessProfileDir]) {
-    const staleLink = path.join(base, 'node_modules', '@aegis/dsh-plugin-access-control');
-    try {
-      const stat = fs.lstatSync(staleLink);
-      if (stat.isSymbolicLink() || stat.isDirectory() || stat.isFile()) {
-        fs.rmSync(staleLink, { recursive: true, force: true });
-      }
-    } catch {}
+    for (const stalePkg of ['@aegis/dsh-plugin-access-control', '@aegis/dsh-plugin-distill']) {
+      const staleLink = path.join(base, 'node_modules', stalePkg);
+      try {
+        const stat = fs.lstatSync(staleLink);
+        if (stat.isSymbolicLink() || stat.isDirectory() || stat.isFile()) {
+          fs.rmSync(staleLink, { recursive: true, force: true });
+        }
+      } catch {}
+    }
   }
 
   for (const [folder, pkgName] of plugins) {
@@ -101,7 +102,6 @@ export function setupHarness() {
           '@deepseek-ai/dsh-experimental-agent-team-profile': '0.2.0-rc.2',
           '@aegis/dsh-plugin-gates': '0.2.0',
           '@aegis/dsh-plugin-console': '0.2.0',
-          '@aegis/dsh-plugin-distill': '0.2.0',
         },
         dsh: {
           profile: {
@@ -111,7 +111,6 @@ export function setupHarness() {
               '@deepseek-ai/dsh-experimental-agent-team-profile',
               '@aegis/dsh-plugin-gates',
               '@aegis/dsh-plugin-console',
-              '@aegis/dsh-plugin-distill',
             ],
           },
         },

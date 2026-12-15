@@ -115,6 +115,38 @@ test('normalizeRole 与 ROLE_DENIED_TOOLS: 黑名单隔离互斥工具并默认�
   }
 });
 
+test('Lead 根会话 tools.guard 真实回调放行 bash 且不抛异常', async () => {
+  const { apply } = await import('../plugins/aegis-orchestrator/index.mjs');
+  const handlers = new Map();
+  const guards = [];
+  const ctx = {
+    tools: { register() {}, guard() {} },
+    agents: { get() { return null; } },
+    agentTeams: { listMembers: () => [] },
+    subagents: {},
+    on(event, fn) {
+      handlers.set(event, [...(handlers.get(event) || []), fn]);
+    },
+  };
+  apply(ctx);
+
+  const leadAgent = {
+    id: 'lead-guard-test',
+    session: { id: 'sess-lead-guard', header: {} },
+    ctx: {
+      systemPrompt: { section() {} },
+      on() {},
+      tools: { guard(fn) { guards.push(fn); } },
+    },
+  };
+  for (const fn of handlers.get('agent/created') || []) {
+    fn({ agent: leadAgent });
+  }
+  assert.equal(guards.length, 1, 'Lead 应仅挂载 1 个 tools.guard，不能残留旧守卫');
+  assert.equal(guards[0]({ name: 'bash' }), undefined, 'Lead 放行 bash');
+  assert.match(guards[0]({ name: 'aegis_stop_task' }) || '', /AEGIS_ROLE_DENIED/, 'Lead 拦截 aegis_stop_task');
+});
+
 test('TOOL_DEFINITIONS 通过 DSH defineTool 原生数组 Schema 编译并拦截非法入参', async () => {
   const { defineTool } = await import('@deepseek-ai/dsh-tools');
   const { TOOL_DEFINITIONS } = await import('../plugins/aegis-orchestrator/tools/definitions.mjs');

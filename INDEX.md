@@ -73,13 +73,10 @@ Aegis 的全部业务逻辑均以 DeepSeek Harness 插件形态组织，支持�
     - `roles/worker-wrapup.md`: 预算耗尽与实证收尾兜底提示词（对标 ARTEX settleWrapUpPrompt：停止探测、原子沉淀资产/凭据/原件并同步黑板）；
     - `roles/verifier.md`: 独立复核员提示词（独立重放断言、防虚报）；
     - `lead.md`: 战术规划大脑提示词（Todolist 拓扑维护、保持 2~3 条本质不同路线防隧道视野、串行依赖链有序分步下发、只读黑板感知）；
-    - `lead-summary-request.md`: 终审报告结论提炼请求；
-  - `tools/`: 领域工具定义与执行处理函数（`aegis_record_asset`、`aegis_record_credential`、`aegis_verify_claim` 等）。
+  - `tools/`: 领域工具定义与执行处理函数（`aegis_record_asset`、`aegis_record_credential`、`aegis_verify_claim`、`aegis_script`、`aegis_finish_run` 等）；
+  - `scripts/`: 插件内置辅助脚本目录（含 `aegis-query.py` 演练轨迹/证据速查脚本、`verify-pocs.py` 故障隔离 PoC 批量验证脚本及后续沉淀的通用复合命令脚本）。
 - **`docs/legacy/plugins/aegis-access-control/`**（【已归档】命令与参数访问控制插件）
   - **归档状态**：已从主线卸除并归档至 `docs/legacy/`。原因：命令白名单过长易致工兵阻塞死锁、黑名单无法穷尽有害变异、参数两面性无法静态区分好坏。生产主线由非交互特权沙箱与私有网络做物理隔离。
-- **`plugins/aegis-distill/`**（知识提炼与自进化插件）
-  - `index.mjs`: 监听演练完成事件（`store:change-completed`），自动触发经验提炼流；
-  - `prompts/distill.md`: ExpeL 知识提炼与规则演进系统提示词。
 - **`plugins/aegis-console/`**（网页控制台视图插件）
   - `index.mjs`: 注册 Harness 前端插槽视图与 HTTP 交互接口；
   - `client.js`: 嵌入式控制台界面（渲染阶段任务板、证据黑板、报告检视）。
@@ -90,23 +87,20 @@ Aegis 的全部业务逻辑均以 DeepSeek Harness 插件形态组织，支持�
   - `db.mjs`: 基于 SQLite（`better-sqlite3`）的轻量双图存储引擎（`graph.db`），负责拓扑节点与依赖关系的级联解算。
 - **`src/core/`**（门禁断言与核心算法）
   - `gates.mjs`: `verifyAdmission`（准入门禁：依赖前置校验）与 `verifyAcceptance`（准出验收门禁：实证原件校验）；
-  - `distill.mjs`: 演练报告与状态提炼算法，实现 ExpeL 状态机（NEW/ADD, CONFIRM/AGREE, EDIT/ENRICH）及反哺写入 `playbooks.md`；
   - `monitor.mjs`: 证据原件生成、哈希校验与监控；
-- **`src/report/`**（报告生成）
-  - `generator.mjs`: 汇聚已核验发现（F#）与证据原件（E#），输出标准化终审安全评估报告 `report.md` 与结构化 `result.json`。
 
 ### 3. `skills/` — 扁平原子战术技能库（一跳直达）
 按 DSH `skill-filesystem` 深度 1 平铺发现规范，取消套壳文件夹与二级 `references/playbooks.md`；旧版二级结构完整备份于 [docs/legacy/skills-v1/](docs/legacy/skills-v1/)。
 
 - **4 个战略总纲**（纯决策心法，零具体命令/文件名）：
   - `web.md`（Web 审计总策略）、`blackbox-vuln.md`（黑盒漏洞挖掘总策略）、`pentest.md`（全链路渗透测试总策略）、`privesc.md`（本地提权与横向总策略）
-- **45 个扁平原子技能**（文件名即主题，极简 `description`，单页 12~30 行含口诀+核心命令+判据）：
-  - **侦察与信息发现**：`nmap-scan`、`service-fingerprint`、`web-fuzzing`、`vhost-dns`、`source-backup-leak`、`site-clues`、`file-retrieval`、`js-secrets-and-routes`、`openapi-swagger`、`graphql`、`websocket`
-  - **Web 与应用审计**：`sqli`、`nosqli`、`idor-bola`、`ssrf`、`path-traversal`、`xss-csrf-cors`、`param-discovery`、`host-header-cache`、`upload-audit`、`file-inclusion`、`ssti`、`xxe`、`deserialization`、`command-injection`
+- **48 个扁平原子技能**（文件名即主题，极简 `description`，单页 12~30 行含口诀+核心命令+判据）：
+  - **侦察与信息发现**：`nmap-scan`、`service-fingerprint`、`web-fuzzing`、`vhost-dns`、`source-backup-leak`、`site-clues`、`file-retrieval`、`js-secrets-and-routes`、`api-testing`、`graphql`、`websocket`
+  - **Web 与应用审计**：`sqli`、`nosqli`、`access-control`、`business-logic`、`ssrf`、`path-traversal`、`xss-csrf-cors`、`param-discovery`、`host-header-cache`、`upload-audit`、`file-inclusion`、`ssti`、`xxe`、`deserialization`、`command-injection`
   - **认证与凭据**：`auth-and-lockout`、`jwt-audit`、`credential-reuse`
   - **非 Web 服务与 CVE**：`smb-nfs`、`ftp-rsync-snmp`、`redis-audit`、`database-audit`、`docker-api`、`cve-lookup`
   - **通道、隧道与主机提权**：`channel-consolidation`、`tunneling-pivoting`、`linux-suid-sudo`、`linux-cron-caps`、`rbash-escape`、`windows-privesc`
-  - **取证、日志与二进制**：`stego-carving`、`hash-cracking`、`pcap-memory`、`log-audit`、`binary-audit`
+  - **取证、日志、二进制与收尾**：`stego-carving`、`hash-cracking`、`pcap-memory`、`log-audit`、`binary-audit`、`final-report`、`self-learning`
 
 #### 3.2 能力观察名单（未立项，出现真实信号再晋升为技能）
 

@@ -111,8 +111,7 @@ test('Dynamic Workflow: Mock lab execution with SQLite dual-graph and blackboard
   const mockCtx = createMockHarnessContext();
   const actions = createRuntimeActions(mockCtx, runtime, { AEGIS_ROOT: tmpRoot });
 
-  // 无任务图时拒绝派发或收口：调度器不自行编造任务拓扑
-  assert.equal(actions.settleRunIfComplete(store, { finalize: true }), false, '双图为空时不得误标收口');
+  // 无任务图时拒绝派发：调度器不自行编造任务拓扑
   await assert.rejects(() => actions.dispatchTaskWave('T1'), /不存在于双图中/);
 
   // 由 Lead 侧规划写入 SQLite 双图 (唯一真相源)
@@ -125,9 +124,6 @@ test('Dynamic Workflow: Mock lab execution with SQLite dual-graph and blackboard
   await Promise.all([actions.dispatchTaskWave('T1'), actions.dispatchTaskWave('T2')]);
   assert.equal(store.getTask('T3').status, 'READY', '上游全部 VERIFIED 后下游必须自动解锁为 READY');
   await actions.dispatchTaskWave('T3');
-  assert.equal(actions.settleRunIfComplete(store, { finalize: true }), true);
-
-  assert.equal(store.state.status, 'COMPLETED', `工作流应当完整推进到 COMPLETED, 实际 ${store.state.status} / ${store.state.statusDetail || ''}`);
 
   // 验证 SQLite 双图引擎中任务与依赖状态
   const tasksInDb = store.graphDB.getTasks();
@@ -141,10 +137,6 @@ test('Dynamic Workflow: Mock lab execution with SQLite dual-graph and blackboard
   assert.ok(fs.existsSync(bbPath), '必须生成 blackboard.md');
   const bbContent = fs.readFileSync(bbPath, 'utf8');
   assert.ok(bbContent.includes('战场全局态势看板'));
-
-  // 验证终审报告
-  const reportPath = path.join(store.runDir, 'report.md');
-  assert.ok(fs.existsSync(reportPath), '必须生成 report.md');
 });
 
 test('Dynamic Workflow: dispatchTaskWave is graph-authoritative and never fabricates a task topology', async (t) => {
@@ -269,9 +261,6 @@ test('Dynamic Workflow: Worker timeout/wrapup triggers settleWrapUpPrompt and pr
   store.graphDB._resolveDependencies();
 
   await actions.dispatchTaskWave('T1');
-  assert.equal(actions.settleRunIfComplete(store, { finalize: true }), true);
-
-  assert.equal(store.state.status, 'COMPLETED', `实际状态 ${store.state.status}`);
   // 确认收尾提示词至少被调用注入过
   assert.ok(wrapupMessages.length > 0, '必须触发 settleWrapUpPrompt 收尾注入');
   const firstWrapup = wrapupMessages[0].msg.content[0].text;
@@ -351,9 +340,6 @@ test('Dynamic Workflow: Preemptive interrupt unblocks stuck worker and awaits ae
   store.graphDB._resolveDependencies();
 
   await actions.dispatchTaskWave('T1');
-  assert.equal(actions.settleRunIfComplete(store, { finalize: true }), true);
-
-  assert.equal(store.state.status, 'COMPLETED');
   assert.equal(interruptCalledWith, 'worker-t1', '必须在超时后立即对工兵发起抢占式打断');
   const t1 = store.getTask('T1');
   assert.equal(t1.status, 'VERIFIED', '工兵自报后任务必须通过准出核验');

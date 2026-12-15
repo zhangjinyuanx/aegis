@@ -1,4 +1,14 @@
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { verifyAcceptance } from '../../../src/core/gates.mjs';
+
+const execFileAsync = promisify(execFile);
+const SCRIPTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../scripts');
+const VERIFY_POCS_SCRIPT = path.join(SCRIPTS_DIR, 'verify-pocs.py');
+const AEGIS_QUERY_SCRIPT = path.join(SCRIPTS_DIR, 'aegis-query.py');
 
 function resolveWindow(total, offset = 1, limit, defaultLimit = 150, maxLimit = 500) {
   const maxItems = Math.min(Math.max(Math.trunc(Number(limit) || defaultLimit), 1), maxLimit);
@@ -541,6 +551,99 @@ export function createToolHandlers(runtime) {
       }
 
       return { ok: false, error: `不支持的 action: ${args.action}` };
+    },
+
+    async aegis_finish_run(args = {}, exec = null) {
+      const store = requireStore(exec);
+      const runDir = store.runDir;
+      if (!runDir || !fs.existsSync(runDir)) {
+        return { ok: false, error: '当前运行目录不存在，无法执行收尾' };
+      }
+
+      const runningTasks = (store.state?.tasks || [])
+        .filter((t) => t.status === 'RUNNING')
+        .map((t) => ({ id: t.id, title: t.title }));
+      if (runningTasks.length > 0 && !args.force) {
+        return {
+          ok: false,
+          error: `仍有 ${runningTasks.length} 个子任务处于 RUNNING 状态，请先等待完成或调用 interrupt_agent 止损（强制收尾可传 force: true）`,
+          runningTasks,
+        };
+      }
+
+      store.setStatus('COMPLETED');
+      const elapsedSeconds = store.getElapsedSeconds();
+      const timing = {
+        startedAt: store.state.startedAt,
+        completedAt: store.state.completedAt,
+        elapsedSeconds,
+        elapsedMinutes: Math.round((elapsedSeconds / 60) * 10) / 10,
+        elapsedFormatted: store.formatElapsed(),
+      };
+
+      const workDir = path.join(runDir, 'work');
+      const hasPocs =
+        fs.existsSync(workDir) &&
+        fs.readdirSync(workDir).some((name) => /^poc_.*\.py$/.test(name));
+
+      let pocVerify = null;
+      if (hasPocs) {
+        const timeoutSec = Math.min(300, Math.max(1, Math.trunc(Number(args.timeout) || 30)));
+        const jsonPath = path.join(runDir, 'poc-verify.json');
+        try {
+          const { stdout } = await execFileAsync(
+            'python3',
+            [VERIFY_POCS_SCRIPT, runDir, '--timeout', String(timeoutSec), '--json-out', jsonPath],
+            { maxBuffer: 4 * 1024 * 1024 }
+          );
+          const parsed = fs.existsSync(jsonPath) ? JSON.parse(fs.readFileSync(jsonPath, 'utf8')) : null;
+          pocVerify = {
+            ok: true,
+            jsonPath,
+            summary: parsed?.summary || null,
+            results: parsed?.results || [],
+            reportText: String(stdout || '').trim(),
+          };
+        } catch (err) {
+          pocVerify = {
+            ok: false,
+            error: `PoC 批量验证运行失败: ${err?.stderr?.trim() || err?.message || String(err)}`,
+          };
+        }
+      }
+
+      const queryCwd = store.rootDir || process.cwd();
+      let transcriptSynced = false;
+      let taskSummary = '';
+      try {
+        await execFileAsync('python3', [AEGIS_QUERY_SCRIPT, 'sync', runDir], {
+          cwd: queryCwd,
+          timeout: 15000,
+          maxBuffer: 2 * 1024 * 1024,
+        });
+        transcriptSynced = true;
+      } catch {}
+      try {
+        const { stdout } = await execFileAsync('python3', [AEGIS_QUERY_SCRIPT, 'summary', runDir], {
+          cwd: queryCwd,
+          timeout: 15000,
+          maxBuffer: 2 * 1024 * 1024,
+        });
+        taskSummary = String(stdout || '').trim();
+      } catch {}
+
+      const reportPath = path.join(runDir, 'report.md');
+      return {
+        ok: true,
+        runId: store.runId,
+        reportPath,
+        timing,
+        pocVerify,
+        transcriptSynced,
+        taskSummary,
+        nextWorkflow:
+          `收尾停表已完成。请依次执行：1) 调用 skill("final-report")，结合上述 timing/pocVerify/taskSummary 输出终审战报，并用 write 工具同步落盘至 ${reportPath}；2) 调用 skill("self-learning")，基于已预导出的轨迹与总览复盘并向用户提出改进建议（未经确认禁改文件）。`,
+      };
     },
   };
 }

@@ -8,7 +8,7 @@
 
 Aegis 现已全面统一基于 **DeepSeek Harness (`@deepseek-ai/dsh`)** 插件化体系运行：
 1. **主架构载体（`plugins/`）**：
-   - 包含 `@aegis/dsh-plugin-orchestrator`（拓扑调度、双图与物理门禁）、`@aegis/dsh-plugin-distill`（ExpeL 知识提炼）及 `@aegis/dsh-plugin-console`（证据黑板检视器）。
+   - 包含 `@aegis/dsh-plugin-orchestrator`（拓扑调度、双图与物理门禁）及 `@aegis/dsh-plugin-console`（证据黑板检视器）；演练后自学习已收归为 `skills/self-learning.md`（用户确认制），旧版自动提炼插件 `aegis-distill` 已移除。
    - 注：命令访问控制插件已移至 `docs/legacy/plugins/aegis-access-control/` 归档，不再挂载至主流程（详见其归档说明）。
    - 入口命令为 `npm start`（或 `npm run web`）、`npm test`。
 2. **底层共享核心（`src/`）与技能库（`skills/`）**：
@@ -59,3 +59,7 @@ Aegis 现已全面统一基于 **DeepSeek Harness (`@deepseek-ai/dsh`)** 插件�
     - 若宿主机缺少常规必备工具或未解压常用字典，优先向用户说明需求并安装/补齐环境，不在仓库中长期保留临时绕路逻辑。
 13. **设计文档（`docs/designs/`）精简三段式规范（人话思路 → 改动清单 → 实施记录）**：
     - 编写改善方案或设计文档时必须精简克制，统一采用三段结构：① **第一部分只写人能看懂的思路**（用白话讲清痛点与核心方向，禁堆砌代码和术语）；② **第二部分列出简洁的改动清单与验收标准**（按文件/模块列清要点）；③ **实施完成后必须在文档末尾追加「实施记录」**，如实记录改动是否顺利、遇到的插曲与测试验证结果。
+14. **技能手册（`skills/`）编写原则（盲区提醒为主，按踩坑率决定是否留命令）**：
+    - 编写或精简 `skills/*.md` 时以**高频盲区提醒与验证判据**为主，不堆砌基础语法模板；
+    - **保留具体命令**：仅限经过实测、存在明显参数坑、耗时坑或输出刷屏坑的专用工具调用（如 `nuclei -tags`/`-td`、`ffuf -ac`、`grep -oE` 抽压缩 JS 等），并给出唯一最优参数组合，不给模型无意义的二选一；
+    - **不保留具体命令**：通用基础操作（如常规 `curl` 改方法/头/体、普通 Python 请求）或强依赖目标业务结构的步骤，只写测试盲区与正反对照要点即可。

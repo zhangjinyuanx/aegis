@@ -6,7 +6,7 @@
   config:
     apiKeyEnv: DEEPSEEK_API_KEY
     thinking: enabled
-    reasoningEffort: "low"
+    reasoningEffort: "high"
     maxTokens: 65536
     models:
       - id: deepseek-flash
@@ -23,7 +23,7 @@
   config:
     provider: deepseek-official
     model: deepseek-flash
-    reasoningEffort: "low"
+    reasoningEffort: "high"
 
 - id: agent-team
   name: "@deepseek-ai/dsh-experimental-agent-team"

@@ -150,7 +150,7 @@ test('Auto Evidence Capture: skips empty outputs or errors', async () => {
   );
   assert.equal(testStore.state.blackboard.evidence.length, initialEvCount);
 
-  // 3. Test shell loop template $p does not pollute url_path, and Lead idle finalizes COMPLETED state & report.md
+  // 3. Test shell loop template $p does not pollute url_path, and Lead idle does not auto-finalize prematurely
   testStore.upsertTask({ id: 'T1', title: '模板与收口测试', role: 'worker', dependsOn: [] });
   const loopExec = {
     name: 'bash',
@@ -164,9 +164,7 @@ test('Auto Evidence Capture: skips empty outputs or errors', async () => {
 
   testStore.updateTask('T1', { status: 'VERIFIED' }, { recordActivity: false });
   ctx.emit('agent/status', { agent: { session: { id: skipSessionId, header: {} } }, status: 'idle' });
-  assert.equal(testStore.state.status, 'COMPLETED', 'Lead 进入 idle 且全图闭环时必须收口为 COMPLETED');
-  const reportText = fs.readFileSync(path.join(testStore.runDir, 'report.md'), 'utf8');
-  assert.match(reportText, /\*\*运行状态\*\*:\s*`COMPLETED`/);
+  assert.notEqual(testStore.state.status, 'COMPLETED', 'Lead idle 不应抢跑自动停表，应由 aegis_finish_run 显式收尾');
 
   try {
     fs.rmSync(testStore.runDir, { recursive: true, force: true });

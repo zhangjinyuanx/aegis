@@ -126,7 +126,8 @@ export class AegisStateStore extends EventEmitter {
 
   getElapsedSeconds() {
     const start = new Date(this.state.startedAt).getTime();
-    return Math.max(0, Math.floor((Date.now() - start) / 1000));
+    const end = this.state.completedAt ? new Date(this.state.completedAt).getTime() : Date.now();
+    return Math.max(0, Math.floor((end - start) / 1000));
   }
 
   formatElapsed() {
@@ -137,7 +138,11 @@ export class AegisStateStore extends EventEmitter {
   }
 
   setStatus(status) {
-    this.graphDB.patchRun(this.runId, { status });
+    const patch = { status };
+    if (status === 'COMPLETED' && !this.state.completedAt) {
+      patch.completedAt = new Date().toISOString();
+    }
+    this.graphDB.patchRun(this.runId, patch);
     this._touch();
     if (status === 'COMPLETED') {
       this.emit('completed', this.state);

@@ -228,6 +228,7 @@ export class AegisGraphDB {
       "ALTER TABLE findings ADD COLUMN verifier_evidence_id TEXT;",
       "ALTER TABLE findings ADD COLUMN evidence_ids_json TEXT DEFAULT '[]';",
       "ALTER TABLE findings ADD COLUMN status TEXT DEFAULT 'CONFIRMED';",
+      "ALTER TABLE runs ADD COLUMN completed_at TEXT;",
     ];
     for (const sql of migrations) {
       try { this.db.exec(sql); } catch {}
@@ -287,6 +288,7 @@ export class AegisGraphDB {
       ['metrics', 'metrics_json', (v) => JSON.stringify(v)],
       ['distilledPlaybook', 'distilled_playbook_json', (v) => (v ? JSON.stringify(v) : null)],
       ['reportMarkdown', 'report_markdown', (v) => String(v ?? '')],
+      ['completedAt', 'completed_at', (v) => (v ? String(v) : null)],
     ];
     for (const [prop, col, encode] of mapCol) {
       if (prop in patch && patch[prop] !== undefined) {
@@ -784,6 +786,7 @@ export class AegisGraphDB {
       runDir: this.runDir,
       startedAt: runRow?.started_at || now,
       updatedAt: runRow?.updated_at || now,
+      completedAt: runRow?.completed_at || null,
       status: runRow?.status || 'IDLE',
       modelLabel: runRow?.model_label || 'deepseek/deepseek-flash (thinking: low)',
       scope,

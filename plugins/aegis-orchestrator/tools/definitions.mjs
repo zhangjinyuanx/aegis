@@ -176,5 +176,20 @@ export const TOOL_DEFINITIONS = [
     },
     'aegis_script',
   ],
+  [
+    'aegis_finish_run',
+    '结束本次演练攻坚：检查运行中任务、停止演练计时、按需批量复跑 work/poc_*.py（仅存在 PoC 时执行）、预导出轨迹与任务总览，并返回终审战报与自学习收尾指引（仅 Lead 全部闭环后调用）',
+    {
+      timeout: {
+        type: 'number',
+        description: '可选：单条 PoC 超时秒数（默认 30，范围 1~300）',
+      },
+      force: {
+        type: 'boolean',
+        description: '可选：存在 RUNNING 任务时是否强制停表收尾（默认 false）',
+      },
+    },
+    'aegis_finish_run',
+  ],
 ];
 
