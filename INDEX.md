@@ -94,13 +94,13 @@ Aegis 的全部业务逻辑均以 DeepSeek Harness 插件形态组织，支持�
 
 - **4 个战略总纲**（纯决策心法，零具体命令/文件名）：
   - `web.md`（Web 审计总策略）、`blackbox-vuln.md`（黑盒漏洞挖掘总策略）、`pentest.md`（全链路渗透测试总策略）、`privesc.md`（本地提权与横向总策略）
-- **52 个扁平原子技能**（文件名即主题，极简 `description`，单页 12~30 行含口诀+核心命令+判据）：
+- **53 个扁平原子技能**（文件名即主题，极简 `description`，单页 12~30 行含口诀+核心命令+判据）：
   - **侦察与信息发现**：`nmap-scan`、`service-fingerprint`、`web-fuzzing`、`vhost-dns`、`source-backup-leak`、`site-clues`、`file-retrieval`、`js-secrets-and-routes`、`api-testing`、`graphql`、`websocket`
   - **Web 与应用审计**：`sqli`、`nosqli`、`access-control`、`business-logic`、`race-conditions`、`prototype-pollution`、`request-smuggling`、`ssrf`、`path-traversal`、`xss-csrf-cors`、`param-discovery`、`host-header-cache`、`upload-audit`、`file-inclusion`、`ssti`、`xxe`、`deserialization`、`command-injection`
   - **认证与凭据**：`auth-and-lockout`、`jwt-audit`、`oauth`、`credential-reuse`
   - **非 Web 服务与 CVE**：`smb-nfs`、`ftp-rsync-snmp`、`redis-audit`、`database-audit`、`docker-api`、`cve-lookup`
   - **通道、隧道与主机提权**：`channel-consolidation`、`tunneling-pivoting`、`linux-suid-sudo`、`linux-cron-caps`、`rbash-escape`、`windows-privesc`
-  - **取证、日志、二进制与收尾**：`stego-carving`、`hash-cracking`、`pcap-memory`、`log-audit`、`binary-audit`、`final-report`、`self-learning`
+  - **取证、日志、二进制与收尾**：`stego-carving`、`hash-cracking`、`pcap-memory`、`log-audit`、`binary-audit`、`poc-review`、`final-report`、`self-learning`
 
 #### 3.2 能力观察名单（未立项，出现真实信号再晋升为技能）
 
