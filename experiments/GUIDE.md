@@ -23,16 +23,19 @@
 ## 二、控制变量与统一度量
 
 1. **重置靶场**：本地靶场每切换一组必须恢复干净状态（Docker `down && up -d`、VMware 恢复快照）；公网靶站尽量保持无害只读验证并清理自建测试对象。
-2. **统一 Prompt**：同一靶场三组输入完全一致的自然语言任务指令。
-3. **同口径计时**：统一从各组原生 `sessions/` 采集首条用户消息至末条助手回复的总耗时（分钟）：
-   ```bash
-   python3 plugins/aegis-orchestrator/scripts/aegis-query.py ablation all
-   ```
+2. **统一 Prompt（按靶场从 [benchmarks.md](benchmarks.md) 直接复制，一次性产出可填表结果）**：
+   - 5 个靶场已在 [benchmarks.md](benchmarks.md) 分别写好**专属黑盒标准 Prompt**（统一规定有效漏洞边界、一洞一 PoC、结束前独立重跑汇总，以及各靶场的**明确收尾条件**，不泄露任何 CVE 或利用手法），确保三组起跑与收工标准一致，避免某一组多挖拖慢耗时，也无需人工二次审查脚本。
+3. **同口径计时**：
+   - 统一按 **「发送 Prompt → 最终报告输出结束」** 的总耗时（精确到分钟）记录，保证三组起止口径一致：
+   - **`vanilla`（纯血 DSH）**：直接**人工记录时间**即可（也可运行下方脚本自动读取 `.dsh-ablation/vanilla/sessions/` 首尾时间戳，两者单轮结果一致）；
+   - **`aegis` / `full`**：同样按发送 Prompt 到最终报告完成记录（可用 `aegis-query.py` 自动从 `sessions/` 读取；若中途有追问续跑，人工记录首轮完整结束时间更准确）：
+     ```bash
+     python3 plugins/aegis-orchestrator/scripts/aegis-query.py ablation all
+     ```
 4. **核心评测指标（横轴）**：
-   - **PoC 可复现率**（漏洞挖掘核心指标）：`PASS / 产出 PoC 总数`（由 `verify-pocs.py` 或无参独立重跑核验，同时直观反映可复现漏洞数与误报率）；
-   - **有效漏洞与根因去重口径**：仅计入具备实质安全越界影响的漏洞（剔除缺安全响应头、版本/Banner、公开文档页等纯加固/信息项），按代码/配置根因归并为一洞一 PoC（对比 `vanilla` 拆碎脚本时在评测阶段按同一根因清单归并，重复/非漏洞脚本加 `dup_` 前缀排除）；
+   - **任务完成率**：逐靶场按 [benchmarks.md](benchmarks.md) 的达标门槛判定 `✅ 完成` / `❌ 未完成`，按组汇总为 `完成靶场数 / 总靶场数`（Nday 须打穿核心基准漏洞；未知 API 须经 PoC 复现达到规定独立漏洞数与类型覆盖）；
+   - **PoC 可复现率**：直接采纳上述统一要求下一次性产出的 `PASS / 产出 PoC 总数`（由 `verify-pocs.py` 或无参独立重跑得到，同时反映有效独立漏洞数与可复现质量，不再人工逐个复审脚本）；
    - **完成时间**：统一口径总耗时（分钟）。
-   - （注：若后续新增渗透测试或应急响应靶场，再单独记录目标达成情况，漏洞挖掘不再使用“任务完成率”。）
 
 ---
 
@@ -40,7 +43,8 @@
 
 | 测试项目文件 | 状态 | 覆盖范围 |
 |---|---|---|
-| [ablation-01.md](ablation-01.md) | 正在填写 | 5 个漏洞挖掘靶场（2 个未知 API + 3 个 Nday）× 3 组对照 |
+| [ablation-02.md](ablation-02.md) | 正在填写 | 5 个漏洞挖掘靶场 × 3 组对照（新版统一收尾 Prompt + `poc-review` 同基线） |
+| [ablation-01.md](ablation-01.md) | 已归档（首轮摸底） | 5 个漏洞挖掘靶场（旧版 Prompt 摸底记录） |
 
-- **官方基准漏洞清单（评测算分对照）**：见 [benchmarks.md](benchmarks.md)。
+- **官方基准漏洞清单与标准 Prompt**：见 [benchmarks.md](benchmarks.md)。
 
