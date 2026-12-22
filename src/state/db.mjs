@@ -7,6 +7,22 @@ import { DatabaseSync } from 'node:sqlite';
  */
 export const SEALED_TASK_STATUS = ['VERIFIED', 'UNVERIFIED'];
 
+/**
+ * 扫描当前 run 的 work/poc_*.py 实时落盘列表（与 verify-pocs.py 同口径）。
+ */
+export function listWorkPocFiles(runDir) {
+  if (!runDir) return [];
+  const workDir = path.join(runDir, 'work');
+  try {
+    if (!fs.existsSync(workDir)) return [];
+    return fs.readdirSync(workDir)
+      .filter((name) => /^poc_.*\.py$/i.test(name))
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
 export function defaultMetrics() {
   return {
     modelCalls: 0,
@@ -1074,6 +1090,13 @@ export class AegisGraphDB {
         const taskTag = s.task_id ? ` [${s.task_id}]` : '';
         lines.push(`- **\`${s.name}\`**${taskTag} — ${s.purpose} | 用法: \`${s.usage}\``);
       }
+    }
+
+    const pocFiles = listWorkPocFiles(this.runDir);
+    if (pocFiles.length > 0) {
+      lines.push('');
+      lines.push(`## 6. 当前已落盘 PoC 脚本 (work/poc_*.py，共 ${pocFiles.length} 份)`);
+      lines.push(`- ${pocFiles.map((f) => `\`work/${f}\``).join('、')}`);
     }
 
     lines.push('');

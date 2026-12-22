@@ -1,5 +1,5 @@
 import { verifyAcceptance } from '../../src/core/gates.mjs';
-import { SEALED_TASK_STATUS } from '../../src/state/db.mjs';
+import { SEALED_TASK_STATUS, listWorkPocFiles } from '../../src/state/db.mjs';
 import { getWorkerWrapupPrompt, normalizeRole } from './roles.mjs';
 
 /**
@@ -272,6 +272,14 @@ export function createRuntimeActions(ctx, runtime, { AEGIS_ROOT, TASK_SOFT_TIMEO
             ...scriptLines,
             ...(stepLines.length > 0 ? ['- 尝试步骤与实证编号 (可用 aegis_read_evidence 按编号读取):', ...stepLines] : []),
           ];
+
+          const pocFiles = listWorkPocFiles(store.runDir);
+          if (pocFiles.length > 0) {
+            msgLines.push(`- 当前已落盘 PoC (work/poc_*.py，共 ${pocFiles.length} 份): ${pocFiles.join(', ')}`);
+            if (!isVerified) {
+              msgLines.push(`- 收尾提示: 即使 [${taskId}] 为 ${outcome}，work/ 已有 ${pocFiles.length} 份 PoC；请先核对已有产物（不要求原任务全部 VERIFIED），若已满足用户完成条件请直接中断剩余可选任务并进入 poc-review 与 aegis_finish_run，勿盲目追加补分支。`);
+            }
+          }
 
           if (unlocked.length > 0) {
             msgLines.push(`- 拓扑解锁: 下游就绪任务 [${unlocked.join(', ')}] 已解除依赖锁定（不会自动派发）；如需更新指引请调用 aegis_update_plan，随后调用 aegis_dispatch_plan 显式发车。`);

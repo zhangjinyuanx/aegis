@@ -194,3 +194,60 @@ test('Async Mailbox Event: 异步派发、工兵信箱汇报与级联中断生�
   assert.equal(interrupted.length, 1, '必须调用 Harness agentTeams.interrupt 打断工兵');
   assert.equal(runtime.store.getTask('T2').status, 'UNVERIFIED', '被中断未闭环的任务状态应收口为 UNVERIFIED');
 });
+
+test('Async Mailbox Event: UNVERIFIED 结案与黑板自动透出 work/poc_*.py 清单与防盲目补分支提示', async (t) => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-poc-visibility-'));
+  const { ctx, spawned, sentMessages } = createAsyncMockHarness();
+  const leadAgent = { id: 'lead-poc', session: { id: 'lead-session-poc' }, followup: () => {}, whenIdle: async () => {} };
+  const store = new AegisStateStore({ rootDir: tmpRoot });
+  store.setSessionId(leadAgent.session.id);
+  const runtime = {
+    rootDir: tmpRoot,
+    store,
+    getRunStore: () => store,
+    leadAgent,
+    assistantReplies: new Map(),
+    toolHandlers: {},
+  };
+
+  t.after(async () => {
+    try { await runtime.actions?.drainActiveDispatches?.(); } catch {}
+    try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch {}
+  });
+
+  const actions = createRuntimeActions(ctx, runtime, { AEGIS_ROOT: tmpRoot });
+  const handlers = createToolHandlers(runtime, { AEGIS_ROOT: tmpRoot });
+  Object.assign(runtime.toolHandlers, handlers);
+  runtime.actions = actions;
+
+  // 在 work/ 下放入 2 份有效命名 poc_*.py 及 2 份非 poc_ 前缀脚本（应被排除）
+  fs.writeFileSync(path.join(store.workDir, 'poc_sqli.py'), 'print("ok")\n', 'utf8');
+  fs.writeFileSync(path.join(store.workDir, 'poc_rce.py'), 'print("ok")\n', 'utf8');
+  fs.writeFileSync(path.join(store.workDir, 'fail_poc_ssrf.py'), 'print("fail")\n', 'utf8');
+  fs.writeFileSync(path.join(store.workDir, 'dup_poc_sqli2.py'), 'print("dup")\n', 'utf8');
+
+  await handlers.aegis_create_plan({
+    targetUrl: 'http://127.0.0.1:8080',
+    goalSummary: '验证 PoC 实时透出',
+    tasks: [{ id: 'T1', title: '注入探测', role: 'worker', dependsOn: [] }],
+  }, { agent: leadAgent });
+
+  const bb = store.graphDB.compileBlackboardMarkdown();
+  assert.match(bb, /当前已落盘 PoC 脚本 \(work\/poc_\*\.py，共 2 份\)/);
+  assert.match(bb, /`work\/poc_rce\.py`、`work\/poc_sqli\.py`/);
+  assert.doesNotMatch(bb, /fail_poc_ssrf|dup_poc_sqli2/);
+
+  await handlers.aegis_dispatch_plan({ taskIds: ['T1'] }, { agent: leadAgent });
+  const worker = ctx.agents.get(spawned[0].id);
+  // 模拟工兵未调 aegis_stop_task 即退出（落入 UNVERIFIED）
+  worker.resolveIdle();
+  await runtime.actions.drainActiveDispatches();
+
+  assert.equal(store.getTask('T1').status, 'UNVERIFIED');
+  const leadMsgs = sentMessages.filter((m) => m.target === 'lead');
+  assert.equal(leadMsgs.length, 1);
+  const text = leadMsgs[0].content[0].text;
+  assert.match(text, /当前已落盘 PoC \(work\/poc_\*\.py，共 2 份\): poc_rce\.py, poc_sqli\.py/);
+  assert.match(text, /收尾提示: 即使 \[T1\] 为 UNVERIFIED，work\/ 已有 2 份 PoC/);
+  assert.match(text, /勿盲目追加补分支/);
+});
